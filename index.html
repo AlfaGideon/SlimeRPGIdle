@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Slime RPG Idle</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>🟢 Slime RPG Idle</h1>
+    <div class="stats">
+      <span>Зона: <strong id="zone"></strong></span>
+      <span>Уровень слизня: <strong id="level"></strong></span>
+      <span>Золото: <strong id="gold"></strong></span>
+    </div>
+  </header>
+
+  <main>
+    <section class="battle">
+      <div class="enemy-name" id="enemyName"></div>
+      <div class="hp-bar"><div class="hp-fill" id="hpFill"></div></div>
+      <div class="hp-text" id="hpText"></div>
+      <button id="slime" class="slime" title="Кликни, чтобы атаковать">
+        <span class="slime-body">🟢</span>
+      </button>
+      <div class="dps">Авто-урон: <strong id="dps"></strong> / сек</div>
+      <div class="damage-log" id="log"></div>
+    </section>
+
+    <section class="shop">
+      <h2>Улучшения</h2>
+      <div id="upgrades"></div>
+      <h2>Сохранение</h2>
+      <button id="reset" class="danger">Начать заново</button>
+      <p class="hint">Прогресс сохраняется автоматически. Пока тебя не было, слизень продолжал охотиться (до 8 часов).</p>
+    </section>
+  </main>
+
+  <script src="game.js"></script>
+</body>
+</html>
