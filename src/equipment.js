@@ -1,0 +1,138 @@
+// Ячейки снаряжения на фигуре слизня.
+//
+// Прокачивается не предмет, а ЯЧЕЙКА: предмет в ней становится сильнее вместе с её уровнем.
+// На каждый уровень нужно золото и материалы, причём набор материалов меняется по тиру:
+// тир 1 — материалы Изумрудных лугов, тир 2 — Студёных пустошей, тир 3 — Огненных разломов,
+// тир 4 — Гнилых топей. Пять уровней ячейки = один тир, с каждым уровнем материалов нужно больше.
+
+import { BIOMES, BIOME_IDS } from './biomes.js';
+import { MONSTERS } from './monsters.js';
+
+export const TIER_STEP = 5;   // уровней ячейки на тир
+export const SLOT_MAX = 20;   // 4 тира по 5 уровней
+
+export const SLOTS = [
+  {
+    id: 'cap', title: 'Шапка', stat: 'Броня', icon: '⛨',
+    item: 'Кора-шлем', itemDesc: 'Кора с самого старого дерева в лугах',
+    perLevel: '+2.5% брони', x: 50, y: 14, unlock: 1,
+    goldBase: 30, growth: 1.5,
+  },
+  {
+    id: 'eyes', title: 'Взгляд', stat: 'Крит', icon: '✶',
+    item: 'Хрустальный глаз', itemDesc: 'Осколок, в котором видно удар раньше удара',
+    perLevel: '+1.5% шанс крита', x: 50, y: 39, unlock: 2,
+    goldBase: 45, growth: 1.55,
+  },
+  {
+    id: 'core', title: 'Ядро', stat: 'Здоровье', icon: '♥',
+    item: 'Плотное ядро', itemDesc: 'Слизь, которая держит форму и не вытекает',
+    perLevel: '+18 HP', x: 21, y: 55, unlock: 4,
+    goldBase: 40, growth: 1.5,
+  },
+  {
+    id: 'hand', title: 'Хватка', stat: 'Урон', icon: '⚔',
+    item: 'Каменный кастет', itemDesc: 'Тяжёлый и липкий: не выронить',
+    perLevel: '+4.5 урона', x: 79, y: 55, unlock: 6,
+    goldBase: 55, growth: 1.55,
+  },
+  {
+    id: 'skirt', title: 'Подол', stat: 'Скорость', icon: '»',
+    item: 'Смоляной подол', itemDesc: 'Скользит по земле, не цепляясь за траву',
+    perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
+    goldBase: 50, growth: 1.45,
+  },
+];
+
+export const SLOT_IDS = SLOTS.map((s) => s.id);
+export const getSlot = (id) => SLOTS.find((s) => s.id === id) || null;
+
+// Тир ячейки: 0–4 уровни — тир 1, 5–9 — тир 2 и так далее, дальше четвёртого не растёт
+export function slotTier(level) {
+  return Math.min(BIOME_IDS.length, 1 + Math.floor(Math.max(0, level) / TIER_STEP));
+}
+
+// Материалы, которые падают в биоме (по видам монстров этого биома)
+export function biomeMaterials(biome) {
+  const b = typeof biome === 'string' ? BIOMES[biome] : biome;
+  const out = [];
+  if (!b || !b.monsters) return out;
+  for (const kind of b.monsters) {
+    const m = MONSTERS[kind];
+    if (m && m.mat && !out.includes(m.mat)) out.push(m.mat);
+  }
+  return out;
+}
+
+// Материалы тира: по три штуки из пула своего биома, со сдвигом на тир — чтобы
+// у пустошей, разломов и топей наборы не сливались с луговыми.
+export function tierMaterials(tier) {
+  const t = Math.min(BIOME_IDS.length, Math.max(1, tier));
+  const pool = biomeMaterials(BIOME_IDS[t - 1]);
+  if (pool.length <= 3) return pool;
+  const off = (t - 1) * 2;
+  return [0, 1, 2].map((i) => pool[(off + i) % pool.length]);
+}
+
+// Что нужно, чтобы поднять ячейку с уровня level до level+1.
+// Набор материалов зависит от слота и уровня, поэтому «разнообразие» меняется каждый уровень,
+// а тир задаёт биом: с 5 уровня ячейки нужны материалы пустошей, с 10 — разломов.
+export function slotCost(slot, level) {
+  const tier = slotTier(level);
+  const biome = BIOMES[BIOME_IDS[tier - 1]];
+  const mats = tierMaterials(tier);
+  const need = 2 + level;                     // с каждым уровнем материалов нужно больше
+  const index = SLOTS.indexOf(slot);
+  const a = mats[(index + level) % mats.length];
+  const b = mats[(index + level + 2) % mats.length];
+  const gold = Math.round(slot.goldBase * Math.pow(slot.growth, level));
+  const recipe = [{ id: a, need }];
+  if (b !== a) recipe.push({ id: b, need: Math.max(1, Math.round(need * 0.6)) });
+  return { gold, tier, biome: biome.id, mats: recipe };
+}
+
+// Прибавка к характеристикам от ячейки
+export function slotBonus(id, level) {
+  const lvl = Math.max(0, level || 0);
+  switch (id) {
+    case 'cap': return { armor: lvl * 0.025 };
+    case 'eyes': return { crit: lvl * 0.015 };
+    case 'core': return { hpMax: lvl * 18 };
+    case 'hand': return { dmg: lvl * 4.5 };
+    case 'skirt': return { speed: lvl * 0.25 };
+    default: return {};
+  }
+}
+
+// Суммарные прибавки со всех ячеек
+export function slotStats(slots) {
+  const out = { armor: 0, crit: 0, hpMax: 0, dmg: 0, speed: 0 };
+  for (const slot of SLOTS) {
+    const b = slotBonus(slot.id, (slots && slots[slot.id]) || 0);
+    for (const [k, v] of Object.entries(b)) out[k] = (out[k] || 0) + v;
+  }
+  return out;
+}
+
+// Хватает ли золота и материалов на следующий уровень
+export function canAfford(state, slot) {
+  const level = (state.slots && state.slots[slot.id]) || 0;
+  if (level >= SLOT_MAX) return false;
+  const cost = slotCost(slot, level);
+  if (state.gold < cost.gold) return false;
+  const mats = state.materials || {};
+  return cost.mats.every((r) => (mats[r.id] || 0) >= r.need);
+}
+
+// Подпись прибавки: «+7.5% брони», «+54 HP» и так далее
+export function slotBonusText(slot, level) {
+  const lvl = Math.max(0, level || 0);
+  switch (slot.id) {
+    case 'cap': return `+${(lvl * 2.5).toFixed(1)}% брони`;
+    case 'eyes': return `+${(lvl * 1.5).toFixed(1)}% крита`;
+    case 'core': return `+${Math.round(lvl * 18)} HP`;
+    case 'hand': return `+${(lvl * 4.5).toFixed(1)} урона`;
+    case 'skirt': return `+${(lvl * 0.25).toFixed(2)} скорости`;
+    default: return '';
+  }
+}

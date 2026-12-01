@@ -13,8 +13,9 @@ import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
 import {
-  SAVE_KEY, buy, loadState, newState, offlineGold, saveState, loadSettings, saveSettings,
+  SAVE_KEY, buy, buySlot, loadState, newState, offlineGold, saveState, loadSettings, saveSettings,
 } from './state.js';
+import { getSlot } from './equipment.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
@@ -63,6 +64,18 @@ const ui = createUI({
   onBuy: (id) => {
     if (!game) return;
     if (buy(state, id)) saveState(state);
+    ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+  },
+  onSlotBuy: (id) => {
+    if (!game) return;
+    const slot = getSlot(id);
+    if (buySlot(state, id)) {
+      saveState(state);
+      ui.toast(slot ? `${slot.title}: уровень ${state.slots[id]}` : 'Ячейка улучшена');
+    } else {
+      const lock = slot && (state.level || 1) < slot.unlock;
+      ui.toast(lock ? `Ячейка откроется на ${slot.unlock} уровне` : 'Не хватает золота или материалов');
+    }
     ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
   },
   onReset: () => {
