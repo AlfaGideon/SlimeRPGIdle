@@ -102,7 +102,9 @@ assetsReady.then(() => {
   spinBtn.addEventListener('click', () => {
     const on = !podium.spin;
     podium.setSpin(on);
-    spinBtn.textContent = on ? '⏸' : '▶';
+    spinBtn.innerHTML = on
+      ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
     spinBtn.setAttribute('aria-label', on ? 'Пауза вращения' : 'Запустить вращение');
     spinBtn.title = spinBtn.getAttribute('aria-label');
   });

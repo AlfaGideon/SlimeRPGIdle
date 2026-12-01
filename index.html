@@ -41,7 +41,7 @@
 
       <div class="create-foot">
         <div class="podium-card frame" id="podiumCard">
-          <button id="spinBtn" class="spin-btn" aria-label="Пауза вращения" title="Пауза вращения">⏸</button>
+          <button id="spinBtn" class="spin-btn" aria-label="Пауза вращения" title="Пауза вращения"><svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg></button>
           <div class="stage-tabs" role="tablist">
             <button class="stage-tab on" data-stage="0" role="tab">I · Облик</button>
             <button class="stage-tab" data-stage="1" role="tab">II · Оружие</button>
@@ -69,20 +69,23 @@
 
     <div id="hud" class="hidden">
       <header class="topbar">
-        <div class="stats">
-          <div class="chip frame">
-            <div class="chip-row"><span>Ур.</span><b id="lvl">1</b></div>
+        <div class="profile frame-thin">
+          <div class="avatar">
+            <svg viewBox="0 0 48 40" aria-hidden="true"><path d="M5 34 Q5 9 24 9 Q43 9 43 34 Z" fill="#4fbf6a" stroke="#1d4a26" stroke-width="2"/><ellipse cx="18" cy="20" rx="4.5" ry="5" fill="#fbf3dc"/><ellipse cx="31" cy="20" rx="4.5" ry="5" fill="#fbf3dc"/><circle cx="19" cy="21" r="2.2" fill="#1a1f14"/><circle cx="32" cy="21" r="2.2" fill="#1a1f14"/></svg>
+            <span class="lvl-badge">Ур. <b id="lvl">1</b></span>
+          </div>
+          <div class="pinfo">
+            <div class="pname">Слизень</div>
+            <div class="bar hp"><div id="hpFill"></div><span id="hpText" class="bar-txt"></span></div>
             <div class="bar xp"><div id="xpFill"></div></div>
           </div>
-          <div class="chip frame">
-            <div class="chip-row"><span>HP</span><b id="hpText"></b></div>
-            <div class="bar hp"><div id="hpFill"></div></div>
-          </div>
-          <div class="chip gold frame"><span class="coin">⚜</span><b id="gold">0</b></div>
         </div>
 
-        <div class="settings-wrap">
-          <button id="settingsBtn" class="icon-btn" aria-label="Настройки">☰</button>
+        <div class="top-right">
+          <div class="chip gold frame"><span class="coin">⚜</span><b id="gold">0</b></div>
+          <div class="settings-wrap">
+            <button id="settingsBtn" class="icon-btn" aria-label="Настройки">☰</button>
+          </div>
         </div>
       </header>
 

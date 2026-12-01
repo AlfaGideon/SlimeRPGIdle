@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash } from './slime.js';
+import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease } from './slime.js';
 
 // Подиум выбора облика: каменный постамент с рунами, на нём слизень, которого можно крутить и тыкать.
 const CLASS_COLOR = { guard: 'green', hunter: 'amber', mage: 'violet' };
@@ -139,6 +139,7 @@ export function createPodium(canvas, renderer) {
     }
   };
 
+  const GRAB_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2);
   function hitSlime(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -157,6 +158,8 @@ export function createPodium(canvas, renderer) {
     if (hit) {
       slimePoke(podium.sl, hit.point, 1);
       slimeSquash(podium.sl, 0.7);
+      // захват части тела: палец тянет ближайший участок (как в jelly-ghost)
+      podium.drag.grab = slimeGrab(podium.sl, hit.point);
     }
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -166,6 +169,15 @@ export function createPodium(canvas, renderer) {
     podium.drag.y = e.clientY;
     podium.drag.moved += Math.abs(dx) + Math.abs(e.clientY - podium.lastPointer.y);
     podium.lastPointer = { x: e.clientX, y: e.clientY };
+    if (podium.drag.grab) {
+      // тянем захваченный участок за пальцем на уровне середины тела
+      const rect = canvas.getBoundingClientRect();
+      ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+      ray.setFromCamera(ndc, camera);
+      const gp = new THREE.Vector3();
+      if (ray.ray.intersectPlane(GRAB_PLANE, gp)) slimeDragTo(podium.sl, gp);
+      return;
+    }
     if (podium.drag.moved > 8) {
       // тащим по горизонтали — слизень поворачивается вслед за пальцем
       podium.sl.pivot.rotation.y += dx * 0.012;
@@ -174,6 +186,7 @@ export function createPodium(canvas, renderer) {
   });
   const endDrag = (e) => {
     if (!podium.active || !podium.drag) return;
+    if (podium.drag.grab) slimeRelease(podium.sl);
     const d = podium.drag;
     // короткое касание без движения — взмах оружием в ответ
     if (d.moved < 8 && d.held < 0.35) {
