@@ -28,32 +28,19 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
-      - name: Decode signing key
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare signing key
         env:
-          ANDROID_SIGNING: ${{ secrets.ANDROID_SIGNING }}
+          ANDROID_SIGNING_SEED: ${{ secrets.ANDROID_SIGNING_SEED }}
         run: |
-          if [ -z "$ANDROID_SIGNING" ]; then
-            echo "::warning::Секрет ANDROID_SIGNING не задан: APK подписан отладочным ключом, обновления поверх установленной версии не встанут"
+          if [ -z "$ANDROID_SIGNING_SEED" ]; then
+            echo "::warning::Секрет ANDROID_SIGNING_SEED не задан: APK подписан отладочным ключом, обновления поверх установленной версии не встанут"
             exit 0
           fi
-          # Один секрет = base64(JSON {keystore, storePassword, keyPassword, alias})
-          python3 - "$RUNNER_TEMP" <<'PY'
-          import base64, json, os, sys
-          data = json.loads(base64.b64decode(os.environ["ANDROID_SIGNING"]))
-          path = os.path.join(sys.argv[1], "release.jks")
-          with open(path, "wb") as f:
-              f.write(base64.b64decode(data["keystore"]))
-          env = {
-              "ANDROID_KEYSTORE_PATH": path,
-              "ANDROID_KEYSTORE_PASSWORD": data["storePassword"],
-              "ANDROID_KEY_ALIAS": data["alias"],
-              "ANDROID_KEY_PASSWORD": data["keyPassword"],
-          }
-          for k, v in env.items():
-              print(f"::add-mask::{v}")
-              with open(os.environ["GITHUB_ENV"], "a") as g:
-                  g.write(f"{k}={v}\n")
-          PY
+          python3 -m pip install -q cryptography
+          python3 scripts/make_keystore.py "$RUNNER_TEMP/release.p12"
       - name: Build APK
         working-directory: android
         run: |

@@ -10,5 +10,4 @@ android/local.properties
 *.keystore
 
 # Ключи подписи (никогда не коммитить)
-slime-release.jks
-ANDROID_SIGNING.txt
+*.p12
