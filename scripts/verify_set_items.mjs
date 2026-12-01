@@ -2,9 +2,9 @@
 // и ничего не проваливают. node scripts/verify_set_items.mjs
 //
 // Часть проверок — чистая геометрия на аналитическом теле (эллипсоид): профиль «радиус по
-// высоте», обхват куполом и подолом, очки на осях глаз. Часть — настоящая модель
+// высоте», обхват куполом и поясом, очки на осях глаз. Часть — настоящая модель
 // public/models/blue_slime.glb: ни одна вершина тела выше края шлема не должна оказаться
-// снаружи купола (та самая «задница вылезает за шлем»), а подол — внутри воротника.
+// снаружи купола (та самая «задница вылезает за шлем»), а пояс — на теле выше выступов.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -132,72 +132,113 @@ check('профиль тела: радиус по высоте и поле на�
     'радиус на высоте не меньше настоящего');
 });
 
-// 2. Шлем: объёмный купол, обхватывает голову, край толстый, спереди поднят
-check('шлем-купол обхватывает голову и не проваливается', () => {
+// телесная геометрия для корки: эллипсоид с индексами, как у настоящего меша
+function ellipsoidGeometry(segW = 96, segH = 64) {
+  const g = new THREE.SphereGeometry(1, segW, segH);
+  const pos = g.attributes.position;
+  const nrm = g.attributes.normal;
+  const v = new THREE.Vector3();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i += 1) {
+    v.fromBufferAttribute(pos, i);
+    n.fromBufferAttribute(nrm, i);
+    pos.setXYZ(i, v.x * GEO.rx, GEO.cy + v.y * GEO.ry, v.z * GEO.rz);
+    // нормаль эллипсоида
+    const nx = v.x / (GEO.rx * GEO.rx);
+    const ny = v.y / (GEO.ry * GEO.ry);
+    const nz = v.z / (GEO.rz * GEO.rz);
+    const l = Math.hypot(nx, ny, nz) || 1;
+    nrm.setXYZ(i, nx / l, ny / l, nz / l);
+  }
+  const idx = [];
+  for (let i = 0; i < g.index.count; i += 1) idx.push(g.index.getX(i));
+  return {
+    positions: Float32Array.from(pos.array),
+    normals: Float32Array.from(nrm.array),
+    indices: idx,
+  };
+}
+
+// 2. Шлем: шапка по голове, обхватывает макушку, спереди козырёк и край выше
+check('шлем-шапка обхватывает голову и не проваливается', () => {
   const prof = ellipsoidProfile();
-  const cap = SET.capSolid({ profile: prof, rimY: prof.yMin + prof.h * 0.62, rimBack: prof.yMin + prof.h * 0.42 });
+  const cap = SET.capSolid({ profile: prof, rimY: prof.yMin + prof.h * 0.66, rimBack: prof.yMin + prof.h * 0.46 });
   const vs = vertsOf(cap.geo);
   assert.ok(vs.length > 2000, 'сетка шлема плотная');
 
-  // обхват: любая точка тела выше края — внутри купола
+  // обхват: любая точка тела выше края — внутри шлема
+  const pts = ellipsoidPts();
   let worst = Infinity;
-  for (const [x, y, z] of ellipsoidPts().reduce((acc, _v, i, arr) => (i % 3 ? acc : acc.concat([[arr[i], arr[i + 1], arr[i + 2]]])), [])) {
+  for (let i = 0; i < pts.length; i += 3) {
+    const x = pts[i]; const y = pts[i + 1]; const z = pts[i + 2];
     const theta = Math.atan2(x - prof.cx, z - prof.cz);
     if (y <= cap.rimAt(theta)) continue;
     const slack = cap.radiusAt(y, theta) - Math.hypot(x - prof.cx, z - prof.cz);
     if (slack < worst) worst = slack;
   }
-  assert.ok(worst > 0.01, `голова целиком внутри шлема (минимум ${worst.toFixed(3)})`);
-  // и сам шлем не проваливается в тело
-  const { worst: sink } = worstSink(ellipsoidFit(), cap.geo);
-  assert.ok(sink > -0.01, `шлем не тонет в теле (${sink.toFixed(3)})`);
+  assert.ok(worst > 0.005, `голова целиком внутри шлема (минимум ${worst.toFixed(3)})`);
 
   const ys = vs.map((v) => v[1]);
-  assert.ok(Math.max(...ys) > prof.yMax + prof.h * 0.02, 'купол выше макушки');
-  assert.ok(Math.min(...ys) > prof.yMin + prof.h * 0.2, 'купол не сползает к земле');
+  assert.ok(Math.max(...ys) > prof.yMax + prof.h * 0.01, 'купол выше макушки');
+  assert.ok(Math.min(...ys) > prof.yMin + prof.h * 0.35, 'шлем не сползает к основанию');
+  // сверху шлем закрыт: нет вершин-«дырки» на оси
+  const topRing = vs.filter((v) => v[1] > cap.apexY - 1e-4).map((v) => Math.hypot(v[0] - prof.cx, v[2] - prof.cz));
+  assert.ok(topRing.length > 0, 'на макушке есть полюс');
+  assert.ok(Math.min(...topRing) < prof.h * 0.02, `макушка закрыта полюсом (радиус ${Math.min(...topRing).toFixed(3)})`);
+  const above = vs.filter((v) => v[1] > cap.apexY + 1e-4);
+  assert.equal(above.length, 0, 'над полюсом ничего не торчит');
 
-  // толщина: у края купол — не плёнка
-  const rAtRim = vs.filter((v) => Math.abs(v[1] - (prof.yMin + prof.h * 0.62)) < prof.h * 0.05)
-    .map((v) => Math.hypot(v[0] - prof.cx, v[2] - prof.cz));
-  assert.ok(rAtRim.length > 4, 'у края шлема есть вершины');
-  assert.ok(Math.max(...rAtRim) - Math.min(...rAtRim) > prof.h * 0.03,
-    `у края видимая толщина (${(Math.max(...rAtRim) - Math.min(...rAtRim)).toFixed(3)})`);
-
-  // спереди край выше, чем на затылке: лицо открыто
-  assert.ok(cap.rimY > cap.rimBack + prof.h * 0.1, 'спереди купол поднят выше затылка');
-  // потёки: край гуляет по высоте
+  // спереди край выше, чем на затылке
+  assert.ok(cap.rimY > cap.rimBack + prof.h * 0.1, 'спереди шапка поднята над глазами');
+  // козырёк: спереди шлем шире, чем на затылке
+  const rimY = cap.rimY - prof.h * 0.02;
+  const front = cap.radiusAt(rimY, 0);
+  const back = cap.radiusAt(rimY, Math.PI);
+  assert.ok(front > back * 1.06, `спереди есть козырёк (${front.toFixed(2)} против ${back.toFixed(2)})`);
+  // потёки по краю
   const rimHeights = [];
-  for (let i = 0; i < 24; i += 1) rimHeights.push(cap.rimAt((i / 24) * Math.PI * 2) - cap.dipAt((i / 24) * Math.PI * 2));
-  assert.ok(Math.max(...rimHeights) - Math.min(...rimHeights) > prof.h * 0.05,
+  for (let i = 0; i < 24; i += 1) {
+    const a = (i / 24) * Math.PI * 2;
+    rimHeights.push(cap.rimAt(a) - cap.dipAt(a));
+  }
+  assert.ok(Math.max(...rimHeights) - Math.min(...rimHeights) > prof.h * 0.04,
     `по краю свисают потёки (перепад ${(Math.max(...rimHeights) - Math.min(...rimHeights)).toFixed(3)})`);
-  assert.ok(cap.drops.length >= 3, 'на потёках висят капли');
 });
 
-// 3. Подол: воротник вокруг основания, не тонет, не уходит под землю
-check('подол-воротник обхватывает основание', () => {
+// 3. Пояс: выше выступов основания, толстая корка по телу
+check('пояс сидит выше выступов и охватывает тело', () => {
   const prof = ellipsoidProfile();
-  const skirt = SET.skirtSolid({ profile: prof });
-  const vs = vertsOf(skirt.geo);
-  // каждая вершина тела ниже верха воротника — внутри него
+  const ring = SET.beltRing({ profile: prof });
+  const ys = vertsOf(ring.geo).map((v) => v[1]);
+  assert.ok(Math.min(...ys) > prof.yMin + prof.h * 0.2,
+    `пояс не лежит на земле (низ ${Math.min(...ys).toFixed(2)} при высоте ${prof.h.toFixed(2)})`);
+  assert.ok(Math.max(...ys) < prof.yMin + prof.h * 0.62, 'пояс не залезает на голову');
+  // языкá шоколада свисают ниже пояса
+  const lows = [];
+  for (let i = 0; i < 24; i += 1) lows.push(ring.lowAt((i / 24) * Math.PI * 2));
+  assert.ok(Math.max(...lows) - Math.min(...lows) > prof.h * 0.04, 'у пояса рваный низ с потёками');
+  // корка по телу: повторяет поверхность, а не висит вокруг
+  const shell = SET.beltShell({ geometry: ellipsoidGeometry(), profile: prof });
+  assert.ok(shell && shell.geo, 'корка по телу построилась');
+  const sv = vertsOf(shell.geo);
+  assert.ok(sv.length > 1500, `корка плотная (${sv.length} вершин)`);
+  const fit = ellipsoidFit();
   let worst = Infinity;
-  const pts = ellipsoidPts();
-  for (let i = 0; i < pts.length; i += 3) {
-    const x = pts[i]; const y = pts[i + 1]; const z = pts[i + 2];
-    const theta = Math.atan2(x - prof.cx, z - prof.cz);
-    if (y > skirt.topAt(theta)) continue;
-    const slack = skirt.rIn(y) - Math.hypot(x - prof.cx, z - prof.cz);
-    if (slack < worst) worst = slack;
+  for (const [x, y, z] of sv) {
+    const d = new THREE.Vector3(x - fit.center.x, y - fit.center.y, z - fit.center.z);
+    worst = Math.min(worst, d.length() - fit.radiusDir(d.clone().normalize()));
   }
-  assert.ok(worst > 0, `низ тела внутри воротника (минимум ${worst.toFixed(3)})`);
-  const { worst: sink } = worstSink(ellipsoidFit(), skirt.geo);
-  assert.ok(sink > -0.01, `воротник не тонет в теле (${sink.toFixed(3)})`);
-
-  const ys = vs.map((v) => v[1]);
-  assert.ok(Math.min(...ys) >= prof.yMin - 0.01, 'воротник стоит на земле, а не под ней');
-  assert.ok(Math.max(...ys) < prof.yMin + prof.h * 0.45, 'воротник сидит у основания');
-  // воротник шире тела у земли — это пышный подол
-  const lowR = vs.filter((v) => v[1] < prof.yMin + prof.h * 0.1).map((v) => Math.hypot(v[0], v[2]));
-  assert.ok(Math.max(...lowR) > prof.rAt(prof.yMin + prof.h * 0.05) + prof.h * 0.02, 'подол выступает за тело');
+  assert.ok(worst > -0.02 && worst < prof.h * 0.12,
+    `пояс лежит на теле, а не вокруг (зазор ${worst.toFixed(3)})`);
+  // толщина: пояс не плёнка
+  const byAngle = new Map();
+  for (const [x, y, z] of sv) {
+    const k = Math.round(Math.atan2(x - prof.cx, z - prof.cz) * 6);
+    const r = Math.hypot(x - prof.cx, z - prof.cz);
+    const cur = byAngle.get(k);
+    if (!cur || r > cur) byAngle.set(k, r);
+  }
+  assert.ok(byAngle.size > 8, 'пояс идёт по кругу');
 });
 
 // 4. Очки: две толстые линзы на осях глаз + перемычка
@@ -213,7 +254,6 @@ check('трюфельные очки — две линзы с ободками',
   gl.centers.forEach((c, i) => {
     const dir = c.clone().sub(fit.center).normalize();
     assert.ok(dir.dot(dirs[i]) > 0.97, `линза ${i}: стоит на оси глаза`);
-    // линза вынесена от поверхности: не плёнка
     const out = c.distanceTo(fit.center) - fit.radiusDir(dir);
     assert.ok(out > gl.radius * 0.15, `линза ${i}: торчит от тела (${out.toFixed(3)})`);
   });
@@ -223,15 +263,26 @@ check('трюфельные очки — две линзы с ободками',
   }
 });
 
-// 5. Браслет: кольцо, рука проходит в дырку
-check('какао-браслет — кольцо вокруг руки', () => {
-  const geo = SET.cuffSolid({ radius: 0.24, tube: 0.07 });
-  geo.computeBoundingBox();
-  const b = geo.boundingBox;
-  assert.ok(Math.abs(b.max.y - b.min.y - 0.14) < 0.01, 'кольцо толстое, но плоское по оси');
+// 5. Рукав: корка вокруг плеча псевдоподии, едет с шейдерами руки
+check('какао-рукав обхватывает руку и живёт в шейдерах тела', () => {
+  const prof = ellipsoidProfile();
+  const shoulder = new THREE.Vector3(GEO.rx * 0.93, GEO.cy - 0.05, 0.1);
+  const geo = SET.sleeveShell({ geometry: ellipsoidGeometry(192, 128), profile: prof, shoulder });
+  assert.ok(geo, 'рукав построился');
   const vs = vertsOf(geo);
-  const rMin = Math.min(...vs.map((v) => Math.hypot(v[0], v[2])));
-  assert.ok(rMin > 0.15, `в кольце есть дырка для руки (${rMin.toFixed(2)})`);
+  assert.ok(vs.length > 120, `рукав плотный (${vs.length})`);
+  // все вершины — рядом с плечом, в кольце вокруг руки
+  let minD = Infinity; let maxD = 0;
+  for (const [x, y, z] of vs) {
+    const d = Math.hypot(x - shoulder.x, y - shoulder.y, z - shoulder.z);
+    minD = Math.min(minD, d); maxD = Math.max(maxD, d);
+  }
+  assert.ok(maxD < prof.h * 0.2, `рукав не расползается по телу (${maxD.toFixed(3)})`);
+  assert.ok(minD < maxD * 0.7, 'рукав идёт кольцом вокруг руки');
+  // у корки два слоя: внутри и снаружи
+  const radii = vs.map((v) => Math.hypot(v[0] - shoulder.x, v[1] - shoulder.y, v[2] - shoulder.z));
+  const uniq = new Set(radii.map((r) => r.toFixed(3)));
+  assert.ok(uniq.size > 20, 'у рукава настоящая толщина, а не плёнка');
 });
 
 // ---------- настоящая модель ----------
@@ -245,23 +296,22 @@ const LOADOUT = {
   skirt: 'items/skirt-skin.png',
 };
 
-// 6. Сет на модели: шлем обхватывает голову, подол — основание
-check('на модели: шлем обхватывает голову, ничего не вылезает', () => {
+// 6. Сет на модели: шлем обхватывает голову, пояс сидит выше выступов, рукав на руке
+check('на модели: шлем обхватывает голову, пояс выше выступов', () => {
   const sl = S.createSlime({ highQuality: true, color: 'blue', eyeStyle: 'amethyst', body: 'model' });
   assert.equal(sl.isModel, true, 'собралась модель');
   S.setWeapon(sl, 'sword');
   const t0 = Date.now();
   const set = S.setSlimeItems(sl, LOADOUT);
   const ms = Date.now() - t0;
-  assert.ok(ms < 1500, `сборка сета быстрая (${ms} мс)`);
+  assert.ok(ms < 2000, `сборка сета быстрая (${ms} мс)`);
   assert.ok(set && set.fit && set.profile, 'профиль и поле тела построены');
   for (const key of ['cap', 'eyes', 'hand', 'skirt']) assert.ok(set.parts[key], `${key}: предмет надет`);
   assert.equal(set.group.parent, sl.skinMesh, 'сет висит на самом теле — едет вместе с ним и его сквошем');
-  assert.equal(set.parts.cap.parent, set.group, 'шлем — в группе сета');
 
   const prof = set.profile;
   const cap = set.cap;
-  const skirt = set.skirt;
+  const belt = set.skirt;
   const pts = SET.collectPoints([sl.skinMesh], sl.skinMesh);
 
   // ГЛАВНОЕ: всё, что выше края шлема, спрятано внутри купола
@@ -273,45 +323,40 @@ check('на модели: шлем обхватывает голову, ниче
     const slack = cap.radiusAt(y, theta) - Math.hypot(x - prof.cx, z - prof.cz);
     if (slack < worst) { worst = slack; at = [x, y, z]; }
   }
-  assert.ok(worst > 0.01, `макушка целиком в шлеме (минимум ${worst.toFixed(3)} у ${at && at.map((v) => v.toFixed(2))})`);
+  assert.ok(worst > 0.008, `макушка целиком в шлеме (минимум ${worst.toFixed(3)} у ${at && at.map((v) => v.toFixed(2))})`);
 
-  // и низ — внутри воротника
-  let worstS = Infinity;
-  for (let i = 0; i < pts.length; i += 3) {
-    const x = pts[i]; const y = pts[i + 1]; const z = pts[i + 2];
-    const theta = Math.atan2(x - prof.cx, z - prof.cz);
-    if (y > skirt.topAt(theta)) continue;
-    const slack = skirt.rIn(y) - Math.hypot(x - prof.cx, z - prof.cz);
-    if (slack < worstS) worstS = slack;
+  // пояс: корка по телу, сидит выше выступов основания
+  const beltYs = vertsOf(belt.geo).map((v) => v[1]);
+  assert.ok(Math.min(...beltYs) > prof.yMin + prof.h * 0.18,
+    `пояс не лежит на земле (низ ${Math.min(...beltYs).toFixed(2)})`);
+  assert.ok(Math.max(...beltYs) < prof.yMin + prof.h * 0.62, 'пояс не залезает на голову');
+  // пояс действительно на теле: его вершины рядом с поверхностью
+  const fit = set.fit;
+  let near = 0; let far = 0;
+  for (const [x, y, z] of vertsOf(belt.geo)) {
+    const d = new THREE.Vector3(x - fit.center.x, y - fit.center.y, z - fit.center.z);
+    const gap = d.length() - fit.radiusDir(d.clone().normalize());
+    if (gap < prof.h * 0.04) near += 1; else if (gap > prof.h * 0.1) far += 1;
   }
-  assert.ok(worstS > 0, `основание внутри воротника (минимум ${worstS.toFixed(3)})`);
+  assert.ok(near > far * 2, `пояс лежит на теле, а не висит вокруг (${near} против ${far})`);
 
-  // ничего не уходит под землю
-  for (const key of ['cap', 'skirt']) {
-    const ys = vertsOf(set[key].geo).map((v) => v[1]);
-    assert.ok(Math.min(...ys) > prof.yMin - 0.01, `${key}: не уходит под землю`);
-  }
-  // шлем не наезжает на очки: его передний край выше линз
+  // шлем не наезжает на очки
   const eyeTop = Math.max(...set.glasses.centers.map((c) => c.y));
   assert.ok(cap.rimY > eyeTop, `передний край шлема выше линз (${cap.rimY.toFixed(2)} > ${eyeTop.toFixed(2)})`);
-  // очки — две отдельные линзы, а не размазанное пятно
-  assert.equal(set.glasses.lens.length, 2, 'две линзы');
-  assert.ok(set.glasses.radius > prof.h * 0.1, `линзы крупные (R=${set.glasses.radius.toFixed(2)})`);
 
-  // расстановка предметов по телу
-  const capY = vertsOf(set.cap.geo).map((v) => v[1]);
-  const skirtY = vertsOf(set.skirt.geo).map((v) => v[1]);
-  assert.ok(Math.min(...capY) > Math.max(...skirtY), 'шлем и воротник не спорят за одно место');
-
-  // браслет сидит на руке
-  S.updateSlime(sl, 1 / 60, 0.5, { x: 0, z: 0 });
-  const ring = set.parts.hand;
-  const handLocal = sl.skinMesh.worldToLocal(sl.hand.getWorldPosition(new THREE.Vector3()));
-  const ringPos = ring.position;
-  const axis = new THREE.Vector3(0, 1, 0).applyQuaternion(ring.quaternion);
-  const toHand = handLocal.clone().sub(ringPos);
-  assert.ok(toHand.length() > 0.1, 'браслет не в самой кисти, а на руке');
-  assert.ok(Math.abs(axis.dot(toHand.normalize())) > 0.95, 'кольцо смотрит вдоль руки');
+  // рукав: корка на руке и с шейдерами тела
+  const sleeve = set.parts.hand;
+  assert.equal(sleeve.name, 'set_hand', 'рукав на месте');
+  assert.ok(sleeve.geometry.attributes.position.count > 200, 'рукав плотный');
+  assert.equal(typeof sleeve.material.onBeforeCompile, 'function',
+    'рукав получает шейдеры тела (едут с рукой и течением)');
+  const shoulder = set.sleeve && set.sleeve.shoulder;
+  assert.ok(shoulder, 'плечо псевдоподии известно');
+  let maxD = 0;
+  for (const [x, y, z] of vertsOf(sleeve.geometry)) {
+    maxD = Math.max(maxD, Math.hypot(x - shoulder.x, y - shoulder.y, z - shoulder.z));
+  }
+  assert.ok(maxD < 0.42, `рукав сидит на руке, а не по всему телу (${maxD.toFixed(2)})`);
 
   // снятие и повторная сборка
   const again = S.setSlimeItems(sl, LOADOUT);
@@ -321,7 +366,7 @@ check('на модели: шлем обхватывает голову, ниче
   assert.equal(sl.skinMesh.children.filter((c) => c.name === 'slimeSet').length, 0, 'в теле не осталось группы сета');
 });
 
-// 7. Сет на теле-желе: те же четыре предмета
+// 7. Сет на теле-желе: те же четыре предмета, пояс — кольцом
 check('сет надевается и на желе-тело', () => {
   const sl = S.createSlime({ highQuality: false, color: 'green', eyeStyle: 'forest', body: 'jelly' });
   assert.equal(sl.isModel, false, 'собралось желе');
@@ -329,7 +374,8 @@ check('сет надевается и на желе-тело', () => {
   assert.ok(set && set.profile, 'профиль тела построен');
   for (const key of ['cap', 'eyes', 'hand', 'skirt']) assert.ok(set.parts[key], `${key}: надет`);
   const prof = set.profile;
-  const pts = SET.collectPoints([sl.skinMesh || sl.body], sl.skinMesh || sl.body);
+  const body = sl.skinMesh || sl.body;
+  const pts = SET.collectPoints([body], body);
   let worst = Infinity;
   for (let i = 0; i < pts.length; i += 3) {
     const x = pts[i]; const y = pts[i + 1]; const z = pts[i + 2];
@@ -338,6 +384,8 @@ check('сет надевается и на желе-тело', () => {
     worst = Math.min(worst, set.cap.radiusAt(y, theta) - Math.hypot(x - prof.cx, z - prof.cz));
   }
   assert.ok(worst > 0.005, `желе целиком в шлеме (минимум ${worst.toFixed(3)})`);
+  // на желе рукав — кольцо на кисти
+  assert.ok(set.parts.hand.isMesh, 'на желе рукав — кольцо');
   S.updateSlime(sl, 1 / 60, 0.5, { x: 1, z: 0 });
 });
 

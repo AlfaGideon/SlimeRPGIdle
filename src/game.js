@@ -659,7 +659,7 @@ export class Game {
       // на шар натягивается непрозрачный скин предмета, а не иконка с прозрачным фоном
       setSlimeCore(this.slime, equippedCoreSkin(this.state));
     }
-    // остальные предметы сета: купол, очки, хватка, подол
+    // остальные предметы сета: шлем, очки, рукав, пояс
     const set = equippedSet(this.state);
     const key = `${set.cap}|${set.eyes}|${set.hand}|${set.skirt}`;
     if (key !== this.setKey) {

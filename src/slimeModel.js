@@ -173,6 +173,13 @@ function patchArmShader(material, uniforms, normals, flow) {
   material.needsUpdate = true;
 }
 
+// Навесить на материал чужих деталей те же шейдеры, что у тела: псевдоподию и течение.
+// Так шоколадный рукав и пояс едут вместе с рукой и волной, а не висят рядом.
+export function attachSkinShader(material, armUniforms, flowUniforms) {
+  patchArmShader(material, armUniforms, true, flowUniforms);
+  return material;
+}
+
 const _flowM = new THREE.Matrix4();
 const _flowDir = new THREE.Vector3();
 
