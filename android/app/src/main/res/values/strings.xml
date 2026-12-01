@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Slime RPG Idle</string>
+    <string name="title_activity_main">Slime RPG Idle</string>
+    <string name="package_name">ru.slimerpg.idle</string>
+    <string name="custom_url_scheme">ru.slimerpg.idle</string>
+</resources>

@@ -1,0 +1,14 @@
+{
+  "appId": "ru.slimerpg.idle",
+  "appName": "Slime RPG Idle",
+  "webDir": "dist",
+  "server": {
+    "url": "https://alfagideon.github.io/SlimeRPGIdle/",
+    "cleartext": false,
+    "androidScheme": "https"
+  },
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#1b1f2a"
+  }
+}

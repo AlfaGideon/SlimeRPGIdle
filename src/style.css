@@ -762,5 +762,3 @@ html, body {
   height: 100vh;
   height: 100dvh;
 }
-#hud { pointer-events: none; }
-#hud > * { pointer-events: auto; }
