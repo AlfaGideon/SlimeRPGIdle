@@ -84,13 +84,81 @@ function makeArmUniforms() {
   };
 }
 
+// ---------- течение тела: слизень ползёт накатами ----------
+// Верх тела уходит вперёд раньше, низ оттягивается назад и догоняет — как у слизня
+// или осьминога. Делаем это в вершинном шейдере: смещение зависит от высоты вершины,
+// поэтому «рёбрышки» идут быстрее основания, а не вся модель целиком.
+// p — координаты в локальном пространстве модели (поза привязки), до скелета.
+
+const FLOW_PARS = `
+uniform vec3 uFlowDir;   // направление движения в локальных координатах
+uniform float uFlowAmp;  // 0..1: насколько сильно тело течёт
+uniform float uFlowPh;   // фаза волны, радианы
+uniform float uFlowLag;  // предельная оттяжка низа назад (локальные единицы)
+uniform float uFlowH;    // высота тела
+uniform float uFlowY0;   // низ тела
+
+// высота вершины: 0 — основание, 1 — макушка
+float flowH(vec3 p) {
+  return clamp((p.y - uFlowY0) / max(uFlowH, 0.0001), 0.0, 1.0);
+}
+
+vec3 flowShift(vec3 p) {
+  if (uFlowAmp < 0.002) return p;
+  // возле кисти тело не течёт: кончик псевдоподии держится за рукоять
+  float grip = clamp(armWeight(position, uArmO1) * uArmB1 + armWeight(position, uArmO2) * uArmB2, 0.0, 1.0);
+  float amp = uFlowAmp * (1.0 - grip);
+  if (amp < 0.002) return p;
+  float h = flowH(p);
+  float along = dot(p.xz, uFlowDir.xz);
+  // волна бежит по телу снизу вверх: макушка приходит раньше, основание догоняет
+  float wave = sin(uFlowPh - h * 2.7 + along * 1.1);
+  // низ оттягивается назад, причём рывками: 0.24..1 от предела
+  float lag = amp * uFlowLag * (1.0 - h) * (0.62 + 0.38 * wave);
+  vec3 q = p - uFlowDir * lag;
+  // перед вытягивается вперёд, зад подтягивается — тело «перетекает»
+  float front = max(along, 0.0);
+  float back = min(along, 0.0);
+  q += uFlowDir * front * (amp * 0.16 * (0.4 + h));
+  q += uFlowDir * back * (amp * 0.1);
+  // основание расплющивается, по поверхности бежит мелкая рябь
+  q.y *= 1.0 - amp * 0.12 * (1.0 - h);
+  q.y += sin(uFlowPh * 1.7 + p.x * 3.1 + p.z * 2.3) * amp * 0.018 * (1.0 - h);
+  // по телу снизу вверх поднимается кольцо-вздутие: «рёбрышки» бегут впереди низа
+  float ringPos = fract(uFlowPh * 0.13);
+  float ringD = (h - ringPos) / 0.17;
+  float ring = exp(-ringD * ringD);
+  vec2 radial = vec2(p.x, p.z);
+  float rl = length(radial);
+  q.xz += (radial / max(rl, 0.0001)) * (ring * amp * 0.075);
+  return q;
+}
+`;
+
+function makeFlowUniforms() {
+  return {
+    uFlowDir: { value: new THREE.Vector3(0, 0, 1) },
+    uFlowAmp: { value: 0 },
+    uFlowPh: { value: 0 },
+    uFlowLag: { value: 0.3 },
+    uFlowH: { value: 1.45 },
+    uFlowY0: { value: 0 },
+  };
+}
+
 // material: тело/глянец/румянец. normals: у depth-материала нормалей нет.
-function patchArmShader(material, uniforms, normals) {
+// flow: uniforms течения (у лица их нет — лицо не течёт, иначе поедет по лицу).
+function patchArmShader(material, uniforms, normals, flow) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
+    if (flow) Object.assign(shader.uniforms, flow);
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\n' + ARM_PARS)
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = armShift(transformed);');
+      .replace('#include <common>', '#include <common>\n' + ARM_PARS + (flow ? FLOW_PARS : ''))
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n  transformed = armShift(transformed);'
+        + (flow ? '\n  transformed = flowShift(transformed);' : '')
+      );
     if (normals) {
       shader.vertexShader = shader.vertexShader.replace(
         '#include <beginnormal_vertex>',
@@ -103,6 +171,9 @@ function patchArmShader(material, uniforms, normals) {
   };
   material.needsUpdate = true;
 }
+
+const _flowM = new THREE.Matrix4();
+const _flowDir = new THREE.Vector3();
 
 const _vHand = new THREE.Vector3();
 const _vHandB = new THREE.Vector3();
@@ -181,6 +252,7 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   let bodyMat = null;
   const skinMeshes = [];   // тело без лица: сюда вешается псевдоподия и своя тень
   const armUniforms = makeArmUniforms();
+  const flowUniforms = makeFlowUniforms();
 
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -197,10 +269,12 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
       m.polygonOffsetFactor = -1;
       m.polygonOffsetUnits = -1;
       if (isIrisGray(m.color)) tint(m, iris);
+      // лицо едет вместе с телом, иначе на ходу поверхность уходит из-под глаз
+      patchArmShader(m, armUniforms, false, flowUniforms);
       return;
     }
     skinMeshes.push(o);
-    patchArmShader(o.material, armUniforms, true);
+    patchArmShader(o.material, armUniforms, true, flowUniforms);
     if (o.material.name === 'body' || o.material.vertexColors) {
       // своя копия геометрии, иначе перекрасится и общий шаблон
       o.geometry = o.geometry.clone();
@@ -255,9 +329,20 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   const box2 = new THREE.Box3().setFromObject(model);
   model.position.y -= box2.min.y + GROUND_SINK;
 
-  // тень повторяет вытянутые руки: тот же смещающий код в depth-материале
+  // высота тела в локальных координатах: по ней шейдер понимает, где низ, а где верх
+  const bodyGeo = skinMeshes[0] ? skinMeshes[0].geometry : null;
+  if (bodyGeo) {
+    bodyGeo.computeBoundingBox();
+    const bb = bodyGeo.boundingBox;
+    flowUniforms.uFlowY0.value = bb.min.y;
+    flowUniforms.uFlowH.value = Math.max(0.2, bb.max.y - bb.min.y);
+    // оттяжка в мировых единицах не должна зависеть от масштаба модели
+    flowUniforms.uFlowLag.value = 0.4;
+  }
+
+  // тень повторяет вытянутые руки и течение тела: тот же код в depth-материале
   const armDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
-  patchArmShader(armDepth, armUniforms, false);
+  patchArmShader(armDepth, armUniforms, false, flowUniforms);
   for (const m of skinMeshes) m.customDepthMaterial = armDepth;
 
   // рука выходит за габариты меша: держим запас в boundingSphere, иначе её отсечёт фрустум
@@ -305,6 +390,7 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
     faceParts,
     skinMesh: bodyMesh,
     armUniforms,
+    flowUniforms,
     armBoost,
     armDepth,
     s: {
@@ -329,6 +415,8 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
       idleT: 0,
       wob: 0,
       wobV: 0,
+      flowAmp: 0,   // сглаженная сила течения
+      flowPh: 0,    // фаза волны ползания
     },
   };
   sl._bodyColor = new THREE.Color(pal.body);
@@ -423,6 +511,25 @@ export function updateModelSlime(sl, dt, t, vel) {
   s.speed = Math.hypot(vel.x, vel.z);
   const moving = s.speed > 0.3;
 
+  // ---- ползание: тело перетекает вперёд накатами ----
+  // Сила течения тянется за скоростью, волна бежит по телу снизу вверх.
+  // На ходу накат приходится примерно на каждый шаг, в покое тело замирает.
+  const flow = sl.flowUniforms;
+  const flowTarget = Math.min(1, s.speed / 6.5);
+  s.flowAmp = THREE.MathUtils.lerp(s.flowAmp, flowTarget, 1 - Math.exp(-dt * 5));
+  s.flowPh += dt * (1.2 + s.flowAmp * 7.5);
+  if (flow) {
+    flow.uFlowAmp.value = s.flowAmp;
+    flow.uFlowPh.value = s.flowPh;
+    if (s.flowAmp > 0.02 && sl.skinMesh) {
+      // направление движения переводим в локальные координаты тела
+      sl.skinMesh.updateWorldMatrix(true, false);
+      _flowM.copy(sl.skinMesh.matrixWorld).invert();
+      _flowDir.set(vel.x, 0, vel.z).transformDirection(_flowM);
+      if (_flowDir.lengthSq() > 1e-6) flow.uFlowDir.value.copy(_flowDir);
+    }
+  }
+
   // idle-таймер: долго без дела — слизень засыпает
   if (moving || s.attackT > 0 || s.moodT > 0) s.idleT = 0;
   else s.idleT += dt;
@@ -473,6 +580,15 @@ export function updateModelSlime(sl, dt, t, vel) {
   // подскок при движении + дрожь при ударе
   const hop = moving ? Math.abs(Math.sin(s.phase)) * 0.16 * Math.min(1, s.speed / 6) : 0;
   sl.holder.position.y = hop - Math.abs(w) * 0.05;
+
+  // вся модель чуть отстаёт и догоняет: низ тянется за точкой движения
+  const surge = Math.sin(s.flowPh - 0.6) * 0.1 * s.flowAmp;
+  const dir = flow ? flow.uFlowDir.value : null;
+  sl.holder.position.x = dir ? -dir.x * surge : 0;
+  sl.holder.position.z = dir ? -dir.z * surge : 0;
+  // лёгкое вихляние корпуса: ползёт не по рельсам, а «переваливается»
+  sl.holder.rotation.y = Math.sin(s.flowPh * 0.5) * 0.05 * s.flowAmp;
+  sl.holder.rotation.x = Math.sin(s.flowPh * 0.5 + 1.2) * 0.035 * s.flowAmp;
 
   // наклон при движении: тело подаётся вперёд
   const lean = Math.min(s.speed, 8) / 8;

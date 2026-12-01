@@ -178,4 +178,16 @@ for (const w of ['spear', 'bow', 'staff']) {
 if (!messages.length) throw new Error('возрождение должно сообщать игроку');
 if (!(state.totalDamage > 0)) throw new Error('слизень должен наносить урон');
 console.log('бой: враги', game.enemies.length, 'урона', Math.round(state.totalDamage), 'hp', Math.round(game.slimeHp));
+// HUD: иконки без подложек, плашка золота без чёрной рамки, профиль кликабельный
+{
+  const css = fs.readFileSync('src/style.css', 'utf8');
+  const cta = css.lastIndexOf('Правки HUD');
+  if (cta < 0) throw new Error('в style.css нет блока правок HUD');
+  const tail = css.slice(cta);
+  if (!/\.hud-hp-ico[^{]*\{[^}]*background:\s*none/s.test(tail)) throw new Error('у сердца должна быть убрана красная подложка');
+  if (!/\.hud-gold\s*\{[^}]*outline:\s*none/s.test(tail)) throw new Error('у плашки золота не должно быть чёрной рамки');
+  if (!/\.topbar \.hud-profile[^{]*\{[^}]*pointer-events:\s*auto/s.test(tail)) throw new Error('профиль слева сверху должен быть кликабельным');
+  if (/background:\s*currentColor/.test(tail)) throw new Error('иконки не должны красить фон в currentColor');
+  console.log('HUD: подложки под иконками и чёрная рамка убраны, профиль кликабельный');
+}
 console.log('OK: Game с телом-моделью проходит бой, рывок, смерть и возрождение');
