@@ -9,7 +9,7 @@ const fbxLoader = new FBXLoader();
 const cache = {};
 
 // BASE_URL учитывает подпапку (GitHub Pages: /SlimeRPGIdle/)
-const base = import.meta.env.BASE_URL;
+const base = (import.meta.env && import.meta.env.BASE_URL) || './';
 
 function loadGLTF(url) {
   return gltfLoader.loadAsync(base + url).then((g) => ({ scene: g.scene, animations: g.animations }));
@@ -20,7 +20,7 @@ function loadFBX(url) {
 }
 
 export async function loadAssets() {
-  const [frog, goblin, bear, slime, slimePink, wolfWalk, wolfSwipe] = await Promise.all([
+  const [frog, goblin, bear, slime, slimePink, wolfWalk, wolfSwipe, blueSlime] = await Promise.all([
     loadGLTF('models/frog.gltf'),
     loadGLTF('models/goblin.gltf'),
     loadGLTF('models/bear.gltf'),
@@ -28,6 +28,11 @@ export async function loadAssets() {
     loadGLTF('models/slime-pink.gltf'),
     loadFBX('models/wolf-walk.fbx'),
     loadFBX('models/wolf-swipe.fbx'),
+    // тело игрока: если файла нет или он битый — не роняем игру, останется процедурное желе
+    loadGLTF('models/blue_slime.glb').catch((e) => {
+      console.warn('blue_slime.glb не загрузился, используется желе:', e);
+      return null;
+    }),
   ]);
   // у волка анимация атаки лежит в отдельном файле с тем же скелетом: переносим клип
   const swipeClip = wolfSwipe.animations[0];
@@ -40,11 +45,18 @@ export async function loadAssets() {
   cache.slime = slime;
   cache.slimePink = slimePink;
   cache.wolf = { scene: wolfWalk.scene, animations: [walkClip, swipeClip].filter(Boolean) };
+  if (blueSlime) cache.blueSlime = blueSlime;
   return cache;
 }
 
 export function getModel(name) {
   return cache[name];
+}
+
+// Ручная регистрация модели: используется тестами и превью без полной загрузки ассетов
+export function registerModel(name, data) {
+  cache[name] = data;
+  return data;
 }
 
 // Подготовка модели к игре: ставим ноги на землю и масштабируем под нужную высоту

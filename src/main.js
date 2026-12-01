@@ -49,7 +49,7 @@ let game = null;
 let state = null;
 let resetting = false; // при сбросе не сохраняем состояние обратно
 
-const podium = createPodium(canvas, renderer);
+const podium = createPodium(canvas, renderer, { body: settings.body || 'model' });
 if (location.search.includes('debug')) window.__podium = podium; // для тестов
 
 const ui = createUI({
@@ -72,11 +72,12 @@ const ui = createUI({
   onDash: () => game && game.dash(),
   onSettings: (patch) => {
     const qualityChanged = patch.quality !== undefined && patch.quality !== settings.quality;
+    const bodyChanged = patch.body !== undefined && patch.body !== settings.body;
     Object.assign(settings, patch);
     saveSettings(settings);
     ui.syncSettings(settings);
-    // качество влияет на материалы и постобработку: проще перезапустить страницу
-    if (qualityChanged) location.reload();
+    // качество и тело слизня собираются при старте: проще перезапустить страницу
+    if (qualityChanged || bodyChanged) location.reload();
   },
 });
 ui.syncSettings(settings);
@@ -94,6 +95,8 @@ if (bootEl) bootEl.style.backgroundImage = `url(${import.meta.env.BASE_URL}splas
 
 // загрузочный экран скрывается, когда модели готовы
 assetsReady.then(() => {
+  // подиум создаётся до загрузки моделей: пересобираем тело, когда blue_slime.glb готов
+  if (podium.active) podium.rebuild();
   const boot = document.getElementById('boot');
   boot.querySelector('.boot-tip').textContent = 'Готово';
   setTimeout(() => boot.classList.add('done'), 250);
