@@ -8,3 +8,6 @@ android/.gradle/
 android/local.properties
 *.jks
 *.keystore
+
+# Ключи подписи (никогда не коммитить)
+*.p12
