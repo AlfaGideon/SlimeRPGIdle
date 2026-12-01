@@ -1224,3 +1224,36 @@ html, body {
 .spin-btn:not(.paused) .pp::after { right: 1px; width: 4px; height: 14px; background: currentColor; }
 .spin-btn.paused .pp::before { left: 2px; top: 0; width: 0; height: 0; border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
 .spin-btn.paused .pp::after { display: none; }
+
+/* =========================================================
+   UI-кит: готовые PNG из утверждённого макета (src/ui)
+   panel — рамка и фон панели (9-slice), medal — круглый медальон,
+   dock — деревянная полоса меню, scroll — свиток с именем
+   ========================================================= */
+.hud-profile,
+.hud-gold {
+  border: 14px solid transparent;
+  border-image: url("./ui/panel.png") 30% fill round;
+  background: none;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+}
+.hud-profile { padding: 10px 14px 10px 10px; }
+.hud-gold { border-width: 10px; border-image-width: 10px; }
+.hud-medal,
+.hud-dash {
+  background: url("./ui/medal.png") center / 100% 100% no-repeat;
+  border: none;
+  box-shadow: none;
+}
+.hud-dock {
+  background: url("./ui/dock.png") center / 100% 100% no-repeat;
+  border-top: none;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.6);
+}
+.hud-scroll {
+  background: url("./ui/scroll.png") center / 100% 100% no-repeat;
+  border: none;
+  box-shadow: none;
+  padding: 3px 22px;
+  color: #3a2410;
+}
