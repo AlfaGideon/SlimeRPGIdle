@@ -23,62 +23,36 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = highQuality ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.05;
+renderer.toneMappingExposure = 0.8;
 
 const scene = new THREE.Scene();
-// окружение с отражениями даёт объём желе и блеск металла
 const pmrem = new THREE.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.45;
 
 const camera = new THREE.PerspectiveCamera(38, window.innerWidth / window.innerHeight, 0.1, 400);
 const world = createWorld(scene);
 
 let composer = null;
-let bloom = null;
 if (highQuality) {
   composer = new EffectComposer(renderer);
   composer.addPass(new RenderPass(scene, camera));
-  bloom = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.3, 0.5, 0.85);
-  composer.addPass(bloom);
+  composer.addPass(new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.18, 0.4, 0.9));
   composer.addPass(new OutputPass());
 }
 
-// ---------- состояние и офлайн-доход ----------
-const saved = loadState();
-const state = saved || newState();
-let offlineMsg = null;
-if (saved) {
-  const seconds = (Date.now() - saved.lastSeen) / 1000;
-  if (seconds > 60) {
-    const gain = offlineGold(state, seconds);
-    if (gain > 0) {
-      state.gold += gain;
-      const hours = Math.min(4, seconds / 3600).toFixed(1);
-      offlineMsg = `Слизень охотился ${hours} ч без тебя: +${gain.toLocaleString('ru-RU')} 🪙`;
-    }
-  }
-}
-
-// ---------- ввод ----------
-const keys = new Set();
-const MOVE_CODES = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
-window.addEventListener('keydown', (e) => {
-  if (MOVE_CODES.has(e.code)) {
-    e.preventDefault();
-    keys.add(e.code);
-  }
-  if (e.code === 'Space' && !e.repeat) {
-    e.preventDefault();
-    game.dash();
-  }
-});
-window.addEventListener('keyup', (e) => keys.delete(e.code));
-window.addEventListener('blur', () => keys.clear());
-
-// ---------- интерфейс и игра ----------
+// ---------- интерфейс ----------
 let game = null;
+let state = null;
+
 const ui = createUI({
+  onStart: (character) => {
+    state = newState(character);
+    saveState(state);
+    startGame();
+  },
   onBuy: (id) => {
+    if (!game) return;
     if (buy(state, id)) saveState(state);
     ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
   },
@@ -86,7 +60,7 @@ const ui = createUI({
     localStorage.removeItem(SAVE_KEY);
     location.reload();
   },
-  onDash: () => game.dash(),
+  onDash: () => game && game.dash(),
   onSettings: (patch) => {
     const qualityChanged = patch.quality !== undefined && patch.quality !== settings.quality;
     Object.assign(settings, patch);
@@ -98,13 +72,28 @@ const ui = createUI({
 });
 ui.syncSettings(settings);
 
-game = new Game({ scene, camera, state, ui, keys, settings });
+function startGame() {
+  ui.showCreate(false);
+  const offlineSeconds = (Date.now() - state.lastSeen) / 1000;
+  if (offlineSeconds > 60) {
+    const gain = offlineGold(state, offlineSeconds);
+    if (gain > 0) {
+      state.gold += gain;
+      const hours = Math.min(4, offlineSeconds / 3600).toFixed(1);
+      ui.toast(`Слизень охотился ${hours} ч без тебя: +${gain.toLocaleString('ru-RU')} ⚜`);
+    }
+  }
+  game = new Game({ scene, camera, state, ui, settings });
+  ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+}
 
+// ---------- ввод: только касания и мышь ----------
 const raycaster = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 const ndc = new THREE.Vector2();
 const hitPoint = new THREE.Vector3();
 canvas.addEventListener('pointerdown', (e) => {
+  if (!game) return;
   ndc.set((e.clientX / window.innerWidth) * 2 - 1, -(e.clientY / window.innerHeight) * 2 + 1);
   raycaster.setFromCamera(ndc, camera);
   if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) game.setTarget(hitPoint);
@@ -121,8 +110,7 @@ function applyFraming() {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   if (composer) composer.setSize(w, h);
-  // на узком экране нижнее меню закрывает низ кадра: сдвигаем картинку вверх,
-  // чтобы слизень оказывался в видимой части
+  // на узком экране нижнее меню закрывает низ кадра: сдвигаем картинку вверх
   const portrait = h > w;
   camera.setViewOffset(w, h, 0, portrait ? h * 0.16 : h * 0.06, w, h);
 }
@@ -138,40 +126,51 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
 
-  game.update(dt);
-  const sp = game.slime.root.position;
-  world.update(sp);
+  if (game) {
+    game.update(dt);
+    const sp = game.slime.root.position;
+    world.update(sp);
 
-  focus.lerp(sp, 1 - Math.exp(-dt * 6));
-  const jitter = game.shake * 0.6;
-  camera.position.set(
-    focus.x + camOffset.x + (Math.random() - 0.5) * jitter,
-    focus.y + camOffset.y,
-    focus.z + camOffset.z + (Math.random() - 0.5) * jitter
-  );
-  camera.lookAt(focus.x, focus.y + 1, focus.z);
+    focus.lerp(sp, 1 - Math.exp(-dt * 6));
+    const jitter = game.shake * 0.6;
+    camera.position.set(
+      focus.x + camOffset.x + (Math.random() - 0.5) * jitter,
+      focus.y + camOffset.y,
+      focus.z + camOffset.z + (Math.random() - 0.5) * jitter
+    );
+    camera.lookAt(focus.x, focus.y + 1, focus.z);
+  } else {
+    world.update(focus);
+  }
 
   if (composer) composer.render();
   else renderer.render(scene, camera);
   ui.updatePopups(camera, dt);
 
-  uiTimer += dt;
-  if (uiTimer > 0.2) {
-    uiTimer = 0;
-    ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
-  }
-  saveTimer += dt;
-  if (saveTimer > 3) {
-    saveTimer = 0;
-    saveState(state);
+  if (game) {
+    uiTimer += dt;
+    if (uiTimer > 0.2) {
+      uiTimer = 0;
+      ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+    }
+    saveTimer += dt;
+    if (saveTimer > 3) {
+      saveTimer = 0;
+      saveState(state);
+    }
   }
   requestAnimationFrame(frame);
 }
 
-window.addEventListener('beforeunload', () => saveState(state));
-saveState(state);
-if (offlineMsg) ui.toast(offlineMsg);
-ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+// ---------- старт ----------
+const saved = loadState();
+if (saved) {
+  state = saved;
+  startGame();
+} else {
+  ui.showCreate(true);
+}
+window.addEventListener('beforeunload', () => state && saveState(state));
 requestAnimationFrame((t) => {
   last = t;
   frame(t);

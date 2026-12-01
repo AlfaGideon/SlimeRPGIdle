@@ -1,14 +1,31 @@
-// Прогресс игры: уровни, золото, улучшения, сохранение и офлайн-доход.
+// Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
 
+// Классы слизня: задают стартовый облик и множители характеристик
+export const CLASSES = {
+  guard: { title: 'Страж', desc: 'Тяжёлое желе. +30% HP, −10% урона.', color: 'green', hp: 1.3, dmg: 0.9, speed: 0.95, crit: 0 },
+  hunter: { title: 'Охотник', desc: 'Проворный. +20% скорости, +6% крита.', color: 'amber', hp: 1, dmg: 1, speed: 1.2, crit: 0.06 },
+  mage: { title: 'Чародей', desc: 'Хрупкий, но сильный. +20% урона, −10% HP.', color: 'violet', hp: 0.9, dmg: 1.2, speed: 1, crit: 0 },
+};
+
+// Оружие: задаёт стиль атаки, темп и дальность
+export const WEAPONS = {
+  sword: { title: 'Меч', desc: 'Ближний бой, быстрые удары.', interval: 0.9, range: 3.4, mult: 1.0, style: 'melee' },
+  spear: { title: 'Копьё', desc: 'Колет всех врагов на линии перед собой.', interval: 1.1, range: 4.5, mult: 0.9, style: 'pierce' },
+  bow: { title: 'Лук', desc: 'Стрелы с дальней дистанции.', interval: 1.2, range: 10, mult: 0.8, style: 'arrow' },
+  staff: { title: 'Посох', desc: 'Магический взрыв по области.', interval: 1.4, range: 8, mult: 1.15, style: 'aoe' },
+};
+
 export const UPGRADES = [
-  { id: 'dmg',   title: 'Острый язык',    desc: '+4 урона за уровень',        base: 20, growth: 1.5 },
-  { id: 'rate',  title: 'Бодрость',       desc: 'Атака быстрее на 8%',         base: 35, growth: 1.55 },
-  { id: 'speed', title: 'Быстрые ножки',  desc: '+0.6 к скорости движения',    base: 30, growth: 1.45 },
-  { id: 'hp',    title: 'Желе-броня',     desc: '+25 к максимуму HP',          base: 25, growth: 1.5 },
-  { id: 'gold',  title: 'Жадный слизень', desc: '+20% золота с монет',         base: 60, growth: 1.6 },
+  { id: 'dmg',   title: 'Острая сталь',   desc: '+4 урона за уровень',          base: 20, growth: 1.5 },
+  { id: 'rate',  title: 'Бодрость',       desc: 'Атака быстрее на 8%',           base: 35, growth: 1.55 },
+  { id: 'speed', title: 'Быстрые ножки',  desc: '+0.6 к скорости движения',      base: 30, growth: 1.45 },
+  { id: 'hp',    title: 'Желе-броня',     desc: '+25 к максимуму HP',            base: 25, growth: 1.5 },
+  { id: 'regen', title: 'Целебная слизь', desc: '+0.5% HP в секунду',            base: 45, growth: 1.5 },
+  { id: 'crit',  title: 'Меткий глаз',    desc: '+3% шанс крит. удара',          base: 50, growth: 1.6 },
+  { id: 'gold',  title: 'Жадный слизень', desc: '+20% золота с монет',           base: 60, growth: 1.6 },
 ];
 
 export function upgradeCost(u, level) {
@@ -19,27 +36,34 @@ export function xpNeeded(level) {
   return Math.floor(30 * Math.pow(level, 1.4));
 }
 
-export function newState() {
+export function newState(character = null) {
   return {
+    character: character || { cls: 'guard', weapon: 'sword' },
     gold: 0,
     xp: 0,
     level: 1,
     kills: 0,
     totalDamage: 0,
     playTime: 0,
-    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, gold: 0 },
+    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, regen: 0, crit: 0, gold: 0 },
     lastSeen: Date.now(),
   };
 }
 
-// Все боевые характеристики считаются из уровней и прокачки.
+// Все боевые характеристики считаются из уровней, класса и оружия.
 export function derive(s) {
   const L = s.levels;
+  const cls = CLASSES[s.character.cls] || CLASSES.guard;
+  const wpn = WEAPONS[s.character.weapon] || WEAPONS.sword;
   return {
-    dmg: 10 + L.dmg * 4 + (s.level - 1) * 2,
-    attackInterval: Math.max(0.2, Math.pow(0.92, L.rate)),
-    speed: 6 + L.speed * 0.6,
-    hpMax: 100 + L.hp * 25 + (s.level - 1) * 10,
+    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2) * cls.dmg * wpn.mult,
+    attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
+    range: wpn.range,
+    style: wpn.style,
+    speed: (6 + L.speed * 0.6) * cls.speed,
+    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10) * cls.hp,
+    regen: 0.015 + L.regen * 0.005,
+    crit: 0.1 + cls.crit + L.crit * 0.03,
     goldMult: 1 + L.gold * 0.2,
   };
 }
@@ -61,7 +85,12 @@ export function loadState() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     const base = newState();
-    return { ...base, ...data, levels: { ...base.levels, ...(data.levels || {}) } };
+    return {
+      ...base,
+      ...data,
+      character: data.character || base.character,
+      levels: { ...base.levels, ...(data.levels || {}) },
+    };
   } catch {
     return null;
   }
@@ -88,7 +117,6 @@ export function offlineGold(state, seconds) {
 export const SETTINGS_KEY = 'slime3d-idle-settings-v1';
 
 export function defaultSettings() {
-  // на слабых устройствах можно переключить на «низкое» в настройках
   const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
   return { quality: weak ? 'low' : 'high', shake: true, damageNumbers: true };
 }

@@ -1,9 +1,8 @@
 import * as THREE from 'three';
-import { derive, xpNeeded } from './state.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash } from './slime.js';
+import { derive, xpNeeded, CLASSES } from './state.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim } from './slime.js';
 
 const AGGRO_RANGE = 40;
-const ATTACK_RANGE = 3.4;
 const COIN_MAGNET = 7;
 const MAX_PARTICLES = 260;
 const DESPAWN_RANGE = 80;
@@ -95,17 +94,19 @@ function enemyTemplate(kind) {
 }
 
 export class Game {
-  constructor({ scene, camera, state, ui, keys, settings }) {
+  constructor({ scene, camera, state, ui, settings }) {
     this.scene = scene;
     this.camera = camera;
     this.state = state;
     this.ui = ui;
-    this.keys = keys;
     this.settings = settings;
 
     this.stats = derive(state);
-    this.slime = createSlime({ highQuality: settings.quality === 'high' });
+    const cls = CLASSES[state.character.cls] || CLASSES.guard;
+    this.slime = createSlime({ highQuality: settings.quality === 'high', color: cls.color });
+    setWeapon(this.slime, state.character.weapon);
     scene.add(this.slime.root);
+    this.arrows = [];
     this.slimeHp = this.stats.hpMax;
     this.slimeMoving = false;
     this.prevPos = this.slime.root.position.clone();
@@ -195,43 +196,38 @@ export class Game {
   // ---------- движение ----------
 
   updateMovement(dt) {
-    const k = this.keys;
-    const x = (k.has('KeyD') || k.has('ArrowRight') ? 1 : 0) - (k.has('KeyA') || k.has('ArrowLeft') ? 1 : 0);
-    const z = (k.has('KeyS') || k.has('ArrowDown') ? 1 : 0) - (k.has('KeyW') || k.has('ArrowUp') ? 1 : 0);
     const pos = this.slime.root.position;
-
     this.dir.set(0, 0, 0);
+
     if (this.dashT > 0) {
       this.dashT -= dt;
       this.dir.copy(this.dashDir);
-    } else if (x || z) {
-      this.dir.set(x, 0, z).normalize();
-      this.target = null;
     } else if (this.target) {
       const dx = this.target.x - pos.x;
       const dz = this.target.z - pos.z;
       const d = Math.hypot(dx, dz);
-      if (d < 0.25) this.target = null;
+      if (d < 0.3) this.target = null;
       else this.dir.set(dx / d, 0, dz / d);
     } else if (this.enemies.length > 0) {
-      // автоохота: без ручного управления слизень идёт к ближайшему врагу
+      // автоохота: без касаний слизень идёт к ближайшему врагу
       const near = this.nearestEnemy(pos, Infinity);
       if (near) {
         const d = Math.hypot(near.pos.x - pos.x, near.pos.z - pos.z);
-        if (d > ATTACK_RANGE * 0.7) this.dir.set((near.pos.x - pos.x) / d, 0, (near.pos.z - pos.z) / d);
+        if (d > this.stats.range * 0.7) this.dir.set((near.pos.x - pos.x) / d, 0, (near.pos.z - pos.z) / d);
       }
     }
 
     this.slimeMoving = this.dir.lengthSq() > 0;
     if (this.slimeMoving) {
-      const speed = this.dashT > 0 ? DASH_SPEED : this.stats.speed;
+      // движение рывками: толчок медузы даёт основную скорость, между толчками слизень скользит
+      const pulse = this.dashT > 0 ? 1 : 0.3 + 0.7 * this.slime.s.thrust;
+      const speed = this.dashT > 0 ? DASH_SPEED : this.stats.speed * pulse;
       pos.addScaledVector(this.dir, speed * dt);
       this.slime.pivot.rotation.y = lerpAngle(
-        this.slime.pivot.rotation.y, Math.atan2(this.dir.x, this.dir.z), Math.min(1, dt * 12)
+        this.slime.pivot.rotation.y, Math.atan2(this.dir.x, this.dir.z), Math.min(1, dt * 10)
       );
     }
 
-    // скорость для визуала (сглаженная)
     const inv = dt > 0 ? 1 / dt : 0;
     this.vel.set((pos.x - this.prevPos.x) * inv, 0, (pos.z - this.prevPos.z) * inv);
     this.prevPos.copy(pos);
@@ -239,7 +235,7 @@ export class Game {
 
   regen(dt) {
     if (this.slimeHp > 0 && this.slimeHp < this.stats.hpMax) {
-      this.slimeHp = Math.min(this.stats.hpMax, this.slimeHp + this.stats.hpMax * 0.015 * dt);
+      this.slimeHp = Math.min(this.stats.hpMax, this.slimeHp + this.stats.hpMax * this.stats.regen * dt);
     }
   }
 
@@ -390,21 +386,92 @@ export class Game {
     }
   }
 
-  // ---------- атака слизня ----------
+  // ---------- атака слизня: стиль зависит от оружия ----------
 
   updateAttack(dt) {
     this.attackTimer -= dt;
+    this.updateArrows(dt);
     if (this.attackTimer > 0 || this.slimeHp <= 0) return;
 
     const sp = this.slime.root.position;
-    const best = this.nearestEnemy(sp, ATTACK_RANGE);
-    if (!best) return;
+    const target = this.nearestEnemy(sp, this.stats.range);
+    if (!target) return;
 
     this.attackTimer = this.stats.attackInterval;
     slimeSquash(this.slime, 1);
-    this.spawnRing(sp, 0x9dfcff, 0.5, 3.6, 0.22);
-    const crit = Math.random() < 0.12;
-    this.hitEnemy(best, Math.round(this.stats.dmg * (crit ? 2 : 1)), crit);
+    slimeAttackAnim(this.slime);
+
+    const style = this.stats.style;
+    if (style === 'melee') {
+      this.spawnRing(sp, 0x9dfcff, 0.5, 3.6, 0.22);
+      this.strike(target);
+    } else if (style === 'pierce') {
+      // копьё: бьёт всех врагов в узком коридоре перед слизнем
+      const dx = (target.pos.x - sp.x);
+      const dz = (target.pos.z - sp.z);
+      const d = Math.hypot(dx, dz) || 1;
+      const fx = dx / d;
+      const fz = dz / d;
+      this.spawnRing(sp, 0xe8dcb0, 0.3, this.stats.range, 0.18);
+      for (const e of [...this.enemies]) {
+        const ex = e.pos.x - sp.x;
+        const ez = e.pos.z - sp.z;
+        const along = ex * fx + ez * fz;
+        const across = Math.abs(-ex * fz + ez * fx);
+        if (along > 0 && along < this.stats.range && across < 1.0) this.strike(e);
+      }
+    } else if (style === 'arrow') {
+      this.fireArrow(sp, target);
+    } else if (style === 'aoe') {
+      const center = target.pos.clone();
+      const R = 2.8;
+      this.spawnRing(center, 0xc49bff, 0.5, R, 0.4);
+      for (const e of [...this.enemies]) {
+        if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) < R) this.strike(e);
+      }
+    }
+  }
+
+  // Один удар по врагу с учётом крита
+  strike(e) {
+    if (!this.enemies.includes(e)) return;
+    const crit = Math.random() < this.stats.crit;
+    this.hitEnemy(e, Math.round(this.stats.dmg * (crit ? 2 : 1)), crit);
+  }
+
+  fireArrow(from, target) {
+    const mesh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6),
+      new THREE.MeshStandardMaterial({ color: 0x5a3b1e, roughness: 0.7 })
+    );
+    mesh.rotation.x = Math.PI / 2;
+    mesh.position.set(from.x, 1.2, from.z);
+    this.scene.add(mesh);
+    const dx = target.pos.x - from.x;
+    const dz = target.pos.z - from.z;
+    const d = Math.hypot(dx, dz) || 1;
+    this.arrows.push({ mesh, target, vel: new THREE.Vector3((dx / d) * 22, 0, (dz / d) * 22), life: 1.5 });
+  }
+
+  updateArrows(dt) {
+    for (const a of this.arrows) {
+      a.life -= dt;
+      a.mesh.position.addScaledVector(a.vel, dt);
+      a.mesh.lookAt(a.mesh.position.clone().add(a.vel));
+      // попадание: стрела долетела до цели или до любого врага по пути
+      for (const e of this.enemies) {
+        const d = Math.hypot(e.pos.x - a.mesh.position.x, e.pos.z - a.mesh.position.z);
+        if (d < 0.9) {
+          this.strike(e);
+          a.life = 0;
+          break;
+        }
+      }
+    }
+    for (const a of this.arrows) {
+      if (a.life <= 0) this.scene.remove(a.mesh);
+    }
+    this.arrows = this.arrows.filter((a) => a.life > 0);
   }
 
   // ---------- монеты ----------

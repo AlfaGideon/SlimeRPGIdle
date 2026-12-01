@@ -1,9 +1,43 @@
-import { UPGRADES, upgradeCost, xpNeeded, derive } from './state.js';
+import { UPGRADES, CLASSES, WEAPONS, upgradeCost, xpNeeded } from './state.js';
 
-// DOM-интерфейс: верхняя панель, настройки, нижнее меню с вкладками и лист, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings }) {
+const COLOR_HEX = { green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
+
+// DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
+
+  // ----- создание слизня -----
+  const createEl = $('create');
+  const classList = $('classList');
+  const weaponList = $('weaponList');
+  const pick = { cls: 'guard', weapon: 'sword' };
+
+  function renderChoices() {
+    classList.innerHTML = '';
+    for (const [id, c] of Object.entries(CLASSES)) {
+      const b = document.createElement('button');
+      b.className = 'choice' + (pick.cls === id ? ' on' : '');
+      b.innerHTML = `<b><span class="swatch" style="background:${COLOR_HEX[c.color]}"></span>${c.title}</b><small>${c.desc}</small>`;
+      b.addEventListener('click', () => { pick.cls = id; renderChoices(); });
+      classList.appendChild(b);
+    }
+    weaponList.innerHTML = '';
+    for (const [id, w] of Object.entries(WEAPONS)) {
+      const b = document.createElement('button');
+      b.className = 'choice' + (pick.weapon === id ? ' on' : '');
+      b.innerHTML = `<b>${w.title}</b><small>${w.desc}</small>`;
+      b.addEventListener('click', () => { pick.weapon = id; renderChoices(); });
+      weaponList.appendChild(b);
+    }
+  }
+  renderChoices();
+  $('startBtn').addEventListener('click', () => onStart({ ...pick }));
+
+  function showCreate(show) {
+    createEl.classList.toggle('hidden', !show);
+    $('hud').classList.toggle('hidden', show);
+  }
 
   // ----- улучшения (горизонтальные карточки) -----
   const upgradesEl = $('upgrades');
@@ -35,7 +69,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {
-      b.classList.toggle('active', b.dataset.tab === activeTab || (activeTab === 'fight' && b.dataset.tab === 'fight'));
+      b.classList.toggle('active', b.dataset.tab === activeTab);
     }
   }
   for (const b of document.querySelectorAll('.tab')) {
@@ -62,7 +96,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
     }
   });
   $('reset').addEventListener('click', () => {
-    if (confirm('Точно начать заново? Прогресс будет потерян.')) onReset();
+    if (confirm('Начать заново? Слизень и прогресс будут потеряны.')) onReset();
   });
   for (const b of document.querySelectorAll('#setQuality button')) {
     b.addEventListener('click', () => onSettings({ quality: b.dataset.v }));
@@ -86,7 +120,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
 
   function refresh(state, stats, hp, dashProgress) {
     $('lvl').textContent = state.level;
-    $('hpText').textContent = `${Math.ceil(hp)}/${stats.hpMax}`;
+    $('hpText').textContent = `${Math.ceil(hp)}/${Math.round(stats.hpMax)}`;
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
     $('xpFill').style.width = `${Math.min(100, (state.xp / xpNeeded(state.level)) * 100)}%`;
     $('gold').textContent = fmt(state.gold);
@@ -100,7 +134,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
       const card = rows[u.id];
       card.querySelector('.u-lvl').textContent = `ур. ${level}`;
       const btn = card.querySelector('.u-buy');
-      btn.textContent = `${fmt(cost)} 🪙`;
+      btn.textContent = `${fmt(cost)} ⚜`;
       btn.disabled = state.gold < cost;
     }
 
@@ -109,11 +143,16 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
 
   function renderStats(state, stats) {
     const mins = Math.floor(state.playTime / 60);
+    const cls = CLASSES[state.character.cls];
+    const wpn = WEAPONS[state.character.weapon];
     const rowsData = [
+      ['Облик', cls ? cls.title : '—'],
+      ['Оружие', wpn ? wpn.title : '—'],
       ['Уровень', `${state.level} (опыт ${state.xp}/${xpNeeded(state.level)})`],
-      ['Урон за удар', stats.dmg],
-      ['Скорость атаки', `${(1 / stats.attackInterval).toFixed(2)} уд/с`],
-      ['Максимум HP', stats.hpMax],
+      ['Урон за удар', Math.round(stats.dmg)],
+      ['Скорость атаки', `${(1 / stats.attackInterval).toFixed(2)} в сек`],
+      ['Шанс крита', `${Math.round(stats.crit * 100)}%`],
+      ['Максимум HP', Math.round(stats.hpMax)],
       ['Скорость', stats.speed.toFixed(1)],
       ['Бонус золота', `×${stats.goldMult.toFixed(2)}`],
       ['Побед', state.kills],
@@ -159,5 +198,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings }) {
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate };
 }
