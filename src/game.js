@@ -653,11 +653,11 @@ export class Game {
   // предмет, внутри тела плавает его объёмная версия (src/coreItem.js).
   syncEquipment() {
     if (!this.slime || !this.state) return;
-    const art = equippedCoreArt(this.state.slots);
+    const art = equippedCoreArt(this.state);
     if (art === this.coreArt) return;
     this.coreArt = art;
     // на шар натягивается непрозрачный скин предмета, а не иконка с прозрачным фоном
-    setSlimeCore(this.slime, equippedCoreSkin(this.state.slots));
+    setSlimeCore(this.slime, equippedCoreSkin(this.state));
   }
 
   checkLevel() {

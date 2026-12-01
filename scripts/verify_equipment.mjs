@@ -6,10 +6,11 @@ import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
   SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
-  itemArt, itemSkin, equippedCoreArt, equippedCoreSkin,
+  itemArt, itemSkin, equippedCoreArt, equippedCoreSkin, slotItems, getItem, equippedItem,
+  itemArtOf, itemSkinOf,
 } from '../src/equipment.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
-import { CLASSES, WEAPONS, newState, derive, buySlot } from '../src/state.js';
+import { CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY } from '../src/state.js';
 import { matKey, matTitle, ownedByTier, migrateMaterials, biomeTier, tierNumeral } from '../src/materials.js';
 
 
@@ -285,17 +286,34 @@ check('миграция сохранения добавляет ячейки', (
   assert.ok(Number.isFinite(d.dmg) && Number.isFinite(d.armor));
 });
 
-// 10. Интерфейс: фигура и карточка ячейки реально есть в разметке и в ui.js
-check('фигура с ячейками встроена в страницу улучшений', () => {
+// 10. Интерфейс: страница «Улучшения» — две вкладки, слизень на подиуме и инвентарь
+check('страница улучшений: вкладки «Снаряжение» и «Навыки»', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
-  assert.ok(/id="doll"/.test(html), 'в улучшениях есть фигура');
-  assert.ok(/id="slotCard"/.test(html), 'есть карточка выбранной ячейки');
-  assert.ok(/slotCost\(/.test(ui) && /onSlotBuy/.test(ui), 'ui.js считает цену и отдаёт покупку наружу');
-  assert.ok(/data-slot-buy/.test(ui), 'у ячейки есть кнопка улучшения');
-  for (const s of SLOTS) assert.ok(new RegExp(`\\.slot\\b`).test(css), 'ячейки стилизованы');
+  const up = html.slice(html.indexOf('id="sheetUpgrades"'), html.indexOf('id="sheetBiomes"'));
+  // две вкладки, а не один лист
+  assert.equal((up.match(/class="eq-tab[ "]/g) || []).length, 2, 'внутри улучшений ровно две вкладки');
+  assert.ok(/data-eq="gear"/.test(up) && /data-eq="skills"/.test(up), 'вкладки снаряжения и навыков');
+  assert.ok(/id="eqGear"/.test(up) && /id="eqSkills"/.test(up), 'у каждой вкладки своя панель');
+  assert.ok(/id="upgrades"/.test(up), 'умения остались на второй вкладке');
+  // снаряжение: подиум с настоящей моделью и инвентарь под ним
+  assert.ok(/id="gearCanvas"/.test(up), 'на вкладке снаряжения есть сцена-подиум');
+  assert.ok(/id="gearInv"/.test(up) && /id="gearItems"/.test(up), 'под сценой — инвентарь');
+  assert.ok(/id="gearCats"/.test(up), 'в инвентаре есть категории предметов');
+  // ячеек-кружков на фигуре больше нет
+  assert.ok(!/id="doll"/.test(html) && !/id="slotCard"/.test(html), 'кружков-ячеек на слизне нет');
+  assert.ok(!/\.slot \{/.test(css), 'старые кружки убраны из стилей');
+  // ui.js: тап по детали, категории, надевание
+  assert.ok(/gearPickPart/.test(ui), 'тап по слизню выбирает часть тела');
+  assert.ok(/slotItems\(/.test(ui), 'инвентарь показывает все предметы категории');
+  assert.ok(/data-wear/.test(ui), 'у предмета есть кнопка надеть/снять');
+  assert.ok(/onEquip/.test(ui), 'надевание уходит наружу');
+  assert.ok(/slotCost\(/.test(ui) && /onSlotBuy/.test(ui) && /data-slot-buy/.test(ui),
+    'прокачка ячейки живёт в инвентаре этой же категории');
   assert.ok(/\.sc-mat\.short/.test(css), 'нехватка материала подсвечена');
+  assert.ok(/\.eq-tabs/.test(css) && /\.eq-cat\.on/.test(css) && /\.eq-item\.worn/.test(css),
+    'у вкладок, выбранной категории и надетого предмета свои стили');
   assert.equal((css.match(/^\.upgrade \{/gm) || []).length, 1, 'у карточек умений один набор стилей');
 });
 
@@ -356,12 +374,16 @@ check('картинки предметов на месте и с прозрач�
 
 // 12. В ячейку ядра вставляется предмет: пока уровень 0 — пусто
 check('ядро появляется только когда ячейка прокачана', () => {
-  assert.equal(equippedCoreArt({ core: 0 }), '', 'пустая ячейка — без предмета');
-  assert.equal(equippedCoreSkin({ core: 0 }), '', 'без скина ядро в своём цвете');
-  assert.equal(equippedCoreSkin({ core: 2 }), './items/core-skin.png', 'с уровнем — скин пралине');
-  assert.equal(equippedCoreArt({}), '', 'нет уровня — без предмета');
-  assert.equal(equippedCoreArt({ core: 1 }), 'items/core.png', 'первый уровень — пралине-ядро');
-  assert.equal(equippedCoreArt({ core: 20 }), 'items/core.png', 'предмет тот же на всех уровнях');
+  // equippedCore* принимает состояние целиком: важен и уровень ячейки, и выбранный предмет
+  const st = (core, eq) => ({ slots: { core }, equipped: { core: eq === undefined ? (core > 0 ? 'core' : null) : eq } });
+  assert.equal(equippedCoreArt(st(0)), '', 'пустая ячейка — без предмета');
+  assert.equal(equippedCoreSkin(st(0)), '', 'без скина ядро в своём цвете');
+  assert.equal(equippedCoreSkin(st(2)), './items/core-skin.png', 'с уровнем — скин пралине');
+  assert.equal(equippedCoreArt({ slots: {} }), '', 'нет уровня — без предмета');
+  assert.equal(equippedCoreArt(st(1)), 'items/core.png', 'первый уровень — пралине-ядро');
+  assert.equal(equippedCoreArt(st(20)), 'items/core.png', 'предмет тот же на всех уровнях');
+  assert.equal(equippedCoreArt(st(3, null)), '', 'предмет снят — ядро в своём цвете');
+  assert.equal(equippedCoreSkin(st(3, 'core')), './items/core-skin.png', 'надетый предмет даёт скин');
 });
 
 // 13. Ядро — неровный шар, а не плоская наклейка и не сгусток-подушка
@@ -484,6 +506,119 @@ check('карточки биомов живут в DOM, склад разлож�
   assert.ok(/ownedByTier\(/.test(block), 'склад собирается по тирам');
   assert.ok(/mat-tier/.test(block) && /\.mat-tier/.test(css), 'у тиров склада свой заголовок');
   assert.ok(/tierNumeral\(tier\)/.test(block), 'в чипах монстров виден тир материала');
+});
+
+// 18. Инвентарь: у ячейки есть список предметов, надетый находится по id
+check('инвентарь знает предметы ячейки и что надето', () => {
+  for (const slot of SLOTS) {
+    const items = slotItems(slot);
+    assert.ok(Array.isArray(items) && items.length >= 1, `${slot.id}: в ячейке есть предметы`);
+    for (const it of items) {
+      assert.ok(it.id && it.title && it.art, `${slot.id}: у предмета есть id, название и картинка`);
+      assert.equal(itemArtOf(it), `./${it.art}`, `${slot.id}: иконка предмета по общему правилу`);
+      assert.equal(itemSkinOf(it), `./${it.art.replace(/\.png$/, '-skin.png')}`, `${slot.id}: скин рядом`);
+      const found = getItem(slot.id, it.id);
+      assert.ok(found && found.id === it.id && found.art === it.art, `${slot.id}: предмет находится по id`);
+    }
+    assert.equal(getItem(slot.id, 'нет-такого'), null, `${slot.id}: неизвестный предмет — null`);
+  }
+  // механика общая для всех ячеек: пока пустая — надетого нет, с уровнем — первый предмет
+  const st = newState();
+  for (const slot of SLOTS) assert.equal(equippedItem(st, slot.id), null, `${slot.id}: пусто без уровня`);
+  st.slots.core = 3;
+  st.equipped.core = 'core';
+  assert.equal(equippedItem(st, 'core').id, 'core', 'надетый предмет ячейки');
+  st.equipped.core = null;
+  assert.equal(equippedItem(st, 'core'), null, 'сняли — на слизне пусто, уровень остался');
+  assert.equal(st.slots.core, 3, 'уровень ячейки от снятия не падает');
+});
+
+// 19. Надеть и снять: equipItem проверяет и уровень, и существование предмета
+check('equipItem надевает и снимает предмет', () => {
+  const st = newState();
+  st.level = 20;
+  assert.equal(equipItem(st, 'core', 'core'), false, 'без уровня ячейки надеть нельзя');
+  st.slots.core = 2;
+  assert.equal(equipItem(st, 'core', 'core'), true, 'выкованный предмет надевается');
+  assert.equal(st.equipped.core, 'core');
+  assert.equal(equipItem(st, 'core', 'нет-такого'), false, 'несуществующий предмет не надеть');
+  assert.equal(st.equipped.core, 'core', 'после неудачи надетое не слетает');
+  assert.equal(equipItem(st, 'core', null), true, 'снять можно');
+  assert.equal(st.equipped.core, null);
+  assert.equal(equipItem(st, 'nope', 'core'), false, 'неизвестная ячейка — false');
+  // механика общая: у каждой ячейки своё «надето», ячейки не путаются
+  for (const slot of SLOTS) st.slots[slot.id] = 1;
+  for (const slot of SLOTS) assert.equal(equipItem(st, slot.id, slotItems(slot)[0].id), true, `${slot.id}: надевание`);
+  for (const slot of SLOTS) assert.equal(equippedItem(st, slot.id).id, slotItems(slot)[0].id, `${slot.id}: надето`);
+});
+
+// 20. Выковал ячейку — предмет сразу на слизне; старые сейвы тоже получают надетое
+check('выковка надевает предмет, миграция сейва не оставляет слизня голым', () => {
+  const st = rich();
+  st.slots.core = 0;
+  st.equipped.core = null;
+  assert.equal(buySlot(st, 'core'), true, 'ячейка выкована');
+  assert.equal(st.slots.core, 1);
+  assert.equal(st.equipped.core, slotItems(SLOTS.find((s) => s.id === 'core'))[0].id,
+    'при 0 → 1 предмет надевается сам');
+  // уровень выше — надетое не сбрасывается
+  assert.equal(buySlot(st, 'core'), true);
+  assert.equal(st.equipped.core, 'core', 'следующие уровни не снимают предмет');
+
+  // старый сейв: только уровни, без поля equipped
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const base = newState();
+  base.level = 20;
+  base.slots = { cap: 0, eyes: 0, core: 4, hand: 0, skirt: 0 };
+  const old = JSON.parse(JSON.stringify(base));
+  delete old.equipped;
+  store.set(SAVE_KEY, JSON.stringify(old));
+  const loaded = loadState();
+  assert.ok(loaded && loaded.equipped, 'сейв загрузился');
+  assert.equal(loaded.equipped.core, 'core', 'выкованное ядро надевается по умолчанию');
+  for (const slot of SLOTS) {
+    if (slot.id !== 'core') assert.equal(loaded.equipped[slot.id], null, `${slot.id}: пустая ячейка — пусто`);
+  }
+  assert.equal(loaded.slots.core, 4, 'уровни не пострадали');
+  // неизвестный id в сейве сбрасывается на первый предмет этой ячейки
+  old.equipped = { core: 'нет-такого' };
+  store.set(SAVE_KEY, JSON.stringify(old));
+  assert.equal(loadState().equipped.core, 'core', 'битый id заменяется первым предметом');
+  delete globalThis.localStorage;
+});
+
+// 21. Подиум в режиме снаряжения: крутить можно, тап отдаёт деталь
+check('слизень на подиуме отдаёт тронутую деталь', () => {
+  const src = readFileSync(new URL('../src/podium.js', import.meta.url), 'utf8');
+  assert.ok(/equipMode/.test(src) && /options\.equip/.test(src), 'у подиума есть режим снаряжения');
+  const anchors = src.slice(src.indexOf('const PART_ANCHORS'), src.indexOf('function bodyBox'));
+  for (const part of ['cap', 'eyes', 'core', 'hand', 'skirt']) {
+    assert.ok(new RegExp(`part: '${part}'`).test(anchors), `якорь детали ${part}`);
+  }
+  // части идут сверху вниз: шлем выше глаз, глаза выше ядра, подол ниже всех
+  const y = (part) => {
+    const m = anchors.match(new RegExp(`part: '${part}', x: [^,]+, y: ([0-9.]+)`));
+    return Number(parseFloat(m[1]));
+  };
+  assert.ok(y('cap') > y('eyes') && y('eyes') > y('core') && y('core') > y('skirt'), 'порядок деталей по высоте');
+  assert.ok(/podium\.partAt = /.test(src), 'есть определение тронутой части');
+  assert.ok(/podium\.setLoadout = /.test(src), 'на подиум можно надеть предмет');
+  assert.ok(/setSlimeCore\(podium\.sl, loadout\.coreSkin/.test(src), 'скин ядра применяется к модели');
+  assert.ok(/if \(!equipMode\) podium\.drag\.grab/.test(src), 'в снаряжении тело не тянут — только крутят');
+  assert.ok(/if \(equipMode\) \{[\s\S]{0,400}onPart\(part\)/.test(src), 'тап сообщает деталь наружу');
+
+  // main.js поднимает второй подиум под вкладкой и передаёт скин ядра из состояния
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(/id="gearCanvas"|getElementById\('gearCanvas'\)/.test(main), 'сцена вкладки подключена');
+  assert.ok(/equip: true/.test(main) && /onPart:/.test(main), 'второй подиум в режиме снаряжения');
+  assert.ok(/setLoadout\(/.test(main) && /equippedCoreSkin|coreSkin/.test(main), 'скин надетого ядра идёт на подиум');
+  assert.ok(/state\.character/.test(main) && /setLook\(gearLook\.cls/.test(main),
+    'слизень в снаряжении — тот же облик, что в игре');
 });
 
 // SDK-совместимая сводка

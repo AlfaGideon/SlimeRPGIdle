@@ -1,7 +1,7 @@
 // Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
-import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot } from './equipment.js';
+import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem } from './equipment.js';
 import { migrateMaterials } from './materials.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
@@ -82,6 +82,7 @@ export function newState(character = null) {
     materials: {},    // id материала -> сколько выпало
     diary: {},        // открытые строки дневника: id -> сколько раз попадалась
     slots: { cap: 0, eyes: 0, core: 0, hand: 0, skirt: 0 }, // уровни ячеек снаряжения
+    equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
   };
 }
 
@@ -138,6 +139,28 @@ export function buySlot(state, id) {
   state.gold -= cost.gold;
   for (const r of cost.mats) state.materials[r.key || r.id] -= r.need;
   state.slots[id] = level + 1;
+  // первый уровень — предмет появился: сразу надеваем, чтобы его было видно на слизне
+  if (level === 0) {
+    state.equipped = state.equipped || {};
+    const first = slotItems(slot)[0];
+    if (first) state.equipped[id] = first.id;
+  }
+  return true;
+}
+
+// Надеть предмет из инвентаря (null — снять). Надеть можно только то, что уже выковано.
+export function equipItem(state, slotId, itemId) {
+  const slot = getSlot(slotId);
+  if (!slot) return false;
+  const level = (state.slots && state.slots[slotId]) || 0;
+  if (level < 1) return false;
+  state.equipped = state.equipped || {};
+  if (itemId == null) {
+    state.equipped[slotId] = null;
+    return true;
+  }
+  if (!getItem(slotId, itemId)) return false;
+  state.equipped[slotId] = itemId;
   return true;
 }
 
@@ -178,6 +201,15 @@ export function loadState() {
     st.diary = st.diary && typeof st.diary === 'object' ? st.diary : {};
     st.slots = st.slots && typeof st.slots === 'object' ? st.slots : {};
     for (const id of SLOT_IDS) st.slots[id] = Math.max(0, Math.min(SLOT_MAX, Math.floor(st.slots[id]) || 0));
+    // надетое: старые сейвы знали только уровни, поэтому выкованное надеваем по умолчанию
+    const eq = st.equipped && typeof st.equipped === 'object' ? st.equipped : {};
+    st.equipped = {};
+    for (const id of SLOT_IDS) {
+      const first = slotItems(getSlot(id))[0];
+      const wanted = eq[id];
+      if (st.slots[id] < 1 || !first) st.equipped[id] = null;
+      else st.equipped[id] = wanted && getItem(id, wanted) ? wanted : first.id;
+    }
     return st;
   } catch {
     return null;
