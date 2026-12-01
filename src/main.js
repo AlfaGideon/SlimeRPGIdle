@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createWorld } from './world.js';
+import { loadAssets } from './assets.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
 import {
@@ -74,7 +75,11 @@ const ui = createUI({
 });
 ui.syncSettings(settings);
 
-function startGame() {
+// модели грузятся один раз до старта игры
+const assetsReady = loadAssets();
+
+async function startGame() {
+  await assetsReady;
   ui.showCreate(false);
   const offlineSeconds = (Date.now() - state.lastSeen) / 1000;
   if (offlineSeconds > 60) {
@@ -104,7 +109,7 @@ canvas.addEventListener('pointerdown', (e) => {
 
 // ---------- камера и кадр ----------
 const focus = new THREE.Vector3();
-const camOffset = new THREE.Vector3(0, 22, 15);
+const camOffset = new THREE.Vector3(0, 16, 11);
 
 function applyFraming() {
   const w = window.innerWidth;

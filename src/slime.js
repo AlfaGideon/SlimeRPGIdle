@@ -103,15 +103,16 @@ export function createSlime({ highQuality, color = 'green' }) {
     eyes.push(eye);
   }
 
-  // Оружие в «руке»: создаётся снаружи через setWeapon
-  // рука с оружием: вращается вокруг центра тела, оружие смотрит вперёд (+z)
-  const weaponArm = new THREE.Group();
-  weaponArm.position.set(0, 1.0, 0);
-  pivot.add(weaponArm);
-  const weaponBody = new THREE.Group();
-  weaponBody.rotation.x = Math.PI / 2; // ось оружия из +y в +z
-  weaponBody.position.z = 0.9;         // рукоять на краю тела
-  weaponArm.add(weaponBody);
+  // Рука со оружием. rig — центр тела, его поворот задаёт направление атаки (+z — вперёд).
+  // hand — точка хвата у бока тела; weapon — меш оружия, ось +y = от рукояти к острию.
+  const rig = new THREE.Group();
+  rig.position.set(0, 1, 0);
+  pivot.add(rig);
+  const hand = new THREE.Group();
+  hand.rotation.order = 'YXZ';
+  rig.add(hand);
+  const weapon = new THREE.Group();
+  hand.add(weapon);
 
   const blob = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 3.2),
@@ -122,7 +123,7 @@ export function createSlime({ highQuality, color = 'green' }) {
   root.add(blob);
 
   return {
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, weaponArm, weaponBody,
+    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -135,44 +136,248 @@ export function createSlime({ highQuality, color = 'green' }) {
       speed: 0,
       aim: 0,
       style: 'melee',
+      combo: 0,
+      draw: 0,                             // натяжение тетивы (лук)
+      yaw: 0,                              // текущий поворот руки к цели
+      pose: [0.95, -0.3, 0.3, 1.2, 0, 0],  // сглаженная поза руки
     },
   };
 }
 
-// Меш оружия. kind: sword | spear | bow | staff
+// ---------- оружие: меши, хват и комбинации ударов ----------
+// Оружие держится в руке сбоку. Поза руки — ключевые кадры [t, px, py, pz, rx, ry, rz],
+// в системе rig (лицом слизень смотрит в +z). Порядок углов YXZ.
+
+const sMat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.2, ...o });
+const WOOD = sMat(0x7a4f2b, { roughness: 0.85 });
+const DARK_WOOD = sMat(0x4a2e19, { roughness: 0.8 });
+const STEEL = sMat(0xc9d1d8, { roughness: 0.25, metalness: 0.85 });
+const GOLD = sMat(0xd4a93a, { roughness: 0.35, metalness: 0.7 });
+const CLOTH = sMat(0x9c2b22, { roughness: 0.7 });
+
+function addPart(group, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
+  const m = new THREE.Mesh(geo, mat);
+  m.position.set(x, y, z);
+  m.rotation.set(rx, ry, rz);
+  m.castShadow = true;
+  group.add(m);
+  return m;
+}
+
+// Лук стоит вертикально: тетива со стороны слизня (z≈0), изгиб наружу вперёд (+z)
+function buildBow(group, sl) {
+  const limbCurve = new THREE.QuadraticBezierCurve3(
+    new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(0, 0, 0.62), new THREE.Vector3(0, -0.9, 0)
+  );
+  const limb = new THREE.Mesh(new THREE.TubeGeometry(limbCurve, 32, 0.035, 8), DARK_WOOD);
+  limb.castShadow = true;
+  group.add(limb);
+  addPart(group, new THREE.CylinderGeometry(0.06, 0.06, 0.4, 10), WOOD, 0, 0, 0.3);
+  // тетива: три точки, средняя оттягивается при натяжении
+  const strGeo = new THREE.BufferGeometry();
+  strGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.9, 0, 0, 0, 0, 0, -0.9, 0], 3));
+  const string = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xf1e8cf }));
+  group.add(string);
+  // стрела на тетиве: появляется перед выстрелом
+  const arrow = new THREE.Group();
+  addPart(arrow, new THREE.CylinderGeometry(0.018, 0.018, 1.2, 6), WOOD, 0, 0, 0.35, Math.PI / 2, 0, 0);
+  addPart(arrow, new THREE.ConeGeometry(0.05, 0.16, 6), STEEL, 0, 0, 0.98, Math.PI / 2, 0, 0);
+  arrow.visible = false;
+  group.add(arrow);
+  sl.bowString = strGeo;
+  sl.bowArrow = arrow;
+}
+
+function buildSword(group) {
+  addPart(group, new THREE.SphereGeometry(0.07, 10, 8), GOLD, 0, -0.2, 0);
+  addPart(group, new THREE.CylinderGeometry(0.045, 0.05, 0.42, 10), DARK_WOOD, 0, 0, 0);
+  addPart(group, new THREE.BoxGeometry(0.42, 0.07, 0.1), GOLD, 0, 0.22, 0);
+  addPart(group, new THREE.BoxGeometry(0.11, 1.2, 0.03), STEEL, 0, 0.9, 0);
+  addPart(group, new THREE.ConeGeometry(0.055, 0.14, 4), STEEL, 0, 1.56, 0);
+}
+
+function buildSpear(group) {
+  addPart(group, new THREE.CylinderGeometry(0.035, 0.04, 2.7, 8), WOOD, 0, 0.55, 0);
+  addPart(group, new THREE.ConeGeometry(0.11, 0.5, 6), STEEL, 0, 2.05, 0);
+  addPart(group, new THREE.BoxGeometry(0.1, 0.16, 0.02), CLOTH, 0, -0.55, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.85, 0);
+}
+
+function buildStaff(group, sl) {
+  addPart(group, new THREE.CylinderGeometry(0.04, 0.05, 2.6, 8), WOOD, 0, 0.5, 0);
+  addPart(group, new THREE.TorusGeometry(0.13, 0.025, 6, 16), GOLD, 0, 1.75, 0, Math.PI / 2, 0, 0);
+  const orb = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.2, 2),
+    new THREE.MeshStandardMaterial({ color: sl.pal.glow, emissive: sl.pal.glow, emissiveIntensity: 1.6, roughness: 0.3 })
+  );
+  orb.position.set(0, 1.95, 0);
+  group.add(orb);
+  sl.orb = orb;
+}
+
+// Направление меча/копья горизонтально, по кругу вокруг тела (φ — угол в системе rig)
+const SWEEP_R = 1.2;
+const sw = (t, phi, y) => [t, SWEEP_R * Math.sin(phi), y, SWEEP_R * Math.cos(phi), Math.PI / 2, phi, 0];
+
+// Комбинации: у каждого оружия несколько ударов, слизень выбирает следующий по кругу
+const COMBOS = {
+  sword: [
+    { dur: 0.42, keys: [sw(0, 1.7, -0.2), sw(0.15, 0.3, -0.2), sw(0.3, -1.5, -0.2), sw(0.42, -1.0, -0.1)] },
+    {
+      dur: 0.46,
+      keys: [
+        [0.0, 0.55, 0.3, -0.5, -0.05, 0, -0.25],
+        [0.16, 0.6, 1.25, -0.6, -0.1, 0, -0.2],
+        [0.3, 0.55, -0.15, 1.05, 2.1, 0, 0],
+        [0.46, 0.85, 0.0, 0.5, 0.6, 0, 0.1],
+      ],
+    },
+    {
+      dur: 0.44,
+      keys: [
+        [0.0, -0.7, -0.4, 0.95, 1.2, -0.8, 0],
+        [0.18, 0.1, 0.25, 1.15, 0.9, 0.2, 0],
+        [0.34, 1.0, 1.05, 0.1, 0.5, 0.9, 0],
+        [0.44, 0.9, 0.3, 0.4, 0.6, 0.6, 0],
+      ],
+    },
+  ],
+  spear: [
+    {
+      dur: 0.5, // выпад вперёд: отвод, укол, возврат
+      keys: [
+        [0.0, 0.9, -0.35, -0.25, 1.25, 0, 0],
+        [0.14, 0.9, -0.35, 0.2, 1.25, 0, 0],
+        [0.24, 0.9, -0.35, 1.7, 1.25, 0, 0],
+        [0.5, 0.9, -0.35, 0.3, 1.25, 0, 0],
+      ],
+    },
+    { dur: 0.46, keys: [sw(0, 1.5, -0.3), sw(0.18, 0.3, -0.3), sw(0.34, -1.4, -0.3), sw(0.46, -1.0, -0.2)] },
+    {
+      dur: 0.5, // удар сверху древком
+      keys: [
+        [0.0, 0.7, 1.35, -0.35, -0.1, 0, 0],
+        [0.16, 0.7, 1.35, -0.2, -0.1, 0, 0],
+        [0.3, 0.7, -0.2, 1.2, 1.95, 0, 0],
+        [0.5, 0.9, -0.3, 0.3, 1.25, 0, 0],
+      ],
+    },
+  ],
+  staff: [
+    {
+      dur: 0.5, // замах посохом, каст
+      keys: [
+        [0.0, 0.95, -0.4, 0.3, 0.12, 0, 0],
+        [0.16, 0.95, 0.15, 0.05, -0.35, 0, 0],
+        [0.3, 0.95, -0.2, 0.7, 0.25, 0, 0],
+        [0.5, 0.95, -0.4, 0.3, 0.12, 0, 0],
+      ],
+    },
+  ],
+  bow: [{ dur: 0.5, keys: [[0.0, -0.95, -0.25, 0.35, 0, 0, 0], [0.5, -0.95, -0.25, 0.35, 0, 0, 0]] }],
+};
+
+const IDLE_POSE = {
+  sword: [0.95, -0.2, 0.35, 0.6, 0, -0.15],
+  spear: [0.9, -0.35, 0.3, 1.25, 0, 0],
+  staff: [0.95, -0.4, 0.3, 0.12, 0, 0],
+  bow: [-0.95, -0.25, 0.35, 0, 0, 0],
+};
+
+// Момент удара/выстрела внутри каждой комбинации (сек от начала атаки)
+const IMPACT = {
+  sword: [0.2, 0.3, 0.34],
+  spear: [0.24, 0.3, 0.3],
+  bow: [0.25],
+  staff: [0.3],
+};
+// Задержка до попадания для текущей комбинации слизня
+export function impactDelay(sl) {
+  const list = IMPACT[sl.kind || 'sword'];
+  return list[sl.s.combo % list.length];
+}
+
 export function setWeapon(sl, kind) {
-  sl.weaponBody.clear();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 });
-  const steel = new THREE.MeshStandardMaterial({ color: 0xbfc7cf, roughness: 0.3, metalness: 0.8 });
-  const gold = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.4, metalness: 0.6 });
-  const add = (geo, m, x, y, z, rz = 0) => {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z);
-    mesh.rotation.z = rz;
-    mesh.castShadow = true;
-    sl.weaponBody.add(mesh);
-    return mesh;
-  };
-  if (kind === 'sword') {
-    add(new THREE.BoxGeometry(0.1, 1.1, 0.06), steel, 0, 0.55, 0);
-    add(new THREE.BoxGeometry(0.34, 0.07, 0.08), gold, 0, 0.02, 0);
-    add(new THREE.CylinderGeometry(0.04, 0.04, 0.3, 8), wood, 0, -0.14, 0);
-  } else if (kind === 'spear') {
-    add(new THREE.CylinderGeometry(0.035, 0.035, 2.0, 8), wood, 0, 0.9, 0);
-    add(new THREE.ConeGeometry(0.09, 0.3, 6), steel, 0, 2.05, 0);
-  } else if (kind === 'bow') {
-    const arc = add(new THREE.TorusGeometry(0.55, 0.035, 8, 24, Math.PI), wood, 0, 0.5, 0, Math.PI / 2);
-    arc.rotation.z = -Math.PI / 2;
-    add(new THREE.CylinderGeometry(0.01, 0.01, 1.0, 4), steel, 0, 0.5, 0.0);
-  } else if (kind === 'staff') {
-    add(new THREE.CylinderGeometry(0.04, 0.05, 1.8, 8), wood, 0, 0.8, 0);
-    const orb = new THREE.Mesh(
-      new THREE.IcosahedronGeometry(0.16, 2),
-      new THREE.MeshStandardMaterial({ color: sl.pal.glow, emissive: sl.pal.glow, emissiveIntensity: 1.4, roughness: 0.3 })
-    );
-    orb.position.set(0, 1.8, 0);
-    sl.weaponBody.add(orb);
+  sl.weapon.clear();
+  sl.kind = kind;
+  if (kind === 'sword') buildSword(sl.weapon);
+  else if (kind === 'spear') buildSpear(sl.weapon);
+  else if (kind === 'bow') buildBow(sl.weapon, sl);
+  else if (kind === 'staff') buildStaff(sl.weapon, sl);
+  sl.s.pose = [...(IDLE_POSE[kind] || IDLE_POSE.sword)];
+}
+
+// Интерполяция по ключевым кадрам (плавная, без рывков)
+function samplePose(keys, t) {
+  if (t <= keys[0][0]) return keys[0].slice(1);
+  for (let i = 0; i < keys.length - 1; i++) {
+    const a = keys[i];
+    const b = keys[i + 1];
+    if (t <= b[0]) {
+      const u0 = (t - a[0]) / Math.max(1e-4, b[0] - a[0]);
+      const u = u0 * u0 * (3 - 2 * u0);
+      return a.slice(1).map((v, k) => v + (b[k + 1] - v) * u);
+    }
   }
+  return keys[keys.length - 1].slice(1);
+}
+
+function updateWeaponPose(sl, dt, t) {
+  const s = sl.s;
+  const kind = sl.kind || 'sword';
+  const attacking = s.attackT > 0;
+  const combo = COMBOS[kind][s.combo % COMBOS[kind].length];
+  const elapsed = attacking ? combo.dur - s.attackT : 0;
+
+  // цель позы: в покое — рука у бока с лёгким дыханием, в атаке — ключевые кадры
+  let target;
+  if (attacking) {
+    target = samplePose(combo.keys, elapsed);
+  } else {
+    const base = IDLE_POSE[kind] || IDLE_POSE.sword;
+    target = [...base];
+    target[1] += Math.sin(t * 2.2) * 0.03;
+  }
+  // сглаживание перехода между позами
+  const k = 1 - Math.exp(-dt * 18);
+  for (let i = 0; i < 6; i++) s.pose[i] += (target[i] - s.pose[i]) * k;
+
+  // поворот всего оружия к цели; в покое слизень смотрит вперёд
+  const yawGoal = attacking ? s.aim : 0;
+  s.yaw += (yawGoal - s.yaw) * (1 - Math.exp(-dt * 10));
+  sl.rig.rotation.y = s.yaw;
+
+  const [px, py, pz, rx, ry, rz] = s.pose;
+  sl.hand.position.set(px, py, pz);
+  sl.hand.rotation.set(rx, ry, rz);
+
+  // лук: натяжение тетивы и стрела
+  if (kind === 'bow' && sl.bowString) {
+    const tt = elapsed;
+    const pull = attacking ? Math.min(1, Math.max(0, (tt - 0.02) / 0.22)) : 0;
+    const release = attacking && tt > 0.25;
+    s.draw = release ? 0 : pull;
+    const nockZ = -s.draw * 0.45;
+    const pos = sl.bowString.attributes.position;
+    pos.setXYZ(1, 0, 0, nockZ);
+    pos.needsUpdate = true;
+    sl.bowArrow.visible = attacking && !release && s.draw > 0.02;
+    sl.bowArrow.position.set(0, 0, nockZ);
+  }
+  // посох: свечение орба растёт при касте
+  if (kind === 'staff' && sl.orb) {
+    const glow = attacking ? Math.sin(Math.min(1, elapsed / 0.3) * Math.PI) : 0;
+    sl.orb.material.emissiveIntensity = 1.6 + glow * 2.5;
+    sl.orb.scale.setScalar(1 + glow * 0.25);
+  }
+}
+
+// Мировая точка выстрела лука (тетива) и каста посоха — для снарядов
+export function weaponMuzzle(sl) {
+  const v = new THREE.Vector3();
+  if (sl.kind === 'staff' && sl.orb) sl.orb.getWorldPosition(v);
+  else sl.hand.getWorldPosition(v);
+  return v;
 }
 
 
@@ -369,16 +574,7 @@ export function updateSlime(sl, dt, t, vel) {
 
   // оружие: покачивание и взмах при атаке
   // оружие: идёт за целью; при ударе делает дугу (меч) или выпад (копьё)
-  const p = s.attackT > 0 ? 1 - s.attackT / 0.3 : 1;
-  let arm = s.aim * 0.9 + Math.sin(t * 1.6) * 0.06;
-  let reach = 0.9;
-  if (s.attackT > 0) {
-    if (s.style === 'melee') arm = s.aim - 1.2 + 2.4 * p;
-    if (s.style === 'pierce') reach = 0.9 + Math.sin(p * Math.PI) * 0.9;
-    if (s.style === 'arrow') arm = s.aim;
-  }
-  sl.weaponArm.rotation.y = arm;
-  sl.weaponBody.position.z = reach;
+  updateWeaponPose(sl, dt, t);
 
   // наклон при движении: тело подаётся вперёд
   const lean = Math.min(s.speed, 8) / 8;
@@ -402,7 +598,10 @@ export function slimeFlash(sl) {
 }
 
 export function slimeAttackAnim(sl, aim, style) {
-  sl.s.attackT = 0.3;
-  sl.s.aim = aim;
-  sl.s.style = style;
+  const s = sl.s;
+  const list = COMBOS[sl.kind || 'sword'];
+  s.combo = (s.combo + 1) % list.length;
+  s.attackT = list[s.combo].dur;
+  s.aim = aim;
+  s.style = style;
 }
