@@ -1845,3 +1845,37 @@ html, body {
 .hud-dock .dock-svg { width: clamp(20px, 6.2vw, 30px); height: clamp(20px, 6.2vw, 30px); }
 .hud-dock .hud-dash { width: clamp(64px, 19vw, 88px); height: clamp(64px, 19vw, 88px); margin-top: -30px; }
 .hud-dock .hud-dash img { width: clamp(34px, 9.6vw, 46px); height: clamp(34px, 9.6vw, 46px); }
+
+/* ===== Правки HUD: иконки — это PNG с прозрачностью, подложек быть не должно =====
+   Раньше правило с mask/background красило <img>-иконки: вокруг сердца появлялся
+   красный квадрат, а вокруг молнии — золотой. Плюс у плашки золота оставался
+   тёмный outline из старого блока — он и был тем самым чёрным прямоугольником. */
+.hud-hp-ico,
+.hud-dash .dash-ico,
+.hud-dash img,
+.hud-gold img,
+.hud-medal img,
+#settingsBtn img {
+  background: none;
+  -webkit-mask: none;
+  mask: none;
+}
+.hud-gold {
+  outline: none;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+.hud-dash .dash-ico { filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.55)); }
+
+/* профиль слева сверху был некликабельным: у .topbar и .hud-profile стоял
+   pointer-events: none, а обратно его никто не включал */
+.topbar .hud-profile,
+.topbar .hud-right,
+.topbar .hud-right > *,
+.topbar .hud-gold {
+  pointer-events: auto;
+}
+.hud-profile { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hud-profile:active { transform: scale(0.98); }
+.hud-profile:focus-visible { outline: 2px solid #ffd96a; outline-offset: 2px; }

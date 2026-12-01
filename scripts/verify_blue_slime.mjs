@@ -112,6 +112,56 @@ for (let i = 0; i < 60 * 45; i++) {
 assert.ok(seenPoses.size >= 3, 'слизень должен менять позу покоя оружия');
 assert.ok(swapped, 'меч должен переходить из руки в руку');
 
+// тело течёт при движении: шейдер ползания и его uniforms
+{
+  const flow = sl.flowUniforms;
+  assert.ok(flow, 'у модели должны быть uniforms течения');
+  assert.ok(flow.uFlowH.value > 0.5, 'высота тела должна быть измерена');
+
+  // инъекция в вершинный шейдер: подменяем заглушки и проверяем код
+  const src = '#include <common>\nvoid main() {\n#include <begin_vertex>\n}';
+  let injected = null;
+  for (const m of [sl.skinMesh.material, sl.armDepth]) {
+    const shader = { uniforms: {}, vertexShader: src, fragmentShader: '' };
+    m.onBeforeCompile(shader);
+    injected = shader.vertexShader;
+    assert.ok(injected.includes('flowShift(transformed)'), 'тело должно течь в шейдере');
+    assert.ok(injected.includes('vec3 flowShift'), 'функция течения должна быть в шейдере');
+    assert.ok('uFlowAmp' in shader.uniforms && 'uFlowDir' in shader.uniforms, 'uniforms течения дошли до шейдера');
+  }
+  assert.ok(injected.includes('armWeight(position, uArmO1)'), 'возле кисти тело не течёт');
+
+  // стоя: тело не течёт, идём: сила растёт и направление совпадает с движением
+  for (let i = 0; i < 60; i++) S.updateSlime(sl, 1 / 60, t += 1 / 60, { x: 0, z: 0 });
+  assert.ok(flow.uFlowAmp.value < 0.05, `в покое течение должно затухнуть, а оно ${flow.uFlowAmp.value}`);
+  for (let i = 0; i < 90; i++) S.updateSlime(sl, 1 / 60, t += 1 / 60, { x: 5, z: 0 });
+  assert.ok(flow.uFlowAmp.value > 0.5, `на ходу тело должно течь, а сила ${flow.uFlowAmp.value}`);
+  const d = flow.uFlowDir.value;
+  assert.ok(Math.abs(d.z) < Math.abs(d.x), 'направление течения должно совпадать с ходом, а не быть поперёк');
+  // фаза бежит — значит, низ догоняет верх рывками, а не едет ровно
+  const ph0 = flow.uFlowPh.value;
+  for (let i = 0; i < 20; i++) S.updateSlime(sl, 1 / 60, t += 1 / 60, { x: 5, z: 0 });
+  assert.ok(flow.uFlowPh.value > ph0 + 0.5, 'волна должна бежать по телу');
+
+  // низ оттягивается назад заметнее, чем макушка (та же формула, что в шейдере)
+  const y0 = flow.uFlowY0.value;
+  const hN = flow.uFlowH.value;
+  const shift = (y, along, ph, amp = 1) => {
+    const h = Math.min(1, Math.max(0, (y - y0) / hN));
+    const wave = Math.sin(ph - h * 2.7 + along * 1.1);
+    return -amp * flow.uFlowLag.value * (1 - h) * (0.62 + 0.38 * wave);
+  };
+  let low = 0;
+  let top = 0;
+  for (let k = 0; k < 40; k++) {
+    const ph = (k / 40) * Math.PI * 2;
+    low += shift(y0 + hN * 0.05, 0, ph);
+    top += shift(y0 + hN * 0.95, 0, ph);
+  }
+  assert.ok(low / 40 < -0.15, 'низ должен оттягиваться назад');
+  assert.ok(Math.abs(top / 40) < 0.03, 'макушка не должна отставать так же сильно');
+}
+
 // дневник слизи: большая коллекция строк, у каждой свой вид и редкость
 const diary = await import('../src/diary.js');
 assert.ok(diary.DIARY_TOTAL >= 400, `строк дневника должно быть много, а их ${diary.DIARY_TOTAL}`);

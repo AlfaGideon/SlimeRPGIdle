@@ -339,9 +339,18 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     b.addEventListener('click', () => setTab(b.dataset.tab));
   }
   $('pageBack').addEventListener('click', () => setTab('fight'));
-  $('profileBtn').addEventListener('click', (e) => {
+  const profileBtn = $('profileBtn');
+  profileBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     setTab('profile');
+  });
+  // профиль — не <button>, поэтому Enter и пробел обрабатываем сами
+  profileBtn.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      e.stopPropagation();
+      setTab('profile');
+    }
   });
   setTab('fight');
 
