@@ -118,6 +118,10 @@ assetsReady.then(() => {
   const check = document.getElementById('checkUpd');
   const dl = document.getElementById('dlApk');
   const setText = (t) => { state.textContent = t; };
+  // версия видна сразу в настройках, без нажатия кнопки проверки
+  import('./updater.js').then((m) => m.appVersionText()).then((v) => {
+    document.getElementById('appVer').textContent = v;
+  });
   const runCheck = async () => {
     dl.classList.add('hidden');
     setText('Проверка…');

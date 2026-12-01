@@ -24,6 +24,18 @@ export async function installedBuild() {
   }
 }
 
+// Полная версия для строки в настройках, например "1.0.16"; в браузере — «веб-версия»
+export async function appVersionText() {
+  if (!isNative()) return 'веб-версия';
+  try {
+    const { App } = await import('@capacitor/app');
+    const info = await App.getInfo();
+    return info.version || 'неизвестно';
+  } catch {
+    return 'неизвестно';
+  }
+}
+
 // Номер последнего релиза APK (тег apk-N)
 export async function latestBuild() {
   const res = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });

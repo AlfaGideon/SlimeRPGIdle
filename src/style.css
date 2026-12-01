@@ -1257,3 +1257,16 @@ html, body {
   padding: 3px 22px;
   color: #3a2410;
 }
+
+/* панели страниц разделов и карточек: чистая панель из UI-кита (src/ui/panel.png) */
+.sheet.page #sheetUpgrades,
+.sheet.page #sheetStats,
+.sheet.page #sheetHelp,
+.sheet.page #sheetSettings {
+  border: 14px solid transparent;
+  border-image: url("./ui/panel.png") 30% fill round;
+  background: none;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5);
+  padding: 12px 14px 8px;
+}
+.app-ver b { font-variant-numeric: lining-nums; color: #2b1a0c; }
