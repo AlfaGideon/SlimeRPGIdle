@@ -72,6 +72,7 @@ const ui = createUI({
     if (buySlot(state, id)) {
       saveState(state);
       ui.toast(slot ? `${slot.title}: уровень ${state.slots[id]}` : 'Ячейка улучшена');
+      game.syncEquipment?.();
     } else {
       const lock = slot && (state.level || 1) < slot.unlock;
       ui.toast(lock ? `Ячейка откроется на ${slot.unlock} уровне` : 'Не хватает золота или материалов');

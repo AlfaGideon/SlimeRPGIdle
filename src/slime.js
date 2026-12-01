@@ -3,6 +3,7 @@ import { makeBlobShadow } from './blob.js';
 import { createWeaponRig, setWeapon, idlePose, startAttack, updateWeaponRig } from './weapons.js';
 import { createModelSlime, updateModelSlime, modelAttack, modelMood, modelPoke } from './slimeModel.js';
 import { PALETTE, EYE_STYLES } from './looks.js';
+import { createCoreItem, setCoreArt, updateCoreItem } from './coreItem.js';
 
 // Слизень игрока. Два тела за одним интерфейсом:
 //  • 'model' — готовая модель public/models/blue_slime.glb (основной вариант, src/slimeModel.js):
@@ -133,11 +134,16 @@ function createJellySlime({ highQuality, color = 'green', eyeStyle = 'forest' })
   const skirt = new THREE.Mesh(skirtGeo, skirtMat);
   pivot.add(skirt);
 
-  // Внутреннее ядро и пузыри: тусклое свечение, без связи с глазами
-  const core = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.26, 3),
+  // Внутреннее ядро: пустая ячейка светится, а когда в неё вставлен предмет —
+  // внутри желе плавает объёмная вещь из картинки (src/coreItem.js)
+  const core = new THREE.Group();
+  const coreSocket = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.24, 3),
     new THREE.MeshStandardMaterial({ color: pal.core, emissive: pal.glow, emissiveIntensity: 0.9, roughness: 0.4 })
   );
+  core.add(coreSocket);
+  const coreItem = createCoreItem({ art: '', size: 0.66, depth: 0.15 });
+  core.add(coreItem);
   core.position.set(0, 0.9, 0);
   pivot.add(core);
 
@@ -172,7 +178,7 @@ function createJellySlime({ highQuality, color = 'green', eyeStyle = 'forest' })
 
   Object.assign(sl, {
     isModel: false,
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, skirt,
+    root, pivot, body, geo, base, mat, core, coreSocket, coreItem, coreArt: '', bubbles, eyes, eyeDirs, blob, skirt,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -324,7 +330,26 @@ function stepSoftBody(sl, h, t, beat, squash, accel) {
 
 // Обновление слизня. vel — скорость слизня в мире (x, z).
 // Тело-модель живёт в src/slimeModel.js, желе — здесь, ниже.
+// Вставленный в ячейку предмет: пусто — светится ячейка, есть предмет — плавает он.
+export function setSlimeCore(sl, art) {
+  if (!sl || !sl.coreItem) return;
+  const next = art || '';
+  if (sl.coreArt === next) return;
+  sl.coreArt = next;
+  setCoreArt(sl.coreItem, next);
+  if (sl.coreSocket) sl.coreSocket.visible = !next;
+  if (sl.isModel && sl.mat) {
+    // тело модели непрозрачное: чуть отпускаем его, чтобы предмет было видно внутри
+    sl.mat.transparent = !!next;
+    sl.mat.opacity = next ? 0.9 : 1;
+    sl.mat.needsUpdate = true;
+  }
+}
+
+export function slimeCoreArt(sl) { return sl ? sl.coreArt || '' : ''; }
+
 export function updateSlime(sl, dt, t, vel) {
+  if (sl.coreItem) updateCoreItem(sl.coreItem, dt, t);
   if (sl.isModel) {
     updateModelSlime(sl, dt, t, vel);
     return;
