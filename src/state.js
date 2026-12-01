@@ -18,14 +18,27 @@ export const WEAPONS = {
   staff: { title: 'Посох', desc: 'Магический взрыв по области.', interval: 1.4, range: 8, mult: 1.15, style: 'aoe' },
 };
 
+// Категории улучшений для интерфейса
+export const UPGRADE_GROUPS = {
+  attack: 'Атака',
+  defense: 'Защита',
+  mobility: 'Движение',
+  economy: 'Добыча',
+};
+
 export const UPGRADES = [
-  { id: 'dmg',   title: 'Острая сталь',   desc: '+4 урона за уровень',          base: 20, growth: 1.5 },
-  { id: 'rate',  title: 'Бодрость',       desc: 'Атака быстрее на 8%',           base: 35, growth: 1.55 },
-  { id: 'speed', title: 'Быстрые ножки',  desc: '+0.6 к скорости движения',      base: 30, growth: 1.45 },
-  { id: 'hp',    title: 'Желе-броня',     desc: '+25 к максимуму HP',            base: 25, growth: 1.5 },
-  { id: 'regen', title: 'Целебная слизь', desc: '+0.5% HP в секунду',            base: 45, growth: 1.5 },
-  { id: 'crit',  title: 'Меткий глаз',    desc: '+3% шанс крит. удара',          base: 50, growth: 1.6 },
-  { id: 'gold',  title: 'Жадный слизень', desc: '+20% золота с монет',           base: 60, growth: 1.6 },
+  { id: 'dmg', group: 'attack', icon: '⚔', title: 'Острая сталь', desc: '+4 урона за уровень', base: 20, growth: 1.5 },
+  { id: 'rate', group: 'attack', icon: '➶', title: 'Бодрость', desc: 'Атака быстрее на 8%', base: 35, growth: 1.55 },
+  { id: 'crit', group: 'attack', icon: '✶', title: 'Меткий глаз', desc: '+3% шанс крит. удара', base: 50, growth: 1.6 },
+  { id: 'critDmg', group: 'attack', icon: '✹', title: 'Смертельный удар', desc: '+25% к урону крита', base: 70, growth: 1.6 },
+  { id: 'range', group: 'attack', icon: '↦', title: 'Длинный язык', desc: '+0.4 к дальности атаки', base: 60, growth: 1.55 },
+  { id: 'hp', group: 'defense', icon: '♥', title: 'Желе-броня', desc: '+25 к максимуму HP', base: 25, growth: 1.5 },
+  { id: 'regen', group: 'defense', icon: '✚', title: 'Целебная слизь', desc: '+0.5% HP в секунду', base: 45, growth: 1.5 },
+  { id: 'armor', group: 'defense', icon: '⛨', title: 'Костяной панцирь', desc: '−4% получаемого урона', base: 80, growth: 1.6 },
+  { id: 'speed', group: 'mobility', icon: '»', title: 'Быстрые ножки', desc: '+0.6 к скорости движения', base: 30, growth: 1.45 },
+  { id: 'dash', group: 'mobility', icon: '⚡', title: 'Порыв ветра', desc: 'Рывок перезаряжается на 0.4 с быстрее', base: 90, growth: 1.6 },
+  { id: 'gold', group: 'economy', icon: '⚜', title: 'Жадный слизень', desc: '+20% золота с монет', base: 60, growth: 1.6 },
+  { id: 'magnet', group: 'economy', icon: '◎', title: 'Притяжение', desc: 'Монеты летят с дальше на 1.5', base: 40, growth: 1.5 },
 ];
 
 export function upgradeCost(u, level) {
@@ -45,7 +58,7 @@ export function newState(character = null) {
     kills: 0,
     totalDamage: 0,
     playTime: 0,
-    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, regen: 0, crit: 0, gold: 0 },
+    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, regen: 0, crit: 0, critDmg: 0, range: 0, armor: 0, dash: 0, magnet: 0, gold: 0 },
     lastSeen: Date.now(),
   };
 }
@@ -58,8 +71,12 @@ export function derive(s) {
   return {
     dmg: (10 + L.dmg * 4 + (s.level - 1) * 2) * cls.dmg * wpn.mult,
     attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
-    range: wpn.range,
+    range: wpn.range + L.range * 0.4,
     style: wpn.style,
+    critMult: 2 + L.critDmg * 0.25,
+    dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
+    armor: Math.min(0.6, L.armor * 0.04),
+    magnet: 7 + L.magnet * 1.5,
     speed: (6 + L.speed * 0.6) * cls.speed,
     hpMax: (100 + L.hp * 25 + (s.level - 1) * 10) * cls.hp,
     regen: 0.015 + L.regen * 0.005,

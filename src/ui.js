@@ -1,4 +1,4 @@
-import { UPGRADES, CLASSES, WEAPONS, upgradeCost, xpNeeded } from './state.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, upgradeCost, xpNeeded } from './state.js';
 
 const COLOR_HEX = { green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
@@ -39,19 +39,47 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart }) {
     $('hud').classList.toggle('hidden', show);
   }
 
-  // ----- улучшения (горизонтальные карточки) -----
+  // ----- улучшения: сгруппированная сетка -----
   const upgradesEl = $('upgrades');
   const rows = {};
-  for (const u of UPGRADES) {
-    const card = document.createElement('div');
-    card.className = 'upgrade';
-    card.innerHTML = `
-      <div class="u-head"><span>${u.title}</span><span class="u-lvl"></span></div>
-      <div class="u-desc">${u.desc}</div>
-      <button class="u-buy"></button>`;
-    card.querySelector('.u-buy').addEventListener('click', () => onBuy(u.id));
-    upgradesEl.appendChild(card);
-    rows[u.id] = card;
+  for (const [gid, gtitle] of Object.entries(UPGRADE_GROUPS)) {
+    const head = document.createElement('div');
+    head.className = 'group-title';
+    head.textContent = gtitle;
+    upgradesEl.appendChild(head);
+    const grid = document.createElement('div');
+    grid.className = 'grid';
+    for (const u of UPGRADES.filter((x) => x.group === gid)) {
+      const card = document.createElement('div');
+      card.className = 'upgrade frame-thin';
+      card.innerHTML = `
+        <div class="u-head"><span class="u-ico">${u.icon}</span><span class="u-title">${u.title}</span></div>
+        <div class="u-desc">${u.desc}</div>
+        <div class="u-foot"><span class="u-lvl"></span><button class="u-buy"></button></div>`;
+      card.querySelector('.u-buy').addEventListener('click', () => onBuy(u.id));
+      grid.appendChild(card);
+      rows[u.id] = card;
+    }
+    upgradesEl.appendChild(grid);
+  }
+
+  // ----- экран смерти -----
+  const deathEl = $('death');
+  const deathTitle = $('deathTitle');
+  const DEATH_TEXT = 'Вы погибли';
+  deathTitle.innerHTML = [...DEATH_TEXT].map((ch, i) => {
+    const delay = (i * 0.09).toFixed(2);
+    const len = (0.6 + ((i * 37) % 7) / 10).toFixed(2);
+    return `<span class="drip" style="animation-delay:${delay}s;--len:${len}"></span><span class="ch" style="animation-delay:${delay}s">${ch === ' ' ? '&nbsp;' : ch}</span>`;
+  }).join('');
+  let deathTotal = 1;
+  function showDeath(on, total) {
+    if (total) deathTotal = total;
+    deathEl.classList.toggle('hidden', !on);
+  }
+  function setDeathLeft(left) {
+    $('deathSec').textContent = Math.max(0, Math.ceil(left));
+    $('deathFill').style.width = `${Math.max(0, Math.min(100, (1 - left / deathTotal) * 100))}%`;
   }
 
   // ----- вкладки и лист -----
@@ -198,5 +226,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart }) {
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft };
 }

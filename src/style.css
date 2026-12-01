@@ -396,3 +396,205 @@ button { font-family: var(--font); }
   .tabbar { left: 50%; right: auto; width: 520px; transform: translateX(-50%); bottom: 12px; border-radius: 10px; border: 3px solid var(--gold); }
   .sheet { left: 50%; right: auto; width: 520px; transform: translateX(-50%); bottom: 100px; }
 }
+
+/* =========================================================
+   Средневековые рамки, фактура пергамента, сетка, смерть
+   ========================================================= */
+
+:root {
+  /* фактура: шум поверх пергаментного градиента */
+  --parchment-bg:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.28  0 0 0 0 0.12  0 0 0 0.28 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
+    radial-gradient(ellipse at 30% 20%, rgba(255, 245, 210, 0.55), transparent 62%),
+    linear-gradient(180deg, #ead7a8, #c9aa70);
+}
+
+/* большая рамка: двойная линия, золото и бронза, заклёпки по углам */
+.frame {
+  border: 14px solid transparent;
+  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><rect x='2' y='2' width='56' height='56' rx='3' fill='none' stroke='%23d6a84a' stroke-width='3'/><rect x='8' y='8' width='44' height='44' rx='1' fill='none' stroke='%232b1a0c' stroke-width='1.4'/><path d='M2 16 L16 2 M44 2 L58 16 M2 44 L16 58 M44 58 L58 44' stroke='%238a6a2e' stroke-width='1.2'/><circle cx='2' cy='2' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='58' cy='2' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='2' cy='58' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='58' cy='58' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/></svg>") 20 round;
+  background: var(--parchment-bg);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), inset 0 0 26px rgba(90, 55, 20, 0.35);
+  outline: none;
+}
+
+/* тонкая рамка для карточек */
+.frame-thin {
+  border: 7px solid transparent;
+  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='2' fill='none' stroke='%238a6a2e' stroke-width='2'/><rect x='4' y='4' width='16' height='16' fill='none' stroke='%232b1a0c' stroke-width='0.7'/></svg>") 8 round;
+  background: var(--parchment-bg);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
+  outline: none;
+}
+
+.scroll.frame,
+.sheet.frame,
+.settings.frame,
+.chip.frame,
+#toast.frame {
+  border-width: 14px;
+}
+.chip.frame { border-width: 10px; border-image-width: 10px; padding: 4px 8px; }
+.chip.frame.gold { border-width: 10px; }
+.scroll.frame { padding: 14px 16px; }
+.settings.frame { padding: 12px 14px; }
+.sheet.frame { padding: 10px 12px; }
+
+/* ----- заголовки: гравировка с орнаментом ----- */
+.pane-title,
+.title,
+.sub,
+.set-title {
+  font-variant: small-caps;
+  letter-spacing: 0.08em;
+  text-shadow: 0 1px 0 rgba(255, 240, 200, 0.6);
+}
+.title::before,
+.title::after,
+.pane-title::before,
+.pane-title::after {
+  content: "❦";
+  color: var(--bronze);
+  padding: 0 8px;
+  font-variant: normal;
+}
+.pane-title { text-align: center; font-size: 15px; margin-bottom: 8px; }
+.pane-title::before, .pane-title::after { padding: 0 6px; }
+
+/* ----- кнопки: железо и камень, заклёпки ----- */
+.btn-main, .btn-danger, .icon-btn, .u-buy {
+  background-image:
+    radial-gradient(circle at 8px 8px, #d6a84a 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 8px) 8px, #d6a84a 1.5px, transparent 2px),
+    radial-gradient(circle at 8px calc(100% - 8px), #d6a84a 1.5px, transparent 2px),
+    radial-gradient(circle at calc(100% - 8px) calc(100% - 8px), #d6a84a 1.5px, transparent 2px),
+    linear-gradient(180deg, #8a5a2c, #4a2a12);
+  background-repeat: no-repeat;
+  background-color: transparent;
+}
+.btn-main { border: 3px solid #2b1a0c; border-radius: 6px; outline: 1px solid var(--gold); outline-offset: -5px; }
+.btn-danger { background-image: radial-gradient(circle at 8px 8px, #f2d38a 1.2px, transparent 2px), linear-gradient(180deg, #a2402f, #6a2014); background-repeat: no-repeat; }
+
+/* ----- сетка улучшений ----- */
+#upgrades {
+  display: block;
+  overflow-y: auto;
+  max-height: calc(48vh - 60px);
+  padding-right: 2px;
+}
+.group-title {
+  font-variant: small-caps;
+  font-weight: 700;
+  font-size: 13px;
+  color: var(--wood);
+  margin: 8px 2px 4px;
+  border-bottom: 1px dashed var(--bronze);
+  padding-bottom: 2px;
+}
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+.upgrade {
+  flex: none;
+  width: auto;
+  padding: 8px 9px;
+  gap: 4px;
+  color: var(--ink);
+}
+.u-head { display: flex; align-items: center; gap: 6px; font-size: 13px; }
+.u-ico {
+  width: 24px;
+  height: 24px;
+  flex: 0 0 24px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 35% 30%, #f2d38a, #8a6a2e);
+  color: #2b1a0c;
+  font-size: 13px;
+  box-shadow: inset 0 0 0 1px #2b1a0c;
+}
+.u-title { font-weight: 700; line-height: 1.1; }
+.u-desc { font-size: 11px; min-height: 0; }
+.u-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 2px; }
+.u-lvl { font-size: 12px; color: var(--danger); white-space: nowrap; font-weight: 700; }
+.u-buy { width: auto; min-width: 84px; padding: 5px 8px; margin-top: 0; }
+
+/* ----- экран смерти ----- */
+.death {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  background: radial-gradient(ellipse at center, rgba(20, 45, 25, 0.82), rgba(4, 10, 6, 0.97));
+  overflow: hidden;
+  animation: fadeIn 0.6s ease both;
+}
+@keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+
+.death-title {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  max-width: 96vw;
+  font-size: 44px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #6fe39a;
+  text-shadow: 0 0 14px rgba(111, 227, 154, 0.55), 0 3px 0 #0b3319;
+  filter: url(#goo) drop-shadow(0 0 6px rgba(111, 227, 154, 0.5));
+}
+.death-title .ch {
+  display: inline-block;
+  transform-origin: top center;
+  animation: drop 1.4s cubic-bezier(0.3, 1.25, 0.5, 1) both;
+}
+/* стекающая капля под каждой буквой */
+.death-title .drip {
+  position: absolute;
+  top: 0;
+  width: 12px;
+  height: 24px;
+  margin-left: 0;
+  border-radius: 0 0 50% 50%;
+  background: #6fe39a;
+  opacity: 0;
+  animation: sink 2.2s ease-in both;
+  display: none;
+}
+@keyframes drop {
+  0% { transform: translateY(-140%) scaleY(1.7); opacity: 0; }
+  55% { transform: translateY(6%) scaleY(0.92); opacity: 1; }
+  100% { transform: translateY(0) scaleY(1); opacity: 1; }
+}
+@keyframes sink {
+  0% { transform: translateY(-40px); opacity: 0; }
+  30% { opacity: 1; }
+  100% { transform: translateY(40px); opacity: 0; }
+}
+
+.death-sub { margin: 0; font-style: italic; color: #bfe9cc; font-size: 16px; text-align: center; padding: 0 20px; }
+.death-count { font-size: 30px; color: #e8fff0; text-shadow: 0 2px 0 #0b3319; font-variant-numeric: lining-nums; }
+.death-count b { font-size: 40px; color: #9ff5bd; }
+.death-bar {
+  width: min(70vw, 300px);
+  height: 10px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  border: 1px solid #2b1a0c;
+  overflow: hidden;
+}
+.death-bar > div { height: 100%; width: 0%; background: linear-gradient(90deg, #2e8a52, #6fe39a); }
+
+/* вкладки: кожа и золото */
+.tabbar { background: linear-gradient(180deg, #4a2d15, #24150a); }
