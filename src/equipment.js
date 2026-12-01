@@ -131,6 +131,17 @@ export function itemArt(slot) {
   return slot && slot.art ? `./${slot.art}` : '';
 }
 
+// Скин для ядра-шара: та же картинка, но без прозрачных углов (scripts/make_item_skins.py),
+// иначе на сфере получились бы чёрные дыры от пустого фона.
+export function itemSkin(slot) {
+  if (!slot || !slot.art) return '';
+  return `./${slot.art.replace(/\.png$/, '-skin.png')}`;
+}
+
+export function equippedCoreSkin(slots) {
+  return equippedCoreArt(slots) ? itemSkin(getSlot('core')) : '';
+}
+
 // Какой предмет сейчас в ячейке ядра: пусто — светится одна ячейка,
 // есть уровень — внутри слизня плавает объёмный предмет из картинки.
 export function equippedCoreArt(slots) {

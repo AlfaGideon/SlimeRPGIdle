@@ -364,15 +364,10 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   // ближняя к плечу точка поверхности должна доехать до кисти — с запасом на кончик
   const armBoost = 1.06 / Math.pow(Math.max(0.2, armFalloff(dNear)), ARM_POW);
 
-  // Ядро внутри тела: пока ячейка пустая — светящийся шарик, с предметом — его объёмная
-  // версия (та же «подушка» из картинки, что и в желе). Живёт по физике жидкости.
+  // Ядро внутри тела: тот же неровный шар, что и в желе (src/coreItem.js), только меньше.
+  // Живёт по физике жидкости, скин берётся из ячейки «Ядро».
   const core = new THREE.Group();
-  const coreSocket = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.1, 2),
-    new THREE.MeshStandardMaterial({ color: pal.core, emissive: pal.glow, emissiveIntensity: 0.9, roughness: 0.4 })
-  );
-  core.add(coreSocket);
-  const coreItem = createCoreItem({ art: '', size: 0.4, depth: 0.1 });
+  const coreItem = createCoreItem({ art: '', radius: 0.16, color: pal.core, glow: pal.glow });
   core.add(coreItem);
   core.position.set(0, MODEL_HEIGHT * 0.42, 0.02);
   core.userData.basePos = { x: 0, y: MODEL_HEIGHT * 0.42, z: 0.02 };
@@ -405,7 +400,6 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
     skirt: null,
     core,
     coreItem,
-    coreSocket,
     coreArt: '',
     blob,
     mat: bodyMat || armMat,
