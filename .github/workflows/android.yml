@@ -46,7 +46,12 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease -Pvc=${{ github.run_number }}
+          set +e
+          ./gradlew assembleRelease -Pvc=${{ github.run_number }} --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1
+          rc=$?
+          # Хвост лога в аннотацию (base64), чтобы причину падения было видно через API
+          echo "::error::GRADLE_TAIL $(tail -c 20000 "$RUNNER_TEMP/gradle.log" | base64 -w0)"
+          exit $rc
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release*.apk SlimeRPG.apk
       - name: Publish release
