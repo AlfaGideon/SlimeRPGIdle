@@ -1270,3 +1270,9 @@ html, body {
   padding: 12px 14px 8px;
 }
 .app-ver b { font-variant-numeric: lining-nums; color: #2b1a0c; }
+
+/* иконки в медальонах и на кнопках — PNG (img), размер фиксирован */
+.hud-medal img { width: 28px; height: 28px; object-fit: contain; display: block; }
+.hud-gold img { width: 20px; height: 20px; object-fit: contain; display: block; }
+.hud-hp-ico, .hud-dash img { display: block; }
+.hud-dash img { width: 44px; height: 44px; object-fit: contain; }
