@@ -1,6 +1,8 @@
 import * as THREE from 'three';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES } from './state.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle } from './slime.js';
+import { getModel, normalizeModel } from './assets.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
 
@@ -11,10 +13,14 @@ const DASH_TIME = 0.22;
 const DASH_SPEED = 26;
 const DASH_RADIUS = 3.6;
 
+// Враги: готовые модели с анимациями (см. src/assets.js)
 const ENEMY_TYPES = {
-  frog:  { hp: 30,  speed: 2.6, dmg: 6,  range: 1.3, gold: 3,  xp: 6,  color: 0x5fd34c, minLevel: 1, weight: 6, height: 1.3 },
-  wolf:  { hp: 70,  speed: 4.0, dmg: 10, range: 1.6, gold: 7,  xp: 12, color: 0x9aa0b4, minLevel: 3, weight: 3, height: 1.7 },
-  golem: { hp: 240, speed: 1.7, dmg: 20, range: 2.2, gold: 20, xp: 35, color: 0xb9895a, minLevel: 6, weight: 1, height: 2.6 },
+  frog:   { hp: 30,  speed: 2.6, dmg: 6,  range: 1.3, gold: 3,  xp: 6,  color: 0x5fd34c, minLevel: 1, weight: 6, height: 1.2, model: 'frog',      anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
+  slime:  { hp: 22,  speed: 2.2, dmg: 5,  range: 1.2, gold: 2,  xp: 5,  color: 0x6fd08a, minLevel: 1, weight: 5, height: 1.0, model: 'slime',     anim: { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front' } },
+  slimePink: { hp: 36, speed: 2.4, dmg: 7, range: 1.3, gold: 4, xp: 8, color: 0xff8fc8, minLevel: 2, weight: 4, height: 1.1, model: 'slimePink', anim: { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front' } },
+  goblin: { hp: 50,  speed: 3.0, dmg: 8,  range: 1.4, gold: 5,  xp: 9,  color: 0x8fb04a, minLevel: 2, weight: 4, height: 1.5, model: 'goblin',    anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
+  wolf:   { hp: 70,  speed: 4.0, dmg: 10, range: 1.6, gold: 7,  xp: 12, color: 0x9aa0b4, minLevel: 3, weight: 3, height: 1.6, model: 'wolf',      anim: { idle: 'Walk', walk: 'Walk', attack: 'Swipe' } },
+  bear:   { hp: 240, speed: 1.7, dmg: 20, range: 2.2, gold: 20, xp: 35, color: 0xb9895a, minLevel: 6, weight: 1, height: 2.4, model: 'bear',      anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
 };
 
 const coinGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.08, 20);
@@ -25,8 +31,6 @@ const particleGeo = new THREE.SphereGeometry(0.13, 6, 5);
 const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
 ringGeo.rotateX(-Math.PI / 2);
 
-const eyeWhite = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.2 });
-const eyeBlack = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.3 });
 const barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a, depthWrite: false });
 const barGeo = new THREE.PlaneGeometry(1.2, 0.14);
@@ -38,58 +42,16 @@ function lerpAngle(a, b, t) {
   return a + d * t;
 }
 
-function addEyes(parent, y, z, spread, size) {
-  for (const s of [-1, 1]) {
-    const eye = new THREE.Mesh(new THREE.SphereGeometry(size, 16, 12), eyeWhite);
-    eye.position.set(s * spread, y, z);
-    const pupil = new THREE.Mesh(new THREE.SphereGeometry(size * 0.5, 12, 10), eyeBlack);
-    pupil.position.set(0, 0, size * 0.8);
-    eye.add(pupil);
-    parent.add(eye);
-  }
-}
-
-// Шаблоны врагов строятся один раз; экземпляры получают clone() с общими мешами.
+// Шаблоны врагов строятся один раз; экземпляры получают SkeletonUtils.clone() со своим скелетом.
 const enemyTemplates = {};
 function enemyTemplate(kind) {
   if (enemyTemplates[kind]) return enemyTemplates[kind];
   const t = ENEMY_TYPES[kind];
-  const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.55, flatShading: kind === 'golem' });
-  const add = (geo, x, y, z) => {
-    const m = new THREE.Mesh(geo, mat);
-    m.position.set(x, y, z);
-    m.castShadow = true;
-    group.add(m);
-    return m;
-  };
-
-  if (kind === 'frog') {
-    const body = add(new THREE.SphereGeometry(0.75, 24, 18), 0, 0.55, 0);
-    body.scale.set(1, 0.72, 1.15);
-    addEyes(group, 1.0, 0.6, 0.38, 0.22);
-  } else if (kind === 'wolf') {
-    add(new THREE.BoxGeometry(0.9, 0.7, 1.5), 0, 0.7, 0);
-    add(new THREE.BoxGeometry(0.65, 0.6, 0.6), 0, 1.0, 0.95);
-    add(new THREE.ConeGeometry(0.16, 0.4, 4), -0.2, 1.42, 0.9);
-    add(new THREE.ConeGeometry(0.16, 0.4, 4), 0.2, 1.42, 0.9);
-    for (const x of [-0.32, 0.32]) for (const z of [-0.45, 0.45]) add(new THREE.BoxGeometry(0.18, 0.4, 0.18), x, 0.2, z);
-    addEyes(group, 1.08, 1.27, 0.16, 0.09);
-  } else {
-    add(new THREE.BoxGeometry(1.3, 1.5, 1.1), 0, 0.75, 0);
-    add(new THREE.BoxGeometry(0.9, 0.7, 0.8), 0, 1.85, 0);
-    add(new THREE.BoxGeometry(0.4, 1.1, 0.4), -0.9, 0.8, 0);
-    add(new THREE.BoxGeometry(0.4, 1.1, 0.4), 0.9, 0.8, 0);
-    addEyes(group, 1.9, 0.42, 0.2, 0.12);
-  }
-
+  const src = getModel(t.model);
+  const scene = normalizeModel(src.scene, t.height);
   const bar = new THREE.Group();
-  const bg = new THREE.Mesh(barGeo, barBgMat);
-  const fg = new THREE.Mesh(barGeo, barFgMat);
-  fg.position.z = 0.01;
-  bar.add(bg, fg);
-
-  enemyTemplates[kind] = { group, bar };
+  bar.add(new THREE.Mesh(barGeo, barBgMat), new THREE.Mesh(barGeo, barFgMat));
+  enemyTemplates[kind] = { scene, clips: src.animations, bar };
   return enemyTemplates[kind];
 }
 
@@ -130,6 +92,8 @@ export class Game {
     this.dead = false;
     this.deathLeft = 0;
     this.slashes = [];
+    this.delayed = [];
+    this.bolts = [];
   }
 
   setTarget(p) {
@@ -197,7 +161,9 @@ export class Game {
     this.regen(dt);
     this.updateSpawn(dt);
     this.updateEnemies(dt);
+    this.updateDelayed(dt);
     this.updateAttack(dt);
+    this.updateBolts(dt);
     this.updateCoins(dt);
     this.updateEffects(dt);
     this.updateSlimeVisual(dt);
@@ -271,8 +237,13 @@ export class Game {
     const t = ENEMY_TYPES[kind];
     const tpl = enemyTemplate(kind);
 
-    const group = tpl.group.clone();
+    const group = new THREE.Group();
+    const model = SkeletonUtils.clone(tpl.scene);
+    group.add(model);
     const bar = tpl.bar.clone();
+    const mixer = new THREE.AnimationMixer(model);
+    const actions = {};
+    for (const c of tpl.clips) actions[c.name] = mixer.clipAction(c);
     const sp = this.slime.root.position;
     const a = Math.random() * Math.PI * 2;
     const r = 18 + Math.random() * 8;
@@ -287,9 +258,29 @@ export class Game {
       cd: 0.6,
       hitT: 0,
       phase: Math.random() * 6,
+      mixer, actions, cur: null, atkT: 0,
     };
+    this.playEnemyAnim(enemy, t.anim.idle);
     this.scene.add(group, bar);
     this.enemies.push(enemy);
+  }
+
+  // переключение анимации с плавным переходом; name — имя клипа из модели
+  playEnemyAnim(e, name, once = false) {
+    if (!name || (e.cur === name && !once)) return;
+    const next = e.actions[name];
+    if (!next) return;
+    if (once) {
+      next.setLoop(THREE.LoopOnce, 1);
+      next.clampWhenFinished = true;
+    } else {
+      next.setLoop(THREE.LoopRepeat, Infinity);
+      next.clampWhenFinished = false;
+    }
+    const prev = e.cur ? e.actions[e.cur] : null;
+    next.reset().setEffectiveWeight(1).fadeIn(0.18).play();
+    if (prev && prev !== next) prev.fadeOut(0.18);
+    e.cur = name;
   }
 
   updateEnemies(dt) {
@@ -305,10 +296,12 @@ export class Game {
         continue;
       }
 
+      let moved = false;
       if (d < AGGRO_RANGE && d > e.t.range * 0.8) {
         const s = e.t.speed * dt;
         e.pos.x += (dx / d) * s;
         e.pos.z += (dz / d) * s;
+        moved = true;
       }
       if (d > 0.01) {
         e.group.rotation.y = lerpAngle(e.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
@@ -317,17 +310,22 @@ export class Game {
       e.cd -= dt;
       if (d <= e.t.range && e.cd <= 0 && this.slimeHp > 0) {
         e.cd = 1.2;
+        e.atkT = 0.7;
         this.damageSlime(e.t.dmg);
         e.hitT = 0.15;
+        this.playEnemyAnim(e, e.t.anim.attack, true);
       }
+      e.atkT = Math.max(0, e.atkT - dt);
+      if (e.atkT <= 0) this.playEnemyAnim(e, moved ? e.t.anim.walk : e.t.anim.idle);
+      e.mixer.update(dt);
 
       e.hitT = Math.max(0, e.hitT - dt);
-      const bob = Math.sin(this.time * 6 + e.phase) * 0.06;
-      e.group.position.y = bob;
+      e.group.position.y = 0;
       const squash = e.hitT > 0 ? 1 + e.hitT * 2 : 1;
       e.group.scale.set(1 + (squash - 1) * 0.5, 1 - (squash - 1) * 0.6, 1 + (squash - 1) * 0.5);
 
       const ratio = Math.max(0, e.hp / e.maxHp);
+      const bob = 0;
       e.bar.position.set(e.pos.x, e.t.height + 0.5 + bob, e.pos.z);
       e.bar.visible = e.hp < e.maxHp;
       e.fg.scale.x = Math.max(0.001, ratio);
@@ -381,6 +379,9 @@ export class Game {
     this.slimeHp = 0;
     this.target = null;
     this.dashT = 0;
+    this.delayed = [];
+    for (const b of this.bolts) this.scene.remove(b.mesh);
+    this.bolts = [];
     for (const e of [...this.enemies]) this.removeEnemy(e);
     this.slime.root.visible = false;
     this.ui.showDeath(true, DEATH_TIME);
@@ -415,6 +416,18 @@ export class Game {
 
   // ---------- атака слизня: стиль зависит от оружия ----------
 
+  // отложенное действие: удар и выстрел происходят в нужный кадр анимации
+  later(delay, fn) {
+    this.delayed.push({ t: delay, fn });
+  }
+
+  updateDelayed(dt) {
+    for (const d of this.delayed) d.t -= dt;
+    const due = this.delayed.filter((d) => d.t <= 0);
+    this.delayed = this.delayed.filter((d) => d.t > 0);
+    for (const d of due) d.fn();
+  }
+
   updateAttack(dt) {
     this.attackTimer -= dt;
     this.updateArrows(dt);
@@ -433,31 +446,85 @@ export class Game {
     slimeAttackAnim(this.slime, aimLocal, this.stats.style);
 
     const style = this.stats.style;
+    const delay = impactDelay(this.slime);
     if (style === 'melee') {
-      this.spawnSlash(sp, worldAngle, 0xf2e6c0, 2.4);
-      this.strike(target);
+      this.later(delay, () => {
+        this.spawnSlash(sp, worldAngle, 0xf2e6c0, 2.4);
+        this.strike(target);
+      });
     } else if (style === 'pierce') {
       // копьё: бьёт всех врагов в узком коридоре перед слизнем
-      const fx = Math.sin(worldAngle);
-      const fz = Math.cos(worldAngle);
-      this.spawnSlash(sp, worldAngle, 0xe8dcb0, 4.2);
-      for (const e of [...this.enemies]) {
-        const ex = e.pos.x - sp.x;
-        const ez = e.pos.z - sp.z;
-        const along = ex * fx + ez * fz;
-        const across = Math.abs(-ex * fz + ez * fx);
-        if (along > 0 && along < this.stats.range && across < 1.0) this.strike(e);
-      }
+      this.later(delay, () => {
+        const fx = Math.sin(worldAngle);
+        const fz = Math.cos(worldAngle);
+        this.spawnSlash(sp, worldAngle, 0xe8dcb0, 4.2);
+        for (const e of [...this.enemies]) {
+          const ex = e.pos.x - sp.x;
+          const ez = e.pos.z - sp.z;
+          const along = ex * fx + ez * fz;
+          const across = Math.abs(-ex * fz + ez * fx);
+          if (along > 0 && along < this.stats.range && across < 1.0) this.strike(e);
+        }
+      });
     } else if (style === 'arrow') {
-      this.fireArrow(sp, target);
+      // стрела летит из тетивы в сторону цели в момент выстрела
+      this.later(delay, () => {
+        const muzzle = weaponMuzzle(this.slime);
+        this.fireArrow(muzzle, target);
+      });
     } else if (style === 'aoe') {
-      const center = target.pos.clone();
-      const R = 2.8;
-      this.spawnRing(center, 0xc49bff, 0.5, R, 0.4);
-      for (const e of [...this.enemies]) {
-        if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) < R) this.strike(e);
-      }
+      // посох: магический снаряд из орба, взрывается по области у цели
+      this.later(delay, () => {
+        const muzzle = weaponMuzzle(this.slime);
+        this.fireBolt(muzzle, target);
+      });
     }
+  }
+
+  // магический снаряд: летит за целью, взрывается и бьёт по области
+  fireBolt(from, target) {
+    const mesh = new THREE.Mesh(
+      new THREE.IcosahedronGeometry(0.22, 2),
+      new THREE.MeshBasicMaterial({ color: this.slime.pal.glow })
+    );
+    mesh.position.copy(from);
+    this.scene.add(mesh);
+    this.bolts.push({ mesh, target, life: 2.5, trail: 0 });
+  }
+
+  updateBolts(dt) {
+    for (const b of this.bolts) {
+      b.life -= dt;
+      const dest = this.enemies.includes(b.target) ? b.target.pos : b.mesh.position;
+      const dx = dest.x - b.mesh.position.x;
+      const dy = 0.9 - b.mesh.position.y;
+      const dz = dest.z - b.mesh.position.z;
+      const d = Math.hypot(dx, dy, dz);
+      const step = 17 * dt;
+      if (d < 0.7 || b.life <= 0) {
+        b.life = 0;
+        const center = new THREE.Vector3(b.mesh.position.x, 0.2, b.mesh.position.z);
+        this.spawnRing(center, 0xc49bff, 0.5, 2.8, 0.4);
+        this.spawnBurst(center.clone().setY(0.6), 0xc49bff, 10, 5);
+        for (const e of [...this.enemies]) {
+          if (Math.hypot(e.pos.x - center.x, e.pos.z - center.z) < 2.8) this.strike(e);
+        }
+        continue;
+      }
+      b.mesh.position.x += (dx / d) * Math.min(step, d);
+      b.mesh.position.y += (dy / d) * Math.min(step, d);
+      b.mesh.position.z += (dz / d) * Math.min(step, d);
+      b.trail -= dt;
+      if (b.trail <= 0) {
+        b.trail = 0.03;
+        this.spawnBurst(b.mesh.position.clone(), 0xc49bff, 1, 0.8);
+      }
+      b.mesh.rotation.y += dt * 12;
+    }
+    for (const b of this.bolts) {
+      if (b.life <= 0) this.scene.remove(b.mesh);
+    }
+    this.bolts = this.bolts.filter((b) => b.life > 0);
   }
 
   // Дуга удара перед слизнем, направленная на цель
@@ -485,7 +552,7 @@ export class Game {
       new THREE.MeshStandardMaterial({ color: 0x5a3b1e, roughness: 0.7 })
     );
     mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(from.x, 1.2, from.z);
+    mesh.position.set(from.x, from.y, from.z);
     this.scene.add(mesh);
     const dx = target.pos.x - from.x;
     const dz = target.pos.z - from.z;

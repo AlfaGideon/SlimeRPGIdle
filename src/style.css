@@ -286,74 +286,6 @@ button { font-family: var(--font); }
 
 .help { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.55; }
 
-/* ---------- нижнее меню ---------- */
-.tabbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: calc(env(safe-area-inset-bottom, 0px) + 68px);
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  display: flex;
-  justify-content: space-around;
-  align-items: center;
-  background:
-    linear-gradient(180deg, #4a2d15, #24150a);
-  border-top: 3px solid var(--gold);
-  box-shadow: 0 -4px 18px rgba(0, 0, 0, 0.55);
-  pointer-events: auto;
-}
-
-.tab {
-  flex: 1;
-  height: 100%;
-  border: none;
-  background: transparent;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  font-size: 11px;
-  color: #bfa577;
-  cursor: pointer;
-}
-.tab .ico { font-size: 20px; line-height: 1; color: var(--gold); }
-.tab.active { color: var(--gold-hi); font-weight: 700; }
-.tab.active .ico { text-shadow: 0 0 8px rgba(242, 211, 138, 0.8); }
-
-.dash {
-  position: relative;
-  flex: 0 0 auto;
-  width: 66px;
-  height: 66px;
-  margin-top: -30px;
-  border-radius: 50%;
-  border: 4px solid var(--gold);
-  background: radial-gradient(circle at 35% 30%, #7a4c24, #2b1808 70%);
-  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #1d1008;
-  color: var(--gold-hi);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0;
-}
-.dash:active { transform: scale(0.94); }
-.dash-ico { font-size: 26px; text-shadow: 0 0 6px rgba(242, 211, 138, 0.7); }
-.dash-ring {
-  position: absolute;
-  inset: -6px;
-  border-radius: 50%;
-  background: conic-gradient(rgba(10, 6, 2, 0.7) calc(var(--p, 0) * 360deg), transparent 0);
-  pointer-events: none;
-}
-.dash.ready { animation: glow 1.8s ease-in-out infinite; }
-@keyframes glow {
-  0%, 100% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 0 rgba(242, 211, 138, 0); }
-  50% { box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), 0 0 16px rgba(242, 211, 138, 0.8); }
-}
-
 /* ---------- всплывающие числа ---------- */
 #popups { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .pop {
@@ -393,7 +325,6 @@ button { font-family: var(--font); }
 
 /* широкий экран: панели компактнее и по центру */
 @media (min-width: 800px) {
-  .tabbar { left: 50%; right: auto; width: 520px; transform: translateX(-50%); bottom: 12px; border-radius: 10px; border: 3px solid var(--gold); }
   .sheet { left: 50%; right: auto; width: 520px; transform: translateX(-50%); bottom: 100px; }
 }
 
@@ -596,5 +527,113 @@ button { font-family: var(--font); }
 }
 .death-bar > div { height: 100%; width: 0%; background: linear-gradient(90deg, #2e8a52, #6fe39a); }
 
-/* вкладки: кожа и золото */
-.tabbar { background: linear-gradient(180deg, #4a2d15, #24150a); }
+
+/* =========================================================
+   Нижнее меню: деревянная плашка в средневековой рамке,
+   иконки-контуры, активная вкладка — пергаментная табличка,
+   рывок — медальон по центру (стиль вкладок Instagram)
+   ========================================================= */
+.tabbar.frame {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+  height: 74px;
+  border-width: 12px;
+  border-image-width: 12px;
+  padding: 0 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr 96px 1fr 1fr;
+  align-items: center;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.09) 0 1px, transparent 1px 38px),
+    linear-gradient(180deg, #6b4426 0%, #3a2412 55%, #26160a 100%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.6), inset 0 0 22px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+.tab {
+  height: 56px;
+  margin: 0 3px;
+  padding: 0;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: transparent;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  font-family: var(--font);
+  font-size: 11.5px;
+  letter-spacing: 0.3px;
+  color: #d9c08c;
+  cursor: pointer;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+.tab .ico {
+  width: 24px;
+  height: 24px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.tab:active { transform: scale(0.96); }
+.tab.active {
+  color: #2b1a0c;
+  font-weight: 700;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 250, 225, 0.8), transparent 60%),
+    linear-gradient(180deg, #f1dfae, #c9a66a);
+  border-color: #2b1a0c;
+  box-shadow: inset 0 0 0 2px rgba(255, 240, 200, 0.45), 0 2px 0 #1d1008;
+}
+.tab.active .ico { stroke: #2b1a0c; }
+
+/* центр: медальон рывка, поднимается над плашкой */
+.dash {
+  position: relative;
+  justify-self: center;
+  width: 78px;
+  height: 78px;
+  margin-top: -40px;
+  border-radius: 50%;
+  border: 4px solid #d6a84a;
+  outline: 3px solid #2b1a0c;
+  outline-offset: 0;
+  background:
+    radial-gradient(circle at 35% 30%, #f7e2a5, #b98a3a 55%, #6b4a1c 100%);
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.6), inset 0 0 0 3px rgba(43, 26, 12, 0.5);
+  color: #2b1a0c;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+.dash:active { transform: scale(0.94); }
+.dash-ico {
+  width: 34px;
+  height: 34px;
+  fill: #2b1a0c;
+  stroke: #fff3cf;
+  stroke-width: 0.6;
+  filter: drop-shadow(0 1px 0 rgba(255, 240, 200, 0.6));
+}
+.dash-ring {
+  position: absolute;
+  inset: -7px;
+  border-radius: 50%;
+  background: conic-gradient(rgba(20, 10, 4, 0.72) calc(var(--p, 0) * 360deg), transparent 0);
+  -webkit-mask: radial-gradient(circle, transparent 60%, #000 61%);
+          mask: radial-gradient(circle, transparent 60%, #000 61%);
+  pointer-events: none;
+}
+.dash.ready { animation: glow 1.8s ease-in-out infinite; }
+
+/* широкий экран: плашка по центру, компактнее */
+@media (min-width: 800px) {
+  .tabbar.frame { left: 50%; right: auto; width: 540px; transform: translateX(-50%); }
+  .sheet { bottom: 104px; }
+}

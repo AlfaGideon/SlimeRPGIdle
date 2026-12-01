@@ -1,0 +1,3 @@
+Модели персонажей (frog, goblin, bear, slime, slime-pink) — Quaternius, "Ultimate Monsters" — CC0.
+Модель волка (wolf*.fbx) — "Wolf Mutant 3D", Prjsj8guge (OpenGameArt) — CC0.
+Источник набора: https://github.com/sigco3111/assets-3d-lowpoly (CC0-паки Quaternius и др.)
