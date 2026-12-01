@@ -38,8 +38,8 @@ export const SLOTS = [
     goldBase: 55, growth: 1.55,
   },
   {
-    id: 'skirt', title: 'Подол', stat: 'Скорость', icon: '»',
-    item: 'Шоколадный подол', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по основанию и застывает на бегу',
+    id: 'skirt', title: 'Пояс', stat: 'Скорость', icon: '»',
+    item: 'Шоколадный пояс', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по бокам выше щупалец и застывает на бегу',
     perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
     goldBase: 50, growth: 1.45,
   },
@@ -139,7 +139,7 @@ export function itemSkin(slot) {
 }
 
 // Предметы ячейки. Пока у каждой ячейки один предмет, но список уже настоящий:
-// дальше в него добавятся другие шапки/ядра/подолы, и инвентарь покажет их без переделок.
+// дальше в него добавятся другие шапки/ядра/пояса, и инвентарь покажет их без переделок.
 export function slotItems(slot) {
   if (!slot) return [];
   if (Array.isArray(slot.items) && slot.items.length) return slot.items;

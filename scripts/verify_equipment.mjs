@@ -251,7 +251,7 @@ check('derive() учитывает уровни ячеек', () => {
   assert.ok(hand.dmg > none.dmg, 'урон вырос от хватки');
   assert.ok(core.hpMax > none.hpMax, 'HP выросло от ядра');
   assert.ok(cap.armor > none.armor, 'броня выросла от шапки');
-  assert.ok(skirt.speed > none.speed, 'скорость выросла от подола');
+  assert.ok(skirt.speed > none.speed, 'скорость выросла от пояса');
   assert.ok(eyes.crit > none.crit, 'крит вырос от взгляда');
 
   // ячейка даёт плоскую прибавку до множителей класса и оружия
@@ -602,7 +602,7 @@ check('слизень на подиуме отдаёт тронутую дета
   for (const part of ['cap', 'eyes', 'core', 'hand', 'skirt']) {
     assert.ok(new RegExp(`part: '${part}'`).test(anchors), `якорь детали ${part}`);
   }
-  // части идут сверху вниз: шлем выше глаз, глаза выше ядра, подол ниже всех
+  // части идут сверху вниз: шлем выше глаз, глаза выше ядра, пояс ниже всех
   const y = (part) => {
     const m = anchors.match(new RegExp(`part: '${part}', x: [^,]+, y: ([0-9.]+)`));
     return Number(parseFloat(m[1]));
