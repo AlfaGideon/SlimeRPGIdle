@@ -8,6 +8,7 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 import { createWorld } from './world.js';
 import { loadAssets } from './assets.js';
 import { createPodium } from './podium.js';
+import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
 import {
@@ -82,6 +83,36 @@ ui.syncSettings(settings);
 
 // модели грузятся один раз до старта игры
 const assetsReady = loadAssets();
+
+// загрузочный экран скрывается, когда модели готовы
+assetsReady.then(() => {
+  const boot = document.getElementById('boot');
+  boot.querySelector('.boot-tip').textContent = 'Готово';
+  setTimeout(() => boot.classList.add('done'), 250);
+  setTimeout(() => boot.remove(), 1000);
+});
+
+// кнопки обновлений в настройках
+{
+  const state = document.getElementById('updState');
+  const check = document.getElementById('checkUpd');
+  const dl = document.getElementById('dlApk');
+  const setText = (t) => { state.textContent = t; };
+  const runCheck = async () => {
+    dl.classList.add('hidden');
+    setText('Проверка…');
+    const r = await checkForUpdate();
+    if (r.status === 'web') setText('Обновление APK доступно в приложении. Игра обновляется кнопкой «Обновить игру».');
+    else if (r.status === 'current') setText(`Установлена последняя версия (сборка ${r.installed}).`);
+    else if (r.status === 'available') {
+      setText(`Доступна новая версия: сборка ${r.latest} (у вас ${r.installed}).`);
+      dl.classList.remove('hidden');
+    } else setText('Не удалось проверить. Проверьте интернет.');
+  };
+  check.addEventListener('click', runCheck);
+  dl.addEventListener('click', downloadApk);
+  document.getElementById('reloadGame').addEventListener('click', reloadGame);
+}
 
 async function startGame() {
   await assetsReady;
