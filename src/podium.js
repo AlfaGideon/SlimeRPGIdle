@@ -231,6 +231,14 @@ export function createPodium(canvas, renderer) {
     }
     runes.rotation.z += dt * 0.18;
     updateSlime(sl, dt, podium.t, ZERO);
+    // тело деформируется каждый кадр: нижняя точка тела, руки и оружия не уходит ниже поверхности подиума
+    sl.root.updateMatrixWorld(true);
+    const low = podium._low || (podium._low = new THREE.Box3());
+    low.setFromObject(sl.body);
+    low.expandByObject(sl.arm);
+    low.expandByObject(sl.hand);
+    low.expandByObject(sl.weapon);
+    sl.root.position.y += 1.04 - low.min.y;
   };
 
   podium.render = () => renderer.render(scene, camera);

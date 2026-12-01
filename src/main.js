@@ -104,10 +104,10 @@ assetsReady.then(() => {
 {
   const spinBtn = document.getElementById('spinBtn');
   spinBtn.addEventListener('click', () => {
-    const on = !podium.spin;
-    podium.setSpin(on);
-    spinBtn.classList.toggle('paused', on);
-    spinBtn.setAttribute('aria-label', on ? 'Пауза вращения' : 'Запустить вращение');
+    const spinning = !podium.spin;      // новое состояние: вращается или стоит
+    podium.setSpin(spinning);
+    spinBtn.classList.toggle('paused', !spinning);
+    spinBtn.setAttribute('aria-label', spinning ? 'Пауза вращения' : 'Запустить вращение');
     spinBtn.title = spinBtn.getAttribute('aria-label');
   });
 }
