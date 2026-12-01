@@ -378,7 +378,7 @@ export function capSolid({
     const lipOut = u < 0.14 ? h * lip * Math.pow(1 - u / 0.14, 1.6) : 0;
     // козырёк: только спереди, только у края
     const front = Math.pow(Math.max(0, Math.cos(theta)), 4.5);
-    const visorOut = u < 0.2 ? h * visor * front * Math.pow(1 - u / 0.2, 1.15) : 0;
+    const visorOut = u < 0.18 ? h * visor * front * Math.pow(1 - u / 0.18, 0.75) : 0;
     // над головой купол достраивается дугой и сходится в полюс; ниже — идёт по телу плюс зазор
     return Math.max(h * gap * 0.25, Math.max(along, domeR(y)) + lipOut + visorOut);
   };
@@ -594,8 +594,8 @@ const sstep = (a, b, x) => {
 export function beltShell({
   geometry,
   profile,
-  bottom = 0.38,       // низ пояса (доля высоты) — уже выше выступов
-  top = 0.52,          // верх пояса
+  bottom = 0.19,       // низ пояса (доля высоты) — уже выше выступов
+  top = 0.3,           // верх пояса
   thickness = 0.06,
   fade = 0.04,
   drips = [0.4, 2.0, 3.4, 4.9],
@@ -639,8 +639,8 @@ export function beltShell({
 // вращения по тому же профилю (желе почти сфера, пояс садится плотно).
 export function beltRing({
   profile,
-  bottom = 0.38,
-  top = 0.52,
+  bottom = 0.19,
+  top = 0.3,
   gap = 0.008,
   thickness = 0.035,
   segT = 150,
@@ -827,12 +827,12 @@ export function glazeMaterial(kind, extra = {}) {
 // у шлема (у неона плоский визор и антенны), остальное держится на треугольниках тела —
 // там меняются материал и подсветка.
 const NEON = {
-  cap: { color: 0x46586d, rough: 0.48, metal: 0.4 },
-  rim: { color: 0x4a5c70, rough: 0.32, metal: 0.8 },
+  cap: { color: 0x6a7d93, rough: 0.45, metal: 0.45 },
+  rim: { color: 0x8496aa, rough: 0.3, metal: 0.85 },
   lens: { color: 0x2b5f74, rough: 0.06, metal: 0.25, transparent: true, opacity: 0.72 },
-  cuff: { color: 0x40556b, rough: 0.3, metal: 0.85 },
-  skirt: { color: 0x3d5169, rough: 0.4, metal: 0.65 },
-  drop: { color: 0x3a4d63, rough: 0.45, metal: 0.5 },
+  cuff: { color: 0x7b8da2, rough: 0.3, metal: 0.88 },
+  skirt: { color: 0x6d8199, rough: 0.38, metal: 0.7 },
+  drop: { color: 0x6d8199, rough: 0.45, metal: 0.5 },
   salt: { color: 0xa8fbff, rough: 0.2, metal: 0.0, emissive: 0x35f0ff, emissiveIntensity: 1.2 },
   glow: { color: 0x08262c, rough: 0.2, metal: 0.1, emissive: 0x2ff2ff, emissiveIntensity: 2.2 },
 };
@@ -873,6 +873,31 @@ function rimRibbon(cap, profile, { above = 0.01, height = 0.016, out = 1.01, seg
     const r1 = cap.radiusAt(y1, a) * out;
     pos.push(cx + r0 * Math.sin(a), y0, cz + r0 * Math.cos(a));
     pos.push(cx + r1 * Math.sin(a), y1, cz + r1 * Math.cos(a));
+  }
+  for (let i = 0; i < segT; i += 1) {
+    const a0 = i * 2; const b0 = a0 + 2;
+    idx.push(a0, b0, b0 + 1, a0, b0 + 1, a0 + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Козырёк: плоская полка, вынесенная вперёд от кромки шлема (как у визора).
+export function visorPlate(cap, profile, { reach = 0.2, half = 1.0, segT = 56 } = {}) {
+  const { cx, cz, h } = profile;
+  const pos = []; const idx = [];
+  for (let i = 0; i <= segT; i += 1) {
+    const a = -half + 2 * half * (i / segT);
+    const rim = cap.rimAt(a);
+    const r0 = cap.radiusAt(rim, a) * 0.99;
+    const k = Math.pow(Math.cos((a / half) * (Math.PI / 2)), 0.75);
+    const r1 = r0 + h * reach * k;
+    const y0 = rim + h * 0.012;
+    pos.push(cx + r0 * Math.sin(a), y0, cz + r0 * Math.cos(a));
+    pos.push(cx + r1 * Math.sin(a), y0 - h * 0.02 * k, cz + r1 * Math.cos(a));
   }
   for (let i = 0; i < segT; i += 1) {
     const a0 = i * 2; const b0 = a0 + 2;
@@ -1056,8 +1081,11 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
   const eyeTop = dirs.length ? Math.max(...dirs.map((d) => fit.surfaceY(d))) : profile.yMin + h * 0.55;
   // спереди купол поднят над очками, с боков и на затылке опускается на голову
   // край уходит выше линз: шлем не наползает на очки
-  const capRim = clamp(eyeTop + h * (theme === 'neon' ? 0.25 : 0.21), profile.yMin + h * 0.58, profile.yMax - h * 0.08);
-  const capBack = clamp(profile.yMin + h * 0.48, profile.yMin + h * 0.3, capRim - h * 0.1);
+  // у неона кромка идёт почти ровно (шлем-визор), у шоколада затылок ниже
+  const capRim = clamp(eyeTop + h * (theme === 'neon' ? 0.17 : 0.21), profile.yMin + h * 0.58, profile.yMax - h * 0.08);
+  const capBack = theme === 'neon'
+    ? clamp(capRim - h * 0.05, profile.yMin + h * 0.3, capRim - h * 0.03)
+    : clamp(profile.yMin + h * 0.48, profile.yMin + h * 0.3, capRim - h * 0.1);
 
   // 1. Шлем-купол
   if (loadout.cap) {
@@ -1068,7 +1096,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
         rimBack: capBack,
         thickness: 0.015,
         lip: 0.008,
-        visor: 0.14,
+        visor: 0.05,
         drips: [],
         dripDrop: 0,
         topPad: 0.014,
@@ -1085,6 +1113,10 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
       const strip = new THREE.Mesh(rimRibbon(cap, profile), themeMaterial(theme, 'glow'));
       strip.renderOrder = 4;
       holder.add(strip);
+      // козырёк — плоская полка вперёд
+      const brim = new THREE.Mesh(visorPlate(cap, profile), themeMaterial(theme, 'rim', { side: THREE.DoubleSide }));
+      brim.name = 'set_cap_visor';
+      holder.add(brim);
       holder.add(antennaFins(cap, profile, themeMaterial(theme, 'rim'), h));
     }
     // капли на потёках
@@ -1117,7 +1149,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
 
   // 2. Трюфельные очки
   if (loadout.eyes) {
-    const gl = glassesSolid({ fit, dirs });
+    const gl = glassesSolid({ fit, dirs, lensScale: theme === 'neon' ? 0.84 : 1 });
     const holder = new THREE.Group();
     holder.name = 'set_eyes';
     const rimMat = themeMaterial(theme, 'rim');
@@ -1206,7 +1238,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     const dropGeo = new THREE.SphereGeometry(1, 12, 8);
     if (shader && surface) shader(dropMat);
     if (theme === 'neon') {
-      const yCore = profile.yMin + h * 0.45;
+      const yCore = profile.yMin + h * 0.245;
       const rCore = profile.rAt(yCore) + h * 0.055;
       const core = new THREE.Group();
       const plate = new THREE.Mesh(new THREE.BoxGeometry(h * 0.17, h * 0.1, h * 0.035), themeMaterial(theme, 'rim'));
