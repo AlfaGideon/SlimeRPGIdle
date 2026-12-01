@@ -86,6 +86,10 @@ const assetsReady = loadAssets();
 
 // заставка: путь считаем от страницы (в CSS путь уходит в assets/)
 const bootEl = document.getElementById('boot');
+// иконки интерфейса: путь от BASE_URL (работает и на Pages, и в APK)
+for (const el of document.querySelectorAll('img[data-icon]')) {
+  el.src = `${import.meta.env.BASE_URL}icons/${el.dataset.icon}.png`;
+}
 if (bootEl) bootEl.style.backgroundImage = `url(${import.meta.env.BASE_URL}splash.jpg)`;
 
 // загрузочный экран скрывается, когда модели готовы
@@ -102,9 +106,7 @@ assetsReady.then(() => {
   spinBtn.addEventListener('click', () => {
     const on = !podium.spin;
     podium.setSpin(on);
-    spinBtn.innerHTML = on
-      ? '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5h4v14H7zM13 5h4v14h-4z" fill="currentColor"/></svg>'
-      : '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M8 5v14l11-7z" fill="currentColor"/></svg>';
+    spinBtn.classList.toggle('paused', on);
     spinBtn.setAttribute('aria-label', on ? 'Пауза вращения' : 'Запустить вращение');
     spinBtn.title = spinBtn.getAttribute('aria-label');
   });
