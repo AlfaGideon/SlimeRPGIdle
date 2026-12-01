@@ -454,8 +454,8 @@ button { font-family: var(--font); }
 .u-lvl { font-size: 12px; color: var(--danger); white-space: nowrap; font-weight: 700; }
 .u-buy { width: auto; min-width: 84px; padding: 5px 8px; margin-top: 0; }
 
-/* ----- биомы: карточки, выбор монстров, склад материалов -----
-   Страница пергаментная, поэтому всё на светлых плашках и тёмным текстом. */
+/* ----- биомы: карточки с картиной локации, выбор монстров, склад -----
+   Страница пергаментная, но карточки биомов — тёмные картины с подсветкой. */
 .dock-svg { width: 26px; height: 26px; display: block; }
 
 #sheetBiomes { color: #2b1a0c; }
@@ -474,35 +474,73 @@ button { font-family: var(--font); }
 .biome-note { margin: 2px 0 10px; font-size: 12px; line-height: 1.35; color: rgba(43, 26, 12, 0.72); }
 .biome-lvl {
   display: flex; flex-direction: column; align-items: flex-end; gap: 3px;
-  font-size: 11px; color: #5a3c1c; min-width: 120px; flex: 0 0 auto;
+  font-size: 11px; color: #5a3c1c; min-width: 118px; flex: 0 0 auto;
 }
 .biome-lvl b { font-size: 15px; color: #1f6b3d; }
 .biome-lvl .bl-bar {
-  width: 96px; height: 7px; border-radius: 4px; overflow: hidden;
+  width: 92px; height: 7px; border-radius: 4px; overflow: hidden;
   background: #b9905a; border: 1px solid #6b4426;
 }
 .biome-lvl .bl-bar i { display: block; height: 100%; background: linear-gradient(90deg, #2e8a52, #6fe39a); }
 
+/* карточка биома: картина локации, затемнённая под текст */
 .biome-list { display: flex; flex-direction: column; gap: 8px; margin-bottom: 6px; }
 .biome-card {
-  display: flex; gap: 10px; align-items: flex-start; text-align: left;
-  padding: 9px 11px; border-radius: 8px; cursor: pointer; font: inherit;
-  border: 2px solid #8a5f1a; color: #2b1a0c;
-  background: linear-gradient(180deg, #f7e9c6, #ddc190);
-  box-shadow: 0 2px 0 rgba(107, 68, 38, 0.35);
+  position: relative;
+  display: flex; align-items: center; gap: 10px; text-align: left;
+  padding: 10px 12px; border-radius: 10px; cursor: pointer; font: inherit;
+  border: 2px solid #8a5f1a; color: #f4ead6; overflow: hidden;
+  background-color: #14201a;
+  background-size: cover; background-position: center; background-repeat: no-repeat;
+  box-shadow: 0 2px 0 rgba(60, 38, 14, 0.45), inset 0 0 0 1px rgba(255, 226, 160, 0.25);
+  min-height: 74px;
 }
+.biome-card::after {
+  content: '';
+  position: absolute; inset: 0;
+  background: linear-gradient(180deg, rgba(8, 14, 12, 0.42) 0%, rgba(8, 12, 10, 0.9) 100%);
+  pointer-events: none;
+}
+.biome-card > * { position: relative; z-index: 1; }
+.biome-card.on { filter: none; }
 .biome-card.on {
-  border-color: #2e8a52;
-  background: linear-gradient(180deg, #f2f7d8, #d8e6b6);
-  box-shadow: 0 0 0 2px rgba(46, 138, 82, 0.35), 0 2px 0 rgba(107, 68, 38, 0.35);
+  border-color: #6fe39a;
+  box-shadow: 0 0 0 2px rgba(111, 227, 154, 0.45), 0 2px 0 rgba(60, 38, 14, 0.45),
+    inset 0 0 22px rgba(111, 227, 154, 0.2);
 }
-.biome-card.locked { opacity: 0.5; }
-.biome-card .bc-ico { font-size: 20px; line-height: 1.15; }
-.biome-card .bc-body { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
-.biome-card .bc-title { font-size: 14px; color: #3a2410; }
-.biome-card .bc-sub { font-size: 11px; color: rgba(43, 26, 12, 0.7); }
-.biome-card .bc-mobs { font-size: 10px; color: rgba(43, 26, 12, 0.55); margin-top: 2px; }
-.biome-card .bc-lock { font-size: 10px; color: #a8441a; }
+.biome-card.locked { filter: grayscale(0.85); }
+.biome-card.locked::after { background: linear-gradient(180deg, rgba(6, 10, 10, 0.55), rgba(6, 8, 8, 0.9)); }
+
+.art-meadow { background-image: url("./ui/biomes/meadow.jpg"); }
+.art-winter { background-image: url("./ui/biomes/winter.jpg"); }
+.art-lava { background-image: url("./ui/biomes/lava.jpg"); }
+.art-swamp { background-image: url("./ui/biomes/swamp.jpg"); }
+.badge-meadow { background-image: url("./ui/biomes/meadow_badge.jpg"); }
+.badge-winter { background-image: url("./ui/biomes/winter_badge.jpg"); }
+.badge-lava { background-image: url("./ui/biomes/lava_badge.jpg"); }
+.badge-swamp { background-image: url("./ui/biomes/swamp_badge.jpg"); }
+
+.bc-badge {
+  flex: 0 0 auto; width: 48px; height: 48px; border-radius: 50%;
+  border: 2px solid var(--k-gold, #d6a84a);
+  background-size: cover; background-position: center;
+  box-shadow: inset 0 0 0 2px rgba(10, 8, 4, 0.5), 0 2px 6px rgba(0, 0, 0, 0.55);
+}
+.biome-card.locked .bc-badge { filter: grayscale(1) brightness(0.55); }
+
+.biome-card .bc-body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.biome-card .bc-title { font-size: 14px; color: #fdf6e6; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85); }
+.biome-card .bc-weather { font-size: 11px; color: #ffe6a8; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8); }
+.biome-card .bc-mobs {
+  font-size: 10px; color: rgba(255, 255, 255, 0.75); text-shadow: 0 1px 3px rgba(0, 0, 0, 0.85);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.biome-card .bc-lock { font-size: 10px; color: #ffc98a; }
+
+.biome-card .bc-state { margin-left: auto; display: grid; place-items: center; width: 24px; height: 24px; flex: 0 0 auto; }
+.biome-card .bc-state svg { width: 22px; height: 22px; color: #ffd96a; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.8)); }
+.biome-card.on .bc-state svg { color: #8dffb8; }
+.biome-card.locked .bc-state svg { color: #d8cfc0; }
 
 .monster-slots { font-size: 12px; color: rgba(43, 26, 12, 0.8); margin-bottom: 8px; }
 .monster-slots b { color: #1f6b3d; }
@@ -534,9 +572,72 @@ button { font-family: var(--font); }
 .mat-row b { margin-left: auto; color: #8a4a12; }
 .mat-empty { font-size: 12px; color: rgba(43, 26, 12, 0.6); }
 
-/* книга советов в «Помощи»: те же строки, что мелькают на экране смерти */
-.help.tips li { color: #cfe6d8; }
-.help.tips .tip-n { color: #8ff0b3; font-weight: 700; margin-right: 4px; }
+/* ----- дневник: коллекция строк со экрана смерти ----- */
+#sheetDiary { color: #2b1a0c; }
+.sheet.page #sheetDiary .pane-title {
+  display: block; text-align: left; color: #6b4426; font-size: 14px; margin: 0 0 4px;
+}
+.sheet.page #sheetDiary .pane-title::before,
+.sheet.page #sheetDiary .pane-title::after { content: none; }
+
+.diary-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.diary-total { display: flex; flex-direction: column; align-items: flex-end; flex: 0 0 auto; }
+.diary-total b { font-size: 18px; color: #1f6b3d; line-height: 1.1; }
+.diary-total span { font-size: 10px; color: rgba(43, 26, 12, 0.6); }
+.diary-bar {
+  height: 8px; border-radius: 5px; overflow: hidden; margin: 6px 0 10px;
+  background: #b9905a; border: 1px solid #6b4426;
+}
+.diary-bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #2e8a52, #6fe39a); transition: width 0.3s; }
+
+.diary-kinds {
+  display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px;
+  scrollbar-width: none;
+}
+.diary-kinds::-webkit-scrollbar { display: none; }
+.dk-chip {
+  flex: 0 0 auto; display: flex; flex-direction: column; gap: 1px;
+  padding: 6px 10px; border-radius: 8px; cursor: pointer; font: inherit;
+  border: 2px solid #8a5f1a; color: #2b1a0c;
+  background: linear-gradient(180deg, #f7e9c6, #ddc190);
+}
+.dk-chip b { font-size: 12px; }
+.dk-chip span { font-size: 10px; color: rgba(43, 26, 12, 0.6); }
+.dk-chip.on { border-color: #2e8a52; background: linear-gradient(180deg, #f2f7d8, #d8e6b6); }
+
+.diary-list { display: flex; flex-direction: column; gap: 4px; }
+.diary-row {
+  display: flex; align-items: baseline; gap: 8px;
+  padding: 6px 9px; border-radius: 6px; font-size: 12.5px; line-height: 1.35;
+  background: rgba(255, 255, 255, 0.35);
+  border: 1px solid rgba(107, 68, 38, 0.25);
+}
+.diary-row .d-mark { flex: 0 0 14px; text-align: center; opacity: 0.5; }
+.diary-row .d-text { flex: 1; }
+.diary-row .d-n { font-size: 10px; opacity: 0.45; }
+.diary-row.locked {
+  background: rgba(60, 40, 16, 0.06); color: rgba(43, 26, 12, 0.45); font-style: italic;
+}
+.diary-row.r-rare { border-color: rgba(46, 138, 82, 0.5); }
+.diary-row.r-legend {
+  border-color: rgba(176, 120, 26, 0.75);
+  background: linear-gradient(180deg, rgba(255, 238, 184, 0.75), rgba(228, 198, 124, 0.6));
+}
+.diary-row.locked.r-legend { color: rgba(146, 90, 12, 0.8); }
+
+/* метка «новое» у строки на экране смерти */
+.death-sub .d-new {
+  display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: 6px;
+  font-size: 10px; letter-spacing: 0.05em; text-transform: uppercase;
+  background: rgba(111, 227, 154, 0.2); border: 1px solid rgba(111, 227, 154, 0.55);
+  color: #b9ffd0;
+}
+
+/* компактная памятка в настройках */
+.help.compact { margin: 0 0 10px; }
+.help.compact li { font-size: 12px; line-height: 1.35; }
+
+/* памятка по игре */
 
 /* ----- экран смерти ----- */
 .death {
@@ -1088,7 +1189,7 @@ html, body {
 }
 .sheet.page #sheetUpgrades,
 .sheet.page #sheetBiomes,
-.sheet.page #sheetStats,
+.sheet.page #sheetDiary,
 .sheet.page #sheetHelp,
 .sheet.page #sheetSettings {
   padding: 12px 12px 6px;
@@ -1372,7 +1473,7 @@ html, body {
 /* панели страниц разделов и карточек: чистая панель из UI-кита (src/ui/panel.png) */
 .sheet.page #sheetUpgrades,
 .sheet.page #sheetBiomes,
-.sheet.page #sheetStats,
+.sheet.page #sheetDiary,
 .sheet.page #sheetHelp,
 .sheet.page #sheetSettings {
   border: 4px solid #b8893a;
@@ -1413,7 +1514,7 @@ html, body {
 .frame,
 .sheet.page #sheetUpgrades,
 .sheet.page #sheetBiomes,
-.sheet.page #sheetStats,
+.sheet.page #sheetDiary,
 .sheet.page #sheetHelp,
 .sheet.page #sheetSettings {
   border: 3px solid var(--k-gold);
@@ -1477,7 +1578,7 @@ html, body {
 .frame,
 .sheet.page #sheetUpgrades,
 .sheet.page #sheetBiomes,
-.sheet.page #sheetStats,
+.sheet.page #sheetDiary,
 .sheet.page #sheetHelp,
 .sheet.page #sheetSettings {
   background:
@@ -1491,7 +1592,7 @@ html, body {
 
 .sheet.page #sheetUpgrades,
 .sheet.page #sheetBiomes,
-.sheet.page #sheetStats,
+.sheet.page #sheetDiary,
 .sheet.page #sheetHelp,
 .sheet.page #sheetSettings,
 .frame { padding: 18px 22px 14px; }
@@ -1733,14 +1834,14 @@ html, body {
   padding: 18px 22px 14px;
 }
 
-/* ===== док с шестью кнопками: «Бой», «Улучшить», «Биомы», рывок, «Летопись», «Помощь» =====
-   Размеры подобраны так, чтобы на 320–360 px всё влезало без переноса. */
+/* ===== док: четыре медальона и большой круг рывка по центру =====
+   Размеры подобраны так, чтобы на 320–430 px всё влезало без переноса. */
 .hud-dock { padding: 0 clamp(5px, 2.2vw, 14px) env(safe-area-inset-bottom, 0px); }
-.hud-dock-side { gap: clamp(5px, 2.4vw, 14px); }
-.hud-dock-side:first-child { margin-right: clamp(2px, 1.6vw, 34px); }
-.hud-dock-side:last-child { margin-left: clamp(2px, 1.6vw, 34px); }
-.hud-dock .hud-medal { width: clamp(42px, 12.4vw, 56px); height: clamp(42px, 12.4vw, 56px); }
+.hud-dock-side { gap: clamp(6px, 2.6vw, 16px); }
+.hud-dock-side:first-child { margin-right: clamp(2px, 1.6vw, 28px); }
+.hud-dock-side:last-child { margin-left: clamp(2px, 1.6vw, 28px); }
+.hud-dock .hud-medal { width: clamp(42px, 13vw, 56px); height: clamp(42px, 13vw, 56px); }
 .hud-dock .hud-medal img { width: clamp(18px, 5.4vw, 28px); height: clamp(18px, 5.4vw, 28px); }
-.hud-dock .dock-svg { width: clamp(19px, 5.8vw, 27px); height: clamp(19px, 5.8vw, 27px); }
-.hud-dock .hud-dash { width: clamp(60px, 18vw, 84px); height: clamp(60px, 18vw, 84px); }
-.hud-dock .hud-dash img { width: clamp(32px, 9vw, 44px); height: clamp(32px, 9vw, 44px); }
+.hud-dock .dock-svg { width: clamp(20px, 6.2vw, 30px); height: clamp(20px, 6.2vw, 30px); }
+.hud-dock .hud-dash { width: clamp(64px, 19vw, 88px); height: clamp(64px, 19vw, 88px); margin-top: -30px; }
+.hud-dock .hud-dash img { width: clamp(34px, 9.6vw, 46px); height: clamp(34px, 9.6vw, 46px); }

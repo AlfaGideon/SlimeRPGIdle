@@ -78,6 +78,7 @@ export function newState(character = null) {
     monsterXp: 0,
     bestRate: 0,      // лучший темп убийств, монстров в минуту
     materials: {},    // id материала -> сколько выпало
+    diary: {},        // открытые строки дневника: id -> сколько раз попадалась
   };
 }
 
@@ -151,6 +152,7 @@ export function loadState() {
     st.monsterLevel = Math.max(1, Math.floor(st.monsterLevel) || 1);
     st.monsterXp = Math.max(0, Number(st.monsterXp) || 0);
     st.bestRate = Math.max(0, Number(st.bestRate) || 0);
+    st.diary = st.diary && typeof st.diary === 'object' ? st.diary : {};
     return st;
   } catch {
     return null;

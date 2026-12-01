@@ -112,22 +112,36 @@ for (let i = 0; i < 60 * 45; i++) {
 assert.ok(seenPoses.size >= 3, 'слизень должен менять позу покоя оружия');
 assert.ok(swapped, 'меч должен переходить из руки в руку');
 
-// книга советов: постоянные номера и наборы без повторов
-const tips = await import('../src/tips.js');
-assert.ok(tips.TIPS.length >= 12, 'советов должно быть много');
-assert.equal(tips.tipNumber(tips.TIPS[0]), 1, 'нумерация советов начинается с 1');
-for (let i = 0; i < 20; i++) {
-  const set = tips.pickTipSet(3);
-  assert.equal(new Set(set).size, 3, 'в наборе советы не повторяются');
+// дневник слизи: большая коллекция строк, у каждой свой вид и редкость
+const diary = await import('../src/diary.js');
+assert.ok(diary.DIARY_TOTAL >= 400, `строк дневника должно быть много, а их ${diary.DIARY_TOTAL}`);
+assert.equal(new Set(diary.DIARY.map((e) => e.id)).size, diary.DIARY_TOTAL, 'id строк не повторяются');
+assert.equal(new Set(diary.DIARY.map((e) => e.text)).size, diary.DIARY_TOTAL, 'тексты строк не повторяются');
+for (const kind of diary.KIND_IDS) {
+  const list = diary.diaryEntries(kind);
+  assert.ok(list.length >= 40, `вид ${kind} должен быть объёмным`);
+  assert.ok(list.some((e) => e.rarity === 'rare') && list.some((e) => e.rarity === 'legend'), 'есть редкие строки');
 }
-// на одну смерть — одна строка: либо совет с номером, либо просто фраза
-const line = tips.deathLine();
-assert.ok(line.kind === 'tip' || line.kind === 'phrase', 'подпись смерти — совет или фраза');
-if (line.kind === 'tip') assert.ok(line.n >= 1 && line.text.length > 0, 'у совета есть номер и текст');
-else assert.ok(line.text.length > 0, 'у фразы есть текст');
-const variety = new Set();
-for (let i = 0; i < 60; i++) variety.add(tips.deathLine().text);
-assert.ok(variety.size > 8, 'формулировки на смерть должны различаться');
+// советы приходят примерно в 30 % смертей, остальное — фразы и речь
+let tips = 0;
+const picked = new Set();
+for (let i = 0; i < 3000; i++) {
+  const line = diary.deathLine();
+  if (line.kind === 'tip') tips++;
+  picked.add(line.id);
+}
+const share = tips / 3000;
+assert.ok(share > 0.24 && share < 0.36, `советов должно быть около 30 %, вышло ${(share * 100).toFixed(0)} %`);
+assert.ok(picked.size > 40, 'строки на экране смерти должны различаться');
+// открытые строки копятся в state.diary
+const store = {};
+let fresh = 0;
+for (let i = 0; i < 80; i++) {
+  const line = diary.deathLine({ collected: store });
+  if (diary.collect(store, line.id)) fresh++;
+}
+assert.ok(fresh >= 60, `новые строки должны открываться, открылось ${fresh} из 80`);
+assert.equal(diary.diarySummary(store).found, Object.keys(store).length, 'сводка считает открытые строки');
 
 // все виды оружия дают конечную точку выстрела
 for (const w of ['sword', 'spear', 'bow', 'staff']) {
