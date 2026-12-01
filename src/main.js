@@ -118,6 +118,10 @@ assetsReady.then(() => {
   const check = document.getElementById('checkUpd');
   const dl = document.getElementById('dlApk');
   const setText = (t) => { state.textContent = t; };
+  // версия видна сразу в настройках, без нажатия кнопки проверки
+  import('./updater.js').then((m) => m.appVersionText()).then((v) => {
+    document.getElementById('appVer').textContent = v;
+  });
   const runCheck = async () => {
     dl.classList.add('hidden');
     setText('Проверка…');
@@ -127,7 +131,7 @@ assetsReady.then(() => {
     else if (r.status === 'available') {
       setText(`Доступна новая версия: сборка ${r.latest} (у вас ${r.installed}).`);
       dl.classList.remove('hidden');
-    } else setText('Не удалось проверить. Проверьте интернет.');
+    } else setText('Не удалось проверить: ' + (r.message || 'нет ответа') + '. Нажмите «Проверить обновления» ещё раз.');
   };
   check.addEventListener('click', runCheck);
   dl.addEventListener('click', downloadApk);

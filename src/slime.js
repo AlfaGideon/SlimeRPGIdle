@@ -116,8 +116,15 @@ export function createSlime({ highQuality, color = 'green' }) {
   // рука: кисть в точке хвата и предплечье от плеча (обновляется в updateWeaponPose)
   // стальной наруч и латная перчатка: читаются и на теле, и на тёмном фоне
   // рука — отросток самого тела: тот же материал, сужается к кисти (как псевдоподия)
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.14, 1, 16), mat);
+  // жидкая рука: цепочка мягких шариков того же материала, позиции задаются в updateWeaponPose
+  const arm = new THREE.Group();
   rig.add(arm);
+  const armBalls = [];
+  for (let i = 0; i < 7; i++) {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 12), mat);
+    arm.add(ball);
+    armBalls.push(ball);
+  }
   const glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat);
   hand.add(glove);
 
@@ -130,7 +137,7 @@ export function createSlime({ highQuality, color = 'green' }) {
   root.add(blob);
 
   return {
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon, arm,
+    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon, arm, armBalls,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -497,15 +504,24 @@ function updateWeaponPose(sl, dt, t) {
   sl.hand.position.set(px + reach, py, pz);
   sl.hand.rotation.set(rx, ry, rz);
   // рука: плечо на боку тела, предплечье тянется к кисти
-  if (sl.arm) {
+  if (sl.armBalls) {
+    // от плеча внутри тела к кисти; середина провисает под собственным весом
     const side = px >= 0 ? 1 : -1;
-    const sx = side * 0.55, sy = 0.2, sz = 0.1;
-    const hx = px + reach;
-    const dxr = hx - sx, dy = py - sy, dz = pz - sz;
-    const len = Math.max(0.05, Math.hypot(dxr, dy, dz));
-    sl.arm.position.set((sx + hx) / 2, (sy + py) / 2, (sz + pz) / 2);
-    sl.arm.scale.set(1, len, 1);
-    sl.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dxr, dy, dz).normalize());
+    const S = { x: side * 0.45, y: 0.25, z: 0.05 };
+    const H = { x: px + reach, y: py, z: pz };
+    const M = { x: (S.x + H.x) / 2 + side * 0.08, y: (S.y + H.y) / 2 - 0.22, z: (S.z + H.z) / 2 };
+    const n = sl.armBalls.length;
+    for (let i = 0; i < n; i++) {
+      const t = i / (n - 1);
+      const a = (1 - t) * (1 - t), b = 2 * (1 - t) * t, c = t * t;
+      const ball = sl.armBalls[i];
+      ball.position.set(
+        a * S.x + b * M.x + c * H.x,
+        a * S.y + b * M.y + c * H.y,
+        a * S.z + b * M.z + c * H.z,
+      );
+      ball.scale.setScalar(0.2 - 0.12 * t); // толще у тела, тоньше у кисти
+    }
   }
 
   // лук: натяжение тетивы и стрела
