@@ -84,6 +84,10 @@ ui.syncSettings(settings);
 // модели грузятся один раз до старта игры
 const assetsReady = loadAssets();
 
+// заставка: путь считаем от страницы (в CSS путь уходит в assets/)
+const bootEl = document.getElementById('boot');
+if (bootEl) bootEl.style.backgroundImage = `url(${import.meta.env.BASE_URL}splash.jpg)`;
+
 // загрузочный экран скрывается, когда модели готовы
 assetsReady.then(() => {
   const boot = document.getElementById('boot');
