@@ -7,6 +7,7 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createWorld } from './world.js';
 import { loadAssets } from './assets.js';
+import { createPodium } from './podium.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
 import {
@@ -47,7 +48,11 @@ let game = null;
 let state = null;
 let resetting = false; // при сбросе не сохраняем состояние обратно
 
+const podium = createPodium(canvas, renderer);
+if (location.search.includes('debug')) window.__podium = podium; // для тестов
+
 const ui = createUI({
+  onPick: (p) => podium.setLook(p.cls, p.weapon),
   onStart: (character) => {
     state = newState(character);
     saveState(state);
@@ -80,6 +85,7 @@ const assetsReady = loadAssets();
 
 async function startGame() {
   await assetsReady;
+  podium.setActive(false);
   ui.showCreate(false);
   const offlineSeconds = (Date.now() - state.lastSeen) / 1000;
   if (offlineSeconds > 60) {
@@ -121,6 +127,7 @@ function applyFraming() {
   // на узком экране нижнее меню закрывает низ кадра: сдвигаем картинку вверх
   const portrait = h > w;
   camera.setViewOffset(w, h, 0, portrait ? h * 0.16 : h * 0.06, w, h);
+  podium.resize(w, h);
 }
 window.addEventListener('resize', applyFraming);
 applyFraming();
@@ -133,6 +140,14 @@ let saveTimer = 0;
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
+
+  // экран выбора облика: отдельная сцена-подиум
+  if (podium.active) {
+    podium.update(dt);
+    podium.render();
+    requestAnimationFrame(frame);
+    return;
+  }
 
   if (game) {
     game.update(dt);
@@ -177,6 +192,7 @@ if (saved) {
   state = saved;
   startGame();
 } else {
+  podium.setActive(true);
   ui.showCreate(true);
 }
 window.addEventListener('beforeunload', () => {
