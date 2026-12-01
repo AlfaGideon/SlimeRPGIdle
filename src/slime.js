@@ -197,8 +197,8 @@ function buildSword(group) {
 }
 
 function buildSpear(group) {
-  addPart(group, new THREE.CylinderGeometry(0.035, 0.04, 2.7, 8), WOOD, 0, 0.55, 0);
-  addPart(group, new THREE.ConeGeometry(0.11, 0.5, 6), STEEL, 0, 2.05, 0);
+  addPart(group, new THREE.CylinderGeometry(0.05, 0.055, 2.7, 10), WOOD, 0, 0.55, 0);
+  addPart(group, new THREE.ConeGeometry(0.15, 0.5, 6), STEEL, 0, 2.05, 0);
   addPart(group, new THREE.BoxGeometry(0.1, 0.16, 0.02), CLOTH, 0, -0.55, 0);
   addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.85, 0);
 }
