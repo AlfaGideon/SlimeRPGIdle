@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { getBiome, BIOME_IDS } from './biomes.js';
 
 // Бесконечный мир: земля следует за слизнем, декорации генерируются чанками.
 const CHUNK = 40;          // размер чанка по X/Z
@@ -20,21 +21,22 @@ function rngFor(cx, cz) {
   };
 }
 
-function grassTexture() {
+// Текстура земли под биом: базовый цвет, пятна и мелкие вкрапления
+function groundTexture(palette) {
   const size = 512;
   const c = document.createElement('canvas');
   c.width = c.height = size;
   const g = c.getContext('2d');
-  g.fillStyle = '#5aa846';
+  g.fillStyle = palette.base;
   g.fillRect(0, 0, size, size);
   for (let i = 0; i < 1600; i++) {
     const r = 2 + Math.random() * 12;
-    g.fillStyle = Math.random() < 0.5 ? 'rgba(160,226,96,0.20)' : 'rgba(34,104,40,0.20)';
+    g.fillStyle = palette.specks[Math.random() < 0.5 ? 0 : 1] || palette.specks[0];
     g.beginPath();
     g.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2);
     g.fill();
   }
-  const flowers = ['#ffd6e7', '#fff3a3', '#ffffff', '#c9b6ff'];
+  const flowers = palette.flowers || ['#ffffff'];
   for (let i = 0; i < 260; i++) {
     g.fillStyle = flowers[i % flowers.length];
     g.beginPath();
@@ -47,6 +49,13 @@ function grassTexture() {
   tex.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE);
   tex.anisotropy = 8;
   return tex;
+}
+
+// Текстуры кэшируем: возвращаться в биом можно сколько угодно раз
+const groundTexCache = {};
+function biomeTexture(biome) {
+  if (!groundTexCache[biome.id]) groundTexCache[biome.id] = groundTexture(biome.ground);
+  return groundTexCache[biome.id];
 }
 
 export function createWorld(scene) {
@@ -67,7 +76,7 @@ export function createWorld(scene) {
   scene.add(sun.target);
 
   // Земля: большая плоскость, которая перецентровывается кратно размеру тайла
-  const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), color: 0x8e9c7a, roughness: 0.95 });
+  const groundMat = new THREE.MeshStandardMaterial({ map: null, color: 0x8e9c7a, roughness: 0.95 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -146,6 +155,87 @@ export function createWorld(scene) {
 
   const chunks = new Map(); // "cx,cz" -> group
 
+  // ---------- погода: снег, искры, дождь или лепестки ----------
+  const WEATHER_MAX = 560;
+  const weatherGeo = new THREE.BufferGeometry();
+  const wpos = new Float32Array(WEATHER_MAX * 3);
+  weatherGeo.setAttribute('position', new THREE.BufferAttribute(wpos, 3));
+  const weatherMat = new THREE.PointsMaterial({
+    color: 0xffffff, size: 0.22, transparent: true, opacity: 0.9,
+    depthWrite: false, sizeAttenuation: true,
+  });
+  const weather = new THREE.Points(weatherGeo, weatherMat);
+  weather.frustumCulled = false;
+  scene.add(weather);
+  const WEATHER_BOX = 46;   // половина стороны области погоды
+  const WEATHER_TOP = 30;
+  let weatherCfg = { vy: -1, drift: 1, count: 180 };
+  let weatherLive = 0;
+  let weatherT = 0;
+
+  function scatterWeather(n) {
+    for (let i = 0; i < n; i++) {
+      wpos[i * 3] = (Math.random() * 2 - 1) * WEATHER_BOX;
+      wpos[i * 3 + 1] = Math.random() * WEATHER_TOP;
+      wpos[i * 3 + 2] = (Math.random() * 2 - 1) * WEATHER_BOX;
+    }
+    weatherGeo.setDrawRange(0, n);
+    weatherGeo.attributes.position.needsUpdate = true;
+  }
+
+  function stepWeather(dt) {
+    if (!weatherLive) return;
+    weatherT += dt;
+    const vy = weatherCfg.vy || 0;
+    const drift = weatherCfg.drift || 0;
+    for (let i = 0; i < weatherLive; i++) {
+      const i3 = i * 3;
+      wpos[i3] += Math.sin(weatherT * 0.9 + i) * drift * dt;
+      wpos[i3 + 2] += Math.cos(weatherT * 0.7 + i * 1.7) * drift * dt * 0.6;
+      wpos[i3 + 1] += vy * dt;
+      if (wpos[i3 + 1] < 0) wpos[i3 + 1] += WEATHER_TOP;
+      if (wpos[i3 + 1] > WEATHER_TOP) wpos[i3 + 1] -= WEATHER_TOP;
+      if (wpos[i3] > WEATHER_BOX) wpos[i3] -= WEATHER_BOX * 2;
+      if (wpos[i3] < -WEATHER_BOX) wpos[i3] += WEATHER_BOX * 2;
+      if (wpos[i3 + 2] > WEATHER_BOX) wpos[i3 + 2] -= WEATHER_BOX * 2;
+      if (wpos[i3 + 2] < -WEATHER_BOX) wpos[i3 + 2] += WEATHER_BOX * 2;
+    }
+    weatherGeo.attributes.position.needsUpdate = true;
+  }
+
+  // ---------- биом: палитра мира и погода ----------
+  function applyBiome(id) {
+    const b = getBiome(id);
+    scene.background = new THREE.Color(b.sky);
+    scene.fog.color.setHex(b.sky);
+    scene.fog.near = b.fog[0];
+    scene.fog.far = b.fog[1];
+    hemi.color.setHex(b.light.hemiSky);
+    hemi.groundColor.setHex(b.light.hemiGround);
+    sun.color.setHex(b.light.sun);
+    sun.intensity = b.light.sunPower;
+    groundMat.map = biomeTexture(b);
+    groundMat.color.setHex(b.ground.tint);
+    groundMat.needsUpdate = true;
+    trunkMat.color.setHex(b.trees.trunk);
+    crownMats.forEach((m, i) => m.color.setHex(b.trees.crowns[i % b.trees.crowns.length]));
+    bushMat.color.setHex(b.bush);
+    rockMat.color.setHex(b.rock);
+    cloudMat.color.setHex(b.cloud);
+
+    const w = b.weather;
+    weatherCfg = w;
+    weatherMat.color.setHex(w.color);
+    weatherMat.size = w.size;
+    weatherMat.opacity = w.opacity;
+    weatherMat.blending = w.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    weatherMat.needsUpdate = true;
+    weatherLive = Math.min(WEATHER_MAX, w.count || 0);
+    scatterWeather(weatherLive);
+    return b;
+  }
+  applyBiome(BIOME_IDS[0]);
+
   function streamChunks(target) {
     const pcx = Math.floor(target.x / CHUNK);
     const pcz = Math.floor(target.z / CHUNK);
@@ -175,7 +265,11 @@ export function createWorld(scene) {
   const sharedMats = new Set([trunkMat, rockMat, bushMat, cloudMat, groundMat, ...crownMats]);
 
   return {
-    update(target) {
+    // Смена биома: палитра, туман, свет и погода
+    setBiome(id) {
+      return applyBiome(id);
+    },
+    update(target, dt = 0) {
       // земля следует за слизнем, перецентровка кратна тайлу — текстура не «плывёт»
       ground.position.x = Math.round(target.x / GROUND_TILE) * GROUND_TILE;
       ground.position.z = Math.round(target.z / GROUND_TILE) * GROUND_TILE;
@@ -185,6 +279,10 @@ export function createWorld(scene) {
       sun.position.set(target.x - 12, 26, target.z + 10);
       sun.target.position.set(target.x, 0, target.z);
       sun.target.updateMatrixWorld();
+
+      // погода летит вокруг слизня
+      weather.position.set(target.x, 0, target.z);
+      if (dt > 0) stepWeather(dt);
     },
   };
 }

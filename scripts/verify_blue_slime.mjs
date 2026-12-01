@@ -120,7 +120,14 @@ for (let i = 0; i < 20; i++) {
   const set = tips.pickTipSet(3);
   assert.equal(new Set(set).size, 3, 'в наборе советы не повторяются');
 }
-assert.equal(tips.deathLines(3).length, 4, 'подпись смерти: вступление и три совета');
+// на одну смерть — одна строка: либо совет с номером, либо просто фраза
+const line = tips.deathLine();
+assert.ok(line.kind === 'tip' || line.kind === 'phrase', 'подпись смерти — совет или фраза');
+if (line.kind === 'tip') assert.ok(line.n >= 1 && line.text.length > 0, 'у совета есть номер и текст');
+else assert.ok(line.text.length > 0, 'у фразы есть текст');
+const variety = new Set();
+for (let i = 0; i < 60; i++) variety.add(tips.deathLine().text);
+assert.ok(variety.size > 8, 'формулировки на смерть должны различаться');
 
 // все виды оружия дают конечную точку выстрела
 for (const w of ['sword', 'spear', 'bow', 'staff']) {

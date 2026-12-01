@@ -1,11 +1,13 @@
-import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded } from './state.js';
-import { deathLines, pickTipSet, tipNumber } from './tips.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale } from './state.js';
+import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
+import { MONSTERS, MATERIALS } from './monsters.js';
+import { deathLine, bookPage } from './tips.js';
 import { createDeathJelly } from './deathJelly.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {} }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -130,8 +132,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   let deathTotal = 1;
   let deathOn = false;
   let jelly = null;
-  let subTimer = 0;
-  let subSwap = 0;
 
   // надпись собирается заново на каждую смерть: буквы снова падают и снова тянутся
   function buildDeathTitle() {
@@ -144,33 +144,15 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     jelly = createDeathJelly(deathTitle);
   }
 
-  // подпись под надписью: первая строка своя, дальше — советы из книги
-  function paintDeathSub(lines, i) {
-    const line = lines[i];
-    if (i === 0) {
-      deathSub.textContent = line;
-      return;
+  // подпись под надписью: на одну смерть одна строка — совет из книги или фраза
+  function paintDeathSub() {
+    const line = deathLine();
+    if (line.kind === 'tip') {
+      deathSub.innerHTML = `<span class="tip-n">Совет №${line.n}</span> · ${line.text}`;
+    } else {
+      deathSub.textContent = line.text;
     }
-    const [head, ...rest] = line.split(' · ');
-    deathSub.innerHTML = `<span class="tip-n">${head}</span> · ${rest.join(' · ')}`;
-  }
-
-  function startDeathSub() {
-    const lines = deathLines(3);
-    let i = 0;
-    paintDeathSub(lines, i);
-    clearInterval(subTimer);
-    clearTimeout(subSwap);
-    subTimer = setInterval(() => {
-      if (!deathOn) return;
-      deathSub.classList.add('swap');
-      subSwap = setTimeout(() => {
-        if (!deathOn) return;
-        i = (i + 1) % lines.length;
-        paintDeathSub(lines, i);
-        deathSub.classList.remove('swap');
-      }, 200);
-    }, 1700);
+    deathSub.classList.remove('swap');
   }
 
   function showDeath(on, total) {
@@ -180,11 +162,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     if (on) {
       buildDeathTitle();
       jelly?.start();
-      startDeathSub();
+      paintDeathSub();
     } else {
       jelly?.stop();
-      clearInterval(subTimer);
-      clearTimeout(subSwap);
       deathSub.classList.remove('swap');
       deathSub.textContent = DEATH_INTRO;
     }
@@ -199,16 +179,98 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   const tipBook = $('tipBook');
   function fillTipBook() {
     if (!tipBook) return;
-    tipBook.innerHTML = pickTipSet(4)
-      .map((t) => `<li><span class="tip-n">№${tipNumber(t)}</span>${t.text}</li>`)
+    tipBook.innerHTML = bookPage(4)
+      .map((t) => `<li><span class="tip-n">№${t.n}</span>${t.text}</li>`)
       .join('');
   }
   fillTipBook();
 
+  // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
+  const biomeListEl = $('biomeList');
+  const monsterPickEl = $('monsterPick');
+  const slotsEl = $('monsterSlots');
+  const materialsEl = $('materials');
+  const biomeLvlEl = $('biomeLvl');
+
+  function renderBiomes() {
+    const st = cur.state;
+    if (!st) return;
+    const stage = st.biome || BIOME_IDS[0];
+    const slots = monsterSlots(st);
+    const mLvl = st.monsterLevel || 1;
+
+    // шапка: уровень монстров и сколько до следующего
+    const need = monsterXpNeeded(mLvl);
+    const have = Math.floor(st.monsterXp || 0);
+    biomeLvlEl.innerHTML = `<b>Монстры ${mLvl}</b>`
+      + `<span>крепче ×${monsterHpScale(mLvl).toFixed(2)}</span>`
+      + `<span class="bl-bar"><i style="width:${Math.min(100, (have / need) * 100).toFixed(0)}%"></i></span>`
+      + `<span>${have}/${need}</span>`;
+
+    // карточки биомов
+    biomeListEl.innerHTML = '';
+    for (const id of BIOME_IDS) {
+      const b = BIOMES[id];
+      const locked = (st.level || 1) < b.unlock;
+      const card = document.createElement('button');
+      card.className = `biome-card${id === stage ? ' on' : ''}${locked ? ' locked' : ''}`;
+      card.innerHTML = `
+        <span class="bc-ico">${b.icon}</span>
+        <span class="bc-body">
+          <b class="bc-title">${b.title}</b>
+          <span class="bc-sub">${b.sub}</span>
+          <span class="bc-mobs">${b.monsters.map((m) => MONSTERS[m] ? MONSTERS[m].title : m).join(' · ')}</span>
+          ${locked ? `<span class="bc-lock">откроется на ${b.unlock} уровне</span>` : ''}
+        </span>`;
+      card.addEventListener('click', () => {
+        if (locked) return toast(`Биом откроется на ${b.unlock} уровне слизня`);
+        if (id === st.biome) return;
+        onBiome(id);
+        renderBiomes();
+      });
+      biomeListEl.appendChild(card);
+    }
+
+    // выбранные виды
+    const biome = BIOMES[stage] || BIOMES[BIOME_IDS[0]];
+    const chosen = (st.monsters || []).filter((m) => biome.monsters.includes(m));
+    slotsEl.innerHTML = `Выбрано <b>${chosen.length}</b> из <b>${slots}</b>`
+      + (slots > MONSTER_SLOTS ? ' · за «Липкие лапы»' : ' · четвёртый слот даёт «Липкие лапы»');
+
+    monsterPickEl.innerHTML = '';
+    for (const kind of biome.monsters) {
+      const m = MONSTERS[kind];
+      if (!m) continue;
+      const on = chosen.includes(kind);
+      const chip = document.createElement('button');
+      chip.className = `mob-chip${on ? ' on' : ''}`;
+      chip.innerHTML = `<span class="mc-ico" style="color:#${m.color.toString(16).padStart(6, '0')}">◉</span>`
+        + `<span class="mc-body"><b>${m.title}</b><span>${MATERIALS[m.mat] ? MATERIALS[m.mat].title : 'материал'}</span></span>`;
+      chip.addEventListener('click', () => {
+        const next = on ? chosen.filter((x) => x !== kind) : [...chosen, kind];
+        if (next.length === 0) return toast('Нужен хотя бы один вид — иначе некого бить');
+        if (next.length > slots) return toast(`Одновременно можно выбрать не больше ${slots}`);
+        onMonsters(next);
+        renderBiomes();
+      });
+      monsterPickEl.appendChild(chip);
+    }
+
+    // склад материалов
+    const mats = st.materials || {};
+    const owned = Object.entries(mats).filter(([, n]) => n > 0);
+    materialsEl.innerHTML = owned.length
+      ? owned.map(([id, n]) => {
+        const m = MATERIALS[id] || { title: id, icon: '◆' };
+        return `<div class="mat-row"><span class="mat-ico">${m.icon}</span><span>${m.title}</span><b>${fmt(n)}</b></div>`;
+      }).join('')
+      : '<div class="mat-empty">Пока пусто — материалы падают с монстров.</div>';
+  }
+
   // ----- вкладки и лист -----
   const sheet = $('sheet');
-  const panes = { profile: $('sheetProfile'), upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
-  const titles = { profile: 'Профиль слизня', upgrades: 'Улучшения', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
+  const panes = { profile: $('sheetProfile'), upgrades: $('sheetUpgrades'), biomes: $('sheetBiomes'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
+  const titles = { profile: 'Профиль слизня', upgrades: 'Улучшения', biomes: 'Биомы и монстры', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
   let activeTab = 'fight';
 
   // каждый раздел — отдельная страница на весь экран
@@ -223,6 +285,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       sheet.classList.add('page');
       $('pageTitle').textContent = titles[tab] || '';
       if (tab === 'help') fillTipBook();
+      if (tab === 'biomes') renderBiomes();
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {
@@ -280,7 +343,11 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   const toastEl = $('toast');
   let toastTimer = null;
 
+  // последние данные прогресса: нужны панели биомов, которая живёт своей жизнью
+  let cur = { state: null, stats: null };
+
   function refresh(state, stats, hp, dashProgress) {
+    cur = { state, stats };
     $('lvl').textContent = state.level;
     $('hpText').textContent = `${Math.ceil(hp)}/${Math.round(stats.hpMax)}`;
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
@@ -298,6 +365,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       ['Уровень', state.level],
       ['Здоровье', `${Math.ceil(hp)} / ${Math.round(stats.hpMax)}`],
       ['Урон за удар', Math.round(stats.dmg)],
+      ['Биом', (BIOMES[state.biome] || BIOMES[BIOME_IDS[0]]).title],
+      ['Уровень монстров', state.monsterLevel || 1],
       ['Убито врагов', fmt(state.kills || 0)],
       ['Всего урона', fmt(state.totalDamage || 0)],
     ];
@@ -305,15 +374,17 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     for (const u of UPGRADES) {
       const level = state.levels[u.id] || 0;
+      const maxed = !!u.max && level >= u.max;
       const cost = upgradeCost(u, level);
       const card = rows[u.id];
-      card.querySelector('.u-lvl').textContent = `ур. ${level}`;
+      card.querySelector('.u-lvl').textContent = maxed ? `ур. ${level} · максимум` : `ур. ${level}`;
       const btn = card.querySelector('.u-buy');
-      btn.textContent = `${fmt(cost)} ⚜`;
-      btn.disabled = state.gold < cost;
+      btn.textContent = maxed ? 'готово' : `${fmt(cost)} ⚜`;
+      btn.disabled = maxed || state.gold < cost;
     }
 
     if (activeTab === 'stats') renderStats(state, stats);
+    if (activeTab === 'biomes') renderBiomes();
   }
 
   function renderStats(state, stats) {
@@ -330,6 +401,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       ['Максимум HP', Math.round(stats.hpMax)],
       ['Скорость', stats.speed.toFixed(1)],
       ['Бонус золота', `×${stats.goldMult.toFixed(2)}`],
+      ['Биом', (BIOMES[state.biome] || BIOMES[BIOME_IDS[0]]).title],
+      ['Уровень монстров', state.monsterLevel || 1],
+      ['Лучший темп', `${state.bestRate || 0} монстров/мин`],
       ['Побед', state.kills],
       ['Нанесено урона', fmt(state.totalDamage)],
       ['Время в игре', `${Math.floor(mins / 60)} ч ${mins % 60} мин`],
@@ -378,5 +452,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes };
 }

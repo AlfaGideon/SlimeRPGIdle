@@ -125,6 +125,56 @@ for (const w of ['spear', 'bow', 'staff']) {
   if (fresh.slime.handTarget) throw new Error('после пролога кисть должна освободиться');
 }
 
+// мир: смена биома меняет небо, туман и палитру
+{
+  const { createWorld } = await import('../src/world.js');
+  const { BIOMES } = await import('../src/biomes.js');
+  const wScene = new THREE.Scene();
+  const world = createWorld(wScene);
+  const meadowSky = wScene.background.getHex();
+  world.update(new THREE.Vector3(0, 0, 0), 1 / 60);
+  for (const id of Object.keys(BIOMES)) {
+    world.setBiome(id);
+    world.update(new THREE.Vector3(2, 0, 1), 1 / 60);
+    if (wScene.background.getHex() !== BIOMES[id].sky) throw new Error(`небо биома ${id} не совпало`);
+  }
+  if (meadowSky === wScene.background.getHex()) throw new Error('смена биома должна менять небо');
+  console.log('мир: биомы', Object.keys(BIOMES).join(', '), '· погода и палитра переключаются');
+}
+
+// биомы: свой набор монстров, материалы с дропом и рост уровня монстров
+{
+  const { monsterSlots } = await import('../src/state.js');
+  const st = newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' });
+  st.level = 6;
+  st.levels.dmg = 12; // прокачанный слизень: успевает убивать и в зимнем биоме
+  const g3 = new Game({ scene: new THREE.Scene(), camera, state: st, ui, settings: { quality: 'low', shake: true, damageNumbers: true, body: 'model' } });
+  g3.setBiome('winter');
+  g3.setMonsters(['wolf', 'bear', 'slime', 'goblin']); // четвёртый лишний: слотов три
+  if (st.biome !== 'winter') throw new Error('биом должен переключиться');
+  if (st.monsters.length !== monsterSlots(st)) throw new Error('монстров не больше слотов');
+  if (monsterSlots(st) !== 3) throw new Error('без «Липких лап» в бой берут трёх');
+  st.levels.pack = 1;
+  if (monsterSlots(st) !== 4) throw new Error('«Липкие лапы» дают четвёртый слот');
+  g3.setMonsters(['wolf', 'bear', 'slime', 'goblin']);
+  if (st.monsters.length !== 4) throw new Error('с апгрейдом берут четырёх');
+  st.levels.pack = 0;
+  g3.setMonsters(st.monsters);
+
+  let spawned = 0;
+  for (let i = 0; i < 60 * 120; i++) {
+    g3.update(1 / 60);
+    spawned = Math.max(spawned, g3.enemies.length);
+  }
+  const strangers = g3.enemies.concat().filter((e) => !st.monsters.includes(e.kind));
+  if (strangers.length) throw new Error(`в зимнем биоме объявился лишний монстр: ${strangers[0].kind}`);
+  const mats = Object.values(st.materials || {}).reduce((a, b) => a + b, 0);
+  console.log('биом:', st.biome, '· монстры:', st.monsters.join(', '), '· уровень монстров', st.monsterLevel,
+    '· врагов одновременно до', spawned, '· темп', st.bestRate, 'в минуту', '· материалов', mats);
+  if (mats <= 0) throw new Error('с монстров должны падать материалы');
+  if (!(st.monsterLevel > 1)) throw new Error('уровень монстров должен расти от убийств');
+}
+
 if (!messages.length) throw new Error('возрождение должно сообщать игроку');
 if (!(state.totalDamage > 0)) throw new Error('слизень должен наносить урон');
 console.log('бой: враги', game.enemies.length, 'урона', Math.round(state.totalDamage), 'hp', Math.round(game.slimeHp));

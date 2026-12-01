@@ -1,5 +1,7 @@
 // Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
+import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
+
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
 
@@ -46,6 +48,7 @@ export const UPGRADES = [
   { id: 'dash', group: 'mobility', icon: '⚡', title: 'Порыв ветра', desc: 'Рывок перезаряжается на 0.4 с быстрее', base: 90, growth: 1.6 },
   { id: 'gold', group: 'economy', icon: '⚜', title: 'Жадный слизень', desc: '+20% золота с монет', base: 60, growth: 1.6 },
   { id: 'magnet', group: 'economy', icon: '◎', title: 'Притяжение', desc: 'Монеты летят с дальше на 1.5', base: 40, growth: 1.5 },
+  { id: 'pack', group: 'economy', icon: '☍', title: 'Липкие лапы', desc: '+1 вид монстров в бой', base: 120, growth: 2, max: 1 },
 ];
 
 export function upgradeCost(u, level) {
@@ -65,9 +68,32 @@ export function newState(character = null) {
     kills: 0,
     totalDamage: 0,
     playTime: 0,
-    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, regen: 0, crit: 0, critDmg: 0, range: 0, armor: 0, dash: 0, magnet: 0, gold: 0 },
+    levels: { dmg: 0, rate: 0, speed: 0, hp: 0, regen: 0, crit: 0, critDmg: 0, range: 0, armor: 0, dash: 0, magnet: 0, gold: 0, pack: 0 },
     lastSeen: Date.now(),
+    // биомы: где охотится слизень и каких монстров берёт в бой
+    biome: BIOME_IDS[0],
+    monsters: BIOMES[BIOME_IDS[0]].monsters.slice(0, MONSTER_SLOTS),
+    // уровень монстров растёт от темпа убийств и усиливает врагов
+    monsterLevel: 1,
+    monsterXp: 0,
+    bestRate: 0,      // лучший темп убийств, монстров в минуту
+    materials: {},    // id материала -> сколько выпало
   };
+}
+
+// ---------- монстры: слоты, усиление, опыт ----------
+// Сколько видов монстров можно тащить в бой (4 — с «Липкими лапами»)
+export function monsterSlots(state) {
+  return Math.min(4, MONSTER_SLOTS + (state.levels && state.levels.pack ? 1 : 0));
+}
+
+// Враги крепнут от уровня монстров; в обмен на это падает темп убийств
+export const monsterHpScale = (lvl) => 1 + (Math.max(1, lvl) - 1) * 0.18;
+export const monsterDmgScale = (lvl) => 1 + (Math.max(1, lvl) - 1) * 0.09;
+
+// Сколько «убийств» нужно на следующий уровень монстров
+export function monsterXpNeeded(lvl) {
+  return Math.floor(10 * Math.pow(Math.max(1, lvl), 1.55));
 }
 
 // Все боевые характеристики считаются из уровней, класса и оружия.
@@ -96,6 +122,7 @@ export function buy(state, id) {
   const u = UPGRADES.find((x) => x.id === id);
   if (!u) return false;
   const level = state.levels[id] || 0;
+  if (u.max && level >= u.max) return false; // у некоторых улучшений есть потолок
   const cost = upgradeCost(u, level);
   if (state.gold < cost) return false;
   state.gold -= cost;
@@ -109,12 +136,22 @@ export function loadState() {
     if (!raw) return null;
     const data = JSON.parse(raw);
     const base = newState();
-    return {
+    const st = {
       ...base,
       ...data,
       character: data.character || base.character,
       levels: { ...base.levels, ...(data.levels || {}) },
     };
+    // сохранение могло быть сделано до появления биомов или в удалённом биоме
+    if (!BIOMES[st.biome]) st.biome = BIOME_IDS[0];
+    const allowed = BIOMES[st.biome].monsters;
+    st.monsters = (Array.isArray(st.monsters) ? st.monsters : []).filter((m) => allowed.includes(m));
+    if (!st.monsters.length) st.monsters = allowed.slice(0, MONSTER_SLOTS);
+    st.materials = st.materials && typeof st.materials === 'object' ? st.materials : {};
+    st.monsterLevel = Math.max(1, Math.floor(st.monsterLevel) || 1);
+    st.monsterXp = Math.max(0, Number(st.monsterXp) || 0);
+    st.bestRate = Math.max(0, Number(st.bestRate) || 0);
+    return st;
   } catch {
     return null;
   }

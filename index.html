@@ -92,6 +92,22 @@
           <div class="pane-title">Улучшения</div>
           <div id="upgrades" class="cards"></div>
         </div>
+        <div id="sheetBiomes" class="pane hidden">
+          <div class="biome-head">
+            <div>
+              <div class="pane-title">Биомы</div>
+              <p class="biome-note">Погода и монстры зависят от биома. В каждом водится пять видов — в бой берут не больше трёх.</p>
+            </div>
+            <div class="biome-lvl" id="biomeLvl"></div>
+          </div>
+          <div id="biomeList" class="biome-list"></div>
+          <div class="pane-title">Кого бить</div>
+          <div class="monster-slots" id="monsterSlots"></div>
+          <div id="monsterPick" class="monster-pick"></div>
+          <div class="pane-title">Склад материалов</div>
+          <p class="biome-note">Материалы падают с монстров. Когда появятся предметы, из них будут делать и улучшать снаряжение.</p>
+          <div id="materials" class="mat-list"></div>
+        </div>
         <div id="sheetStats" class="pane hidden">
           <div class="pane-title">Летопись слизня</div>
           <div id="statsList" class="list"></div>
@@ -104,6 +120,10 @@
             <li><b>Кнопка ⚡</b> — рывок вперёд, бьёт врагов по пути. Перезарядка 4 с.</li>
             <li>Монеты собираются сами, когда слизень рядом.</li>
             <li>Улучшения покупаются за золото в вкладке «Улучшения».</li>
+            <li><b>«Биомы»</b> — место охоты: у каждого биома своя погода и свои монстры.</li>
+            <li>В каждом биоме пять видов, в бой берут не больше трёх. «Липкие лапы» дают четвёртый слот.</li>
+            <li>Монстры приходят по одному, иногда вдвоём — только из выбранных видов.</li>
+            <li>Убийства дают опыт монстров: они крепнут, зато падают материалы для будущих предметов.</li>
           </ul>
           <div class="pane-title">Книга советов</div>
           <ul class="help tips" id="tipBook"></ul>
@@ -147,6 +167,12 @@
         <div class="hud-dock-side">
           <button class="hud-medal tab" data-tab="fight" aria-label="Бой" title="Бой"><img data-icon="fight" alt="" /></button>
           <button class="hud-medal tab" data-tab="upgrades" aria-label="Улучшить" title="Улучшить"><img data-icon="upgrade" alt="" /></button>
+          <button class="hud-medal tab" data-tab="biomes" aria-label="Биомы" title="Биомы">
+            <svg class="dock-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 19.5h20L14.6 6.8l-3.2 5.6-2.1-3.1L2 19.5z" fill="currentColor" />
+              <circle cx="17.6" cy="6.4" r="2.1" fill="currentColor" opacity="0.85" />
+            </svg>
+          </button>
         </div>
         <button id="dashBtn" class="hud-dash dash" aria-label="Рывок" title="Рывок">
           <span class="dash-ring"></span>

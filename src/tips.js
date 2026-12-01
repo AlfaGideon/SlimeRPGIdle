@@ -57,7 +57,28 @@ export function tipLine(tip) {
   return `Совет №${tipNumber(tip)} · ${tip.text}`;
 }
 
-// Очередь подписей: сначала «слизь стекает», дальше советы из книги
-export function deathLines(count = 3, rng = Math.random) {
-  return ['Слизь медленно стекает по телу…', ...pickTipSet(count, rng).map(tipLine)];
+// Фразы «не из книги»: просто настроение, без номера и без совета
+export const PHRASES = [
+  'Слизь стекает по телу. Слизень соберётся — он всегда собирается.',
+  'Болото заберёт своё, но слизь возвращается.',
+  'Ты был смел. Слизень запомнит. Ну, почти.',
+  'Каждая капля помнит, кем была.',
+  'Где-то там слизень уже собирается обратно по капле.',
+  'Смерть — это просто лужа с отсрочкой.',
+  'Враги разошлись. Слизь осталась лежать и думать о своём.',
+  'Шесть секунд тишины — и снова в путь.',
+];
+
+// Одна формулировка на одну смерть: чаще совет из книги, иногда просто фраза
+export function deathLine(rng = Math.random) {
+  if (rng() < 0.65) {
+    const tip = TIPS[Math.floor(rng() * TIPS.length)] || TIPS[0];
+    return { kind: 'tip', n: tipNumber(tip), text: tip.text };
+  }
+  return { kind: 'phrase', text: PHRASES[Math.floor(rng() * PHRASES.length)] || PHRASES[0] };
+}
+
+// Набор для «Помощи»: несколько советов из одной темы
+export function bookPage(count = 4, rng = Math.random) {
+  return pickTipSet(count, rng).map((t) => ({ n: tipNumber(t), text: t.text }));
 }
