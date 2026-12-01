@@ -1241,12 +1241,10 @@ html, body {
 .hud-gold { border-radius: 8px; border-width: 2px; }
 .hud-medal,
 .hud-dash {
-  background: url("./ui/medal.png") center / 100% 100% no-repeat;
   border: none;
   box-shadow: none;
 }
 .hud-dock {
-  background: url("./ui/dock.png") center / 100% 100% no-repeat;
   border-top: none;
   box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.6);
 }
@@ -1276,3 +1274,84 @@ html, body {
 .hud-gold img { width: 20px; height: 20px; object-fit: contain; display: block; }
 .hud-hp-ico, .hud-dash img { display: block; }
 .hud-dash img { width: 44px; height: 44px; object-fit: contain; }
+
+/* =========================================================
+   UI-КИТ — один стиль на весь интерфейс (токены ниже).
+   Панели, полоса меню и медальоны строятся из этих токенов,
+   размеры адаптивные (clamp / vw), картинки не растягиваются.
+   ========================================================= */
+:root {
+  --k-gold: #d6a84a;
+  --k-gold-dk: #8a5f1a;
+  --k-ink: #2b1a0c;
+  --k-wood-1: #7a5230;
+  --k-wood-2: #4a2f1a;
+  --k-wood-3: #2a1a0d;
+  --k-slate-1: #2b3a3a;
+  --k-slate-2: #142022;
+  --k-parch-1: #ead7a8;
+  --k-parch-2: #c9aa70;
+  --k-medal-1: #5b6672;
+  --k-medal-2: #1c2228;
+}
+
+/* пергаментные панели: страницы, карточки, общий .frame */
+.frame,
+.sheet.page #sheetUpgrades,
+.sheet.page #sheetStats,
+.sheet.page #sheetHelp,
+.sheet.page #sheetSettings {
+  border: 3px solid var(--k-gold);
+  outline: 2px solid var(--k-ink);
+  outline-offset: -7px;
+  border-image: none;
+  background:
+    radial-gradient(ellipse at 30% 20%, rgba(255, 245, 210, 0.55), transparent 60%),
+    linear-gradient(180deg, var(--k-parch-1), var(--k-parch-2));
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(90, 55, 20, 0.5);
+}
+
+/* тёмные панели HUD: профиль и золото */
+.hud-profile,
+.hud-gold {
+  border: 3px solid var(--k-gold);
+  outline: 2px solid #07090c;
+  outline-offset: -7px;
+  border-image: none;
+  background: linear-gradient(180deg, var(--k-slate-1), var(--k-slate-2));
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+}
+.hud-name { min-width: clamp(120px, 34vw, 170px); }
+
+/* полоса меню: дерево и золотая кромка, высота по экрану */
+.hud-dock {
+  height: calc(clamp(74px, 11vh, 96px) + env(safe-area-inset-bottom, 0px));
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 46px),
+    linear-gradient(180deg, var(--k-wood-1) 0%, var(--k-wood-2) 45%, var(--k-wood-3) 100%);
+  border-top: 3px solid var(--k-gold);
+  border-image: none;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 230, 170, 0.35);
+}
+.hud-dock-side { gap: clamp(8px, 4vw, 18px); }
+
+/* медальоны: одна форма на весь интерфейс */
+.hud-medal,
+.hud-dash,
+.hud-dock .hud-medal {
+  background: radial-gradient(circle at 35% 28%, var(--k-medal-1), var(--k-medal-2) 75%);
+  border: 3px solid var(--k-gold);
+  box-shadow: 0 0 0 2px #07090c, 0 4px 9px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+}
+.hud-medal,
+.hud-dock .hud-medal {
+  width: clamp(44px, 13vw, 56px);
+  height: clamp(44px, 13vw, 56px);
+}
+.hud-dash {
+  width: clamp(70px, 21vw, 88px);
+  height: clamp(70px, 21vw, 88px);
+  margin-top: -26px;
+}
+.hud-dash img { width: clamp(36px, 10vw, 46px); height: clamp(36px, 10vw, 46px); }
+.hud-medal img { width: clamp(22px, 6.5vw, 28px); height: clamp(22px, 6.5vw, 28px); }
