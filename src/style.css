@@ -335,15 +335,14 @@ button { font-family: var(--font); }
 :root {
   /* фактура: шум поверх пергаментного градиента */
   --parchment-bg:
-    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix values='0 0 0 0 0.42  0 0 0 0 0.28  0 0 0 0 0.12  0 0 0 0.28 0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"),
     radial-gradient(ellipse at 30% 20%, rgba(255, 245, 210, 0.55), transparent 62%),
     linear-gradient(180deg, #ead7a8, #c9aa70);
 }
 
 /* большая рамка: двойная линия, золото и бронза, заклёпки по углам */
 .frame {
-  border: 14px solid transparent;
-  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 60'><rect x='2' y='2' width='56' height='56' rx='3' fill='none' stroke='%23d6a84a' stroke-width='3'/><rect x='8' y='8' width='44' height='44' rx='1' fill='none' stroke='%232b1a0c' stroke-width='1.4'/><path d='M2 16 L16 2 M44 2 L58 16 M2 44 L16 58 M44 58 L58 44' stroke='%238a6a2e' stroke-width='1.2'/><circle cx='2' cy='2' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='58' cy='2' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='2' cy='58' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/><circle cx='58' cy='58' r='3.2' fill='%23f2d38a' stroke='%232b1a0c'/></svg>") 20 round;
+  border: 8px double #b8893a;
+  border-image: none;
   background: var(--parchment-bg);
   box-shadow: 0 10px 26px rgba(0, 0, 0, 0.55), inset 0 0 26px rgba(90, 55, 20, 0.35);
   outline: none;
@@ -351,8 +350,8 @@ button { font-family: var(--font); }
 
 /* тонкая рамка для карточек */
 .frame-thin {
-  border: 7px solid transparent;
-  border-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><rect x='1' y='1' width='22' height='22' rx='2' fill='none' stroke='%238a6a2e' stroke-width='2'/><rect x='4' y='4' width='16' height='16' fill='none' stroke='%232b1a0c' stroke-width='0.7'/></svg>") 8 round;
+  border: 4px solid #8a6a2e;
+  border-image: none;
   background: var(--parchment-bg);
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.3);
   outline: none;
@@ -483,7 +482,7 @@ button { font-family: var(--font); }
   letter-spacing: 2px;
   color: #6fe39a;
   text-shadow: 0 0 14px rgba(111, 227, 154, 0.55), 0 3px 0 #0b3319;
-  filter: url(#goo) drop-shadow(0 0 6px rgba(111, 227, 154, 0.5));
+  filter: drop-shadow(0 0 6px rgba(111, 227, 154, 0.5));
 }
 .death-title .ch {
   display: inline-block;
@@ -717,7 +716,9 @@ button { font-family: var(--font); }
   justify-content: center;
 }
 .arrow:active { transform: scale(0.92); }
-.arrow svg { width: 22px; height: 22px; fill: none; stroke: #2b1a0c; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.chev { display: block; width: 14px; height: 14px; border-left: 4px solid #2b1a0c; border-bottom: 4px solid #2b1a0c; }
+.chev-l { transform: translateX(3px) rotate(45deg); }
+.chev-r { transform: translateX(-3px) rotate(-135deg); }
 
 .item { text-align: center; min-height: 118px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; }
 .item-count { display: flex; justify-content: space-between; width: 100%; font-size: 11px; letter-spacing: 0.6px; text-transform: uppercase; color: #6b4a1c; }
@@ -787,7 +788,7 @@ html, body {
   position: absolute; top: -12px; left: 0; width: 40px; height: 30px;
   animation: run 2.2s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(159,232,255,.6));
 }
-.boot-runner svg { width: 100%; height: 100%; animation: squish .5s ease-in-out infinite alternate; }
+.boot-runner img { width: 100%; height: 100%; object-fit: contain; animation: squish .5s ease-in-out infinite alternate; }
 .boot-tip { margin-top: 14px; font-size: 13px; opacity: .75; text-shadow: 0 1px 4px #000; }
 .set-sub { margin-top: 12px; }
 .upd-state { font-size: 13px; opacity: .85; margin: 4px 0 8px; }
@@ -899,7 +900,7 @@ html, body {
   background: radial-gradient(circle at 50% 35%, #2c4a33, #14241a);
   box-shadow: inset 0 0 0 1px #1d1008;
 }
-.avatar svg { width: 40px; height: 34px; }
+
 .lvl-badge {
   position: absolute;
   left: 50%;
@@ -1002,3 +1003,224 @@ html, body {
 .sheet.page .btn-danger {
   margin-top: 10px;
 }
+
+/* =========================================================
+   Интерфейс по макету (иконки game-icons.net, CC BY 3.0, см. public/icons/CREDITS.txt)
+   Иконки — маска CSS (--i задаёт файл), цвет берётся из color.
+   ========================================================= */
+
+/* мягкое затемнение по краям сцены: приглушённая яркость, как в макете */
+#hud::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 42%, transparent 42%, rgba(4, 12, 14, 0.6) 100%),
+    linear-gradient(180deg, rgba(6, 18, 20, 0.5) 0%, transparent 26%, transparent 70%, rgba(6, 12, 10, 0.6) 100%);
+}
+
+.hud-medal i,
+.hud-gold i,
+.hud-hp-ico,
+.hud-dash .dash-ico {
+  display: block;
+  background: currentColor;
+  -webkit-mask: var(--i) center / contain no-repeat;
+  mask: var(--i) center / contain no-repeat;
+}
+
+/* ----- профиль слева ----- */
+.hud-profile {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px 8px 8px;
+  margin-top: 4px;
+  border-radius: 12px;
+  border: 3px solid #c79a43;
+  background: linear-gradient(180deg, #2b3a3a 0%, #142022 100%);
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6), inset 0 0 0 2px #0b1214;
+  pointer-events: none;
+  max-width: 70vw;
+}
+.hud-portrait {
+  position: relative;
+  width: 60px;
+  height: 60px;
+  flex: 0 0 60px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  border: 3px solid #e2b85c;
+  background: radial-gradient(circle at 50% 35%, #3d6a6a, #15282b);
+  box-shadow: inset 0 0 0 2px #0b1214;
+}
+.hud-slime { width: 46px; height: 46px; object-fit: contain; }
+.hud-lvl {
+  position: absolute;
+  left: -8px;
+  bottom: -10px;
+  min-width: 36px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 12px;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  color: #2b1a0c;
+  background: radial-gradient(circle at 35% 30%, #ffe9a6, #c48a2c);
+  border: 2px solid #1d1008;
+  box-shadow: 0 2px 0 #1d1008;
+  white-space: nowrap;
+}
+.hud-lvl b { font-size: 12px; margin-left: 2px; }
+.hud-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+}
+.hud-scroll {
+  align-self: flex-start;
+  padding: 1px 16px;
+  font-size: 14px;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: #2b1a0c;
+  background: linear-gradient(180deg, #f3e2b3, #c9a86a);
+  border: 2px solid #6b4426;
+  border-radius: 3px;
+  box-shadow: 0 2px 0 #1d1008;
+}
+.hud-hp { display: flex; align-items: center; gap: 6px; }
+.hud-hp-ico { width: 16px; height: 16px; flex: 0 0 16px; color: #ff6b5a; }
+.hud-bar {
+  position: relative;
+  flex: 1;
+  height: 16px;
+  border-radius: 3px;
+  overflow: hidden;
+  background: #2a100e;
+  border: 2px solid #050607;
+  box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6);
+}
+.hud-bar > div { height: 100%; width: 0%; transition: width 0.25s ease; }
+.hud-bar.hp > div { background: linear-gradient(180deg, #ff6a55, #b8281c); }
+.hud-bar.xp {
+  height: 7px;
+  flex: none;
+  margin-left: 22px;
+  background: #0d2225;
+}
+.hud-bar.xp > div { background: linear-gradient(90deg, #2fb5ac, #9ff6ea); }
+.hud-bar-txt {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  font-size: 11px;
+  font-weight: 700;
+  color: #fff6dc;
+  text-shadow: 0 1px 2px #000;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* ----- справа ----- */
+.hud-right {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: 10px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+  pointer-events: auto;
+}
+.hud-medal {
+  width: 52px;
+  height: 52px;
+  padding: 0;
+  border-radius: 50%;
+  border: 3px solid #d6a84a;
+  color: #f3dfa6;
+  background: radial-gradient(circle at 35% 28%, #5b6672, #1c2228 75%);
+  box-shadow: 0 0 0 2px #07090c, 0 4px 9px rgba(0, 0, 0, 0.7), inset 0 1px 0 rgba(255, 255, 255, 0.2);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud-medal i { width: 26px; height: 26px; }
+.hud-medal:active { transform: scale(0.94); }
+.hud-gold {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 8px;
+  border: 2px solid #b8893a;
+  background: linear-gradient(180deg, #2a3436, #121a1c);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
+}
+.hud-gold i { width: 20px; height: 20px; color: #f0c24b; }
+.hud-gold b { font-size: 17px; color: #f7d977; font-variant-numeric: lining-nums tabular-nums; }
+
+/* ----- нижнее меню: деревянная панель, медальоны, центральная золотая кнопка ----- */
+.hud-dock {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: calc(88px + env(safe-area-inset-bottom, 0px));
+  padding: 0 14px calc(env(safe-area-inset-bottom, 0px));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: auto;
+  background:
+    repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 2px, transparent 2px 46px),
+    linear-gradient(180deg, #7a5230 0%, #4a2f1a 45%, #2a1a0d 100%);
+  border-top: 3px solid #d6a84a;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.6), inset 0 2px 0 rgba(255, 230, 170, 0.35);
+  z-index: 40;
+}
+.hud-dock-side { display: flex; gap: 18px; align-items: center; }
+.hud-dock .hud-medal { width: 56px; height: 56px; }
+.hud-dock .hud-medal.active {
+  color: #fff3c4;
+  border-color: #ffd96a;
+  box-shadow: 0 0 0 2px #07090c, 0 0 14px rgba(255, 210, 110, 0.75), inset 0 1px 0 rgba(255, 255, 255, 0.25);
+  background: radial-gradient(circle at 35% 28%, #8a6a3a, #3a2810 75%);
+}
+.hud-dash {
+  position: relative;
+  width: 84px;
+  height: 84px;
+  margin-top: -30px;
+  padding: 0;
+  border-radius: 50%;
+  border: 4px solid #e8c15a;
+  color: #ffe9a0;
+  background: radial-gradient(circle at 40% 30%, #3c6c8e, #0f2536 75%);
+  box-shadow: 0 0 0 3px #1a0f05, 0 8px 16px rgba(0, 0, 0, 0.7), inset 0 2px 0 rgba(255, 255, 255, 0.3);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.hud-dash .dash-ico { width: 40px; height: 40px; }
+.hud-dash:active { transform: scale(0.94); }
+.hud-dash:not(.ready) .dash-ico { opacity: 0.55; }
+
+/* страницы разделов: иконки в шапке страницы не нужны, поэтому нижнее меню остаётся поверх */
+.hud-dock .tab { touch-action: manipulation; }
+
+/* пауза/play без SVG: две полоски или треугольник */
+.spin-btn .pp { position: relative; display: block; width: 14px; height: 14px; margin: auto; }
+.spin-btn .pp::before, .spin-btn .pp::after { content: ""; position: absolute; top: 0; }
+.spin-btn:not(.paused) .pp::before { left: 1px; width: 4px; height: 14px; background: currentColor; box-shadow: 0 0 0 0 transparent; }
+.spin-btn:not(.paused) .pp::after { right: 1px; width: 4px; height: 14px; background: currentColor; }
+.spin-btn.paused .pp::before { left: 2px; top: 0; width: 0; height: 0; border-left: 11px solid currentColor; border-top: 7px solid transparent; border-bottom: 7px solid transparent; }
+.spin-btn.paused .pp::after { display: none; }
