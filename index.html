@@ -9,9 +9,26 @@
   <body>
     <canvas id="scene"></canvas>
 
+    <!-- фильтр «слизи»: сливает соседние капли в одну вязкую массу -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+      <filter id="goo">
+        <feGaussianBlur in="SourceGraphic" stdDeviation="7" result="blur" />
+        <feColorMatrix in="blur" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="goo" />
+        <feComposite in="SourceGraphic" in2="goo" operator="atop" />
+      </filter>
+    </svg>
+
+    <!-- экран смерти: слизь стекает сверху, отсчёт до возрождения -->
+    <section id="death" class="death hidden">
+      <div class="death-title" id="deathTitle"></div>
+      <p class="death-sub">Слизь медленно стекает по телу… Ты соберёшься через</p>
+      <div class="death-count"><b id="deathSec">6</b> с</div>
+      <div class="death-bar"><div id="deathFill"></div></div>
+    </section>
+
     <!-- Создание слизня: появляется при первом запуске -->
     <section id="create" class="create hidden">
-      <div class="scroll">
+      <div class="scroll frame">
         <h1 class="title">Рождение слизня</h1>
         <p class="lore">Выбери облик и оружие. Они определят, как твой слизень сражается в болотах.</p>
 
@@ -28,20 +45,20 @@
     <div id="hud" class="hidden">
       <header class="topbar">
         <div class="stats">
-          <div class="chip">
+          <div class="chip frame">
             <div class="chip-row"><span>Ур.</span><b id="lvl">1</b></div>
             <div class="bar xp"><div id="xpFill"></div></div>
           </div>
-          <div class="chip">
+          <div class="chip frame">
             <div class="chip-row"><span>HP</span><b id="hpText"></b></div>
             <div class="bar hp"><div id="hpFill"></div></div>
           </div>
-          <div class="chip gold"><span class="coin">⚜</span><b id="gold">0</b></div>
+          <div class="chip gold frame"><span class="coin">⚜</span><b id="gold">0</b></div>
         </div>
 
         <div class="settings-wrap">
           <button id="settingsBtn" class="icon-btn" aria-label="Настройки">☰</button>
-          <div id="settings" class="settings hidden">
+          <div id="settings" class="settings frame hidden">
             <div class="set-title">Настройки</div>
             <div class="set-row">
               <span>Графика</span>
@@ -63,7 +80,7 @@
         </div>
       </header>
 
-      <section id="sheet" class="sheet hidden">
+      <section id="sheet" class="sheet frame hidden">
         <div id="sheetUpgrades" class="pane">
           <div class="pane-title">Улучшения</div>
           <div id="upgrades" class="cards"></div>
@@ -96,7 +113,7 @@
       </nav>
 
       <div id="popups"></div>
-      <div id="toast"></div>
+      <div id="toast" class="frame"></div>
     </div>
 
     <script type="module" src="/src/main.js"></script>

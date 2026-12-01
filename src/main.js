@@ -44,6 +44,7 @@ if (highQuality) {
 // ---------- интерфейс ----------
 let game = null;
 let state = null;
+let resetting = false; // при сбросе не сохраняем состояние обратно
 
 const ui = createUI({
   onStart: (character) => {
@@ -57,6 +58,7 @@ const ui = createUI({
     ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
   },
   onReset: () => {
+    resetting = true;
     localStorage.removeItem(SAVE_KEY);
     location.reload();
   },
@@ -84,6 +86,7 @@ function startGame() {
     }
   }
   game = new Game({ scene, camera, state, ui, settings });
+  if (location.search.includes("debug")) window.__game = game; // для тестов
   ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
 }
 
@@ -148,13 +151,14 @@ function frame(now) {
   ui.updatePopups(camera, dt);
 
   if (game) {
+    if (game.dead) ui.setDeathLeft(game.deathLeft);
     uiTimer += dt;
     if (uiTimer > 0.2) {
       uiTimer = 0;
       ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
     }
     saveTimer += dt;
-    if (saveTimer > 3) {
+    if (saveTimer > 3 && !resetting) {
       saveTimer = 0;
       saveState(state);
     }
@@ -170,7 +174,9 @@ if (saved) {
 } else {
   ui.showCreate(true);
 }
-window.addEventListener('beforeunload', () => state && saveState(state));
+window.addEventListener('beforeunload', () => {
+  if (state && !resetting) saveState(state);
+});
 requestAnimationFrame((t) => {
   last = t;
   frame(t);

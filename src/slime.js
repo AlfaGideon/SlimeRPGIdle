@@ -104,9 +104,14 @@ export function createSlime({ highQuality, color = 'green' }) {
   }
 
   // Оружие в «руке»: создаётся снаружи через setWeapon
-  const weaponSlot = new THREE.Group();
-  weaponSlot.position.set(0.95, 1.0, 0.35);
-  pivot.add(weaponSlot);
+  // рука с оружием: вращается вокруг центра тела, оружие смотрит вперёд (+z)
+  const weaponArm = new THREE.Group();
+  weaponArm.position.set(0, 1.0, 0);
+  pivot.add(weaponArm);
+  const weaponBody = new THREE.Group();
+  weaponBody.rotation.x = Math.PI / 2; // ось оружия из +y в +z
+  weaponBody.position.z = 0.9;         // рукоять на краю тела
+  weaponArm.add(weaponBody);
 
   const blob = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 3.2),
@@ -117,7 +122,7 @@ export function createSlime({ highQuality, color = 'green' }) {
   root.add(blob);
 
   return {
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, weaponSlot,
+    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, weaponArm, weaponBody,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -128,13 +133,15 @@ export function createSlime({ highQuality, color = 'green' }) {
       attackT: 0,                         // анимация взмаха
       blinkT: 0, nextBlink: 2 + Math.random() * 3,
       speed: 0,
+      aim: 0,
+      style: 'melee',
     },
   };
 }
 
 // Меш оружия. kind: sword | spear | bow | staff
 export function setWeapon(sl, kind) {
-  sl.weaponSlot.clear();
+  sl.weaponBody.clear();
   const wood = new THREE.MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.8 });
   const steel = new THREE.MeshStandardMaterial({ color: 0xbfc7cf, roughness: 0.3, metalness: 0.8 });
   const gold = new THREE.MeshStandardMaterial({ color: 0xc9a227, roughness: 0.4, metalness: 0.6 });
@@ -143,7 +150,7 @@ export function setWeapon(sl, kind) {
     mesh.position.set(x, y, z);
     mesh.rotation.z = rz;
     mesh.castShadow = true;
-    sl.weaponSlot.add(mesh);
+    sl.weaponBody.add(mesh);
     return mesh;
   };
   if (kind === 'sword') {
@@ -164,7 +171,7 @@ export function setWeapon(sl, kind) {
       new THREE.MeshStandardMaterial({ color: sl.pal.glow, emissive: sl.pal.glow, emissiveIntensity: 1.4, roughness: 0.3 })
     );
     orb.position.set(0, 1.8, 0);
-    sl.weaponSlot.add(orb);
+    sl.weaponBody.add(orb);
   }
 }
 
@@ -361,9 +368,17 @@ export function updateSlime(sl, dt, t, vel) {
   s.blinkT = Math.max(0, s.blinkT - dt);
 
   // оружие: покачивание и взмах при атаке
-  const swing = s.attackT > 0 ? Math.sin((1 - s.attackT / 0.3) * Math.PI) : 0;
-  sl.weaponSlot.rotation.z = -0.3 + swing * 1.4;
-  sl.weaponSlot.rotation.x = -0.15 + Math.sin(t * 2) * 0.03;
+  // оружие: идёт за целью; при ударе делает дугу (меч) или выпад (копьё)
+  const p = s.attackT > 0 ? 1 - s.attackT / 0.3 : 1;
+  let arm = s.aim * 0.9 + Math.sin(t * 1.6) * 0.06;
+  let reach = 0.9;
+  if (s.attackT > 0) {
+    if (s.style === 'melee') arm = s.aim - 1.2 + 2.4 * p;
+    if (s.style === 'pierce') reach = 0.9 + Math.sin(p * Math.PI) * 0.9;
+    if (s.style === 'arrow') arm = s.aim;
+  }
+  sl.weaponArm.rotation.y = arm;
+  sl.weaponBody.position.z = reach;
 
   // наклон при движении: тело подаётся вперёд
   const lean = Math.min(s.speed, 8) / 8;
@@ -386,6 +401,8 @@ export function slimeFlash(sl) {
   sl.s.flash = 1;
 }
 
-export function slimeAttackAnim(sl) {
+export function slimeAttackAnim(sl, aim, style) {
   sl.s.attackT = 0.3;
+  sl.s.aim = aim;
+  sl.s.style = style;
 }

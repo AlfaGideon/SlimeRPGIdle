@@ -2,11 +2,11 @@ import * as THREE from 'three';
 import { derive, xpNeeded, CLASSES } from './state.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim } from './slime.js';
 
+const DEATH_TIME = 6; // секунд до возрождения
+
 const AGGRO_RANGE = 40;
-const COIN_MAGNET = 7;
 const MAX_PARTICLES = 260;
 const DESPAWN_RANGE = 80;
-const DASH_COOLDOWN = 4;
 const DASH_TIME = 0.22;
 const DASH_SPEED = 26;
 const DASH_RADIUS = 3.6;
@@ -127,6 +127,9 @@ export class Game {
     this.dashT = 0;
     this.dashDir = new THREE.Vector3();
     this.dropTimer = 0;
+    this.dead = false;
+    this.deathLeft = 0;
+    this.slashes = [];
   }
 
   setTarget(p) {
@@ -135,7 +138,7 @@ export class Game {
 
   // Рывок: короткий бросок вперёд, который бьёт врагов по пути.
   dash() {
-    if (this.dashCd > 0 || this.slimeHp <= 0) return false;
+    if (this.dashCd > 0 || this.dead) return false;
     const sp = this.slime.root.position;
     if (this.slimeMoving) {
       this.dashDir.copy(this.dir);
@@ -146,7 +149,7 @@ export class Game {
     }
     this.target = null;
     this.dashT = DASH_TIME;
-    this.dashCd = DASH_COOLDOWN;
+    this.dashCd = this.stats.dashCooldown;
     slimeSquash(this.slime, 1.2);
     this.spawnRing(sp, 0xffd23f, 1, DASH_RADIUS + 1, 0.35);
 
@@ -159,7 +162,7 @@ export class Game {
   }
 
   dashProgress() {
-    return this.dashCd > 0 ? this.dashCd / DASH_COOLDOWN : 0;
+    return this.dashCd > 0 ? this.dashCd / this.stats.dashCooldown : 0;
   }
 
   nearestEnemy(from, maxD) {
@@ -177,6 +180,14 @@ export class Game {
 
   update(dt) {
     this.time += dt;
+    if (this.dead) {
+      this.deathLeft -= dt;
+      if (this.deathLeft <= 0) this.revive();
+      this.updateSlimeVisual(dt);
+      this.updateEffects(dt);
+      this.shake = Math.max(0, this.shake - dt * 2);
+      return;
+    }
     this.state.playTime += dt;
     this.stats = derive(this.state);
     if (this.slimeHp > this.stats.hpMax) this.slimeHp = this.stats.hpMax;
@@ -234,7 +245,7 @@ export class Game {
   }
 
   regen(dt) {
-    if (this.slimeHp > 0 && this.slimeHp < this.stats.hpMax) {
+    if (!this.dead && this.slimeHp > 0 && this.slimeHp < this.stats.hpMax) {
       this.slimeHp = Math.min(this.stats.hpMax, this.slimeHp + this.stats.hpMax * this.stats.regen * dt);
     }
   }
@@ -242,6 +253,7 @@ export class Game {
   // ---------- враги ----------
 
   updateSpawn(dt) {
+    if (this.dead) return;
     this.spawnTimer -= dt;
     const maxAlive = 3 + this.state.level;
     if (this.spawnTimer <= 0 && this.enemies.length < maxAlive) {
@@ -353,21 +365,36 @@ export class Game {
   }
 
   damageSlime(dmg) {
+    if (this.dead) return;
+    dmg *= 1 - this.stats.armor;
     this.slimeHp -= dmg;
     slimeFlash(this.slime);
     if (this.settings.shake) this.shake = 0.35;
     this.popup(this.slime.root.position.clone().setY(2.4), `-${Math.round(dmg)}`, 'hurt');
-    if (this.slimeHp <= 0) this.respawn();
+    if (this.slimeHp <= 0) this.die();
   }
 
-  respawn() {
-    this.slimeHp = this.stats.hpMax;
-    for (const e of [...this.enemies]) this.removeEnemy(e);
-    this.slime.root.position.set(0, 0, 0);
-    this.prevPos.set(0, 0, 0);
+  // Смерть: слизень исчезает, враги расходятся, начинается отсчёт возрождения
+  die() {
+    this.dead = true;
+    this.deathLeft = DEATH_TIME;
+    this.slimeHp = 0;
     this.target = null;
     this.dashT = 0;
-    this.ui.toast('Слизень потерял сознание, но быстро встал на ноги!');
+    for (const e of [...this.enemies]) this.removeEnemy(e);
+    this.slime.root.visible = false;
+    this.ui.showDeath(true, DEATH_TIME);
+    this.spawnBurst(this.slime.root.position.clone().setY(0.6), 0x4fae6a, 22, 7);
+  }
+
+  revive() {
+    this.dead = false;
+    this.slimeHp = this.stats.hpMax;
+    this.slime.root.position.set(0, 0, 0);
+    this.prevPos.set(0, 0, 0);
+    this.slime.root.visible = true;
+    this.ui.showDeath(false);
+    this.ui.toast('Слизень собрался снова. Будь осторожнее!');
   }
 
   checkLevel() {
@@ -391,7 +418,7 @@ export class Game {
   updateAttack(dt) {
     this.attackTimer -= dt;
     this.updateArrows(dt);
-    if (this.attackTimer > 0 || this.slimeHp <= 0) return;
+    if (this.attackTimer > 0 || this.dead) return;
 
     const sp = this.slime.root.position;
     const target = this.nearestEnemy(sp, this.stats.range);
@@ -399,20 +426,21 @@ export class Game {
 
     this.attackTimer = this.stats.attackInterval;
     slimeSquash(this.slime, 1);
-    slimeAttackAnim(this.slime);
+
+    // направление на цель: в мире и относительно тела слизня
+    const worldAngle = Math.atan2(target.pos.x - sp.x, target.pos.z - sp.z);
+    const aimLocal = worldAngle - this.slime.pivot.rotation.y;
+    slimeAttackAnim(this.slime, aimLocal, this.stats.style);
 
     const style = this.stats.style;
     if (style === 'melee') {
-      this.spawnRing(sp, 0x9dfcff, 0.5, 3.6, 0.22);
+      this.spawnSlash(sp, worldAngle, 0xf2e6c0, 2.4);
       this.strike(target);
     } else if (style === 'pierce') {
       // копьё: бьёт всех врагов в узком коридоре перед слизнем
-      const dx = (target.pos.x - sp.x);
-      const dz = (target.pos.z - sp.z);
-      const d = Math.hypot(dx, dz) || 1;
-      const fx = dx / d;
-      const fz = dz / d;
-      this.spawnRing(sp, 0xe8dcb0, 0.3, this.stats.range, 0.18);
+      const fx = Math.sin(worldAngle);
+      const fz = Math.cos(worldAngle);
+      this.spawnSlash(sp, worldAngle, 0xe8dcb0, 4.2);
       for (const e of [...this.enemies]) {
         const ex = e.pos.x - sp.x;
         const ez = e.pos.z - sp.z;
@@ -432,11 +460,23 @@ export class Game {
     }
   }
 
+  // Дуга удара перед слизнем, направленная на цель
+  spawnSlash(pos, worldAngle, color, radius) {
+    const geo = new THREE.RingGeometry(radius * 0.55, radius, 28, 1, -0.9, 1.8);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide });
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(pos.x, 0.9, pos.z);
+    mesh.rotation.y = worldAngle - Math.PI / 2;
+    this.scene.add(mesh);
+    this.slashes.push({ mesh, life: 0.25, max: 0.25 });
+  }
+
   // Один удар по врагу с учётом крита
   strike(e) {
     if (!this.enemies.includes(e)) return;
     const crit = Math.random() < this.stats.crit;
-    this.hitEnemy(e, Math.round(this.stats.dmg * (crit ? 2 : 1)), crit);
+    this.hitEnemy(e, Math.round(this.stats.dmg * (crit ? this.stats.critMult : 1)), crit);
   }
 
   fireArrow(from, target) {
@@ -498,7 +538,7 @@ export class Game {
       c.t += dt;
       const p = c.mesh.position;
       const d = Math.hypot(sp.x - p.x, sp.z - p.z);
-      if (!c.magnet && d < COIN_MAGNET && c.t > 0.4) c.magnet = true;
+      if (!c.magnet && d < this.stats.magnet && c.t > 0.4) c.magnet = true;
 
       if (c.magnet) {
         const k = Math.min(1, dt * 10);
@@ -586,6 +626,19 @@ export class Game {
       }
     }
     this.particles = this.particles.filter((p) => p.life > 0);
+
+    for (const sl of this.slashes) {
+      sl.life -= dt;
+      sl.mesh.material.opacity = Math.max(0, sl.life / sl.max) * 0.85;
+    }
+    for (const sl of this.slashes) {
+      if (sl.life <= 0) {
+        this.scene.remove(sl.mesh);
+        sl.mesh.geometry.dispose();
+        sl.mesh.material.dispose();
+      }
+    }
+    this.slashes = this.slashes.filter((sl) => sl.life > 0);
 
     for (const r of this.rings) {
       r.life -= dt;
