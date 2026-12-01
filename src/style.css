@@ -1464,3 +1464,33 @@ html, body {
   text-shadow: 0 1px 0 #1d1008;
 }
 .btn-danger { background-image: url("./ui/kit/btn_danger.png"); }
+
+/* =========================================================
+   UI-кит, партия 3: монета, значок уровня, полоса меню, галочка
+   ========================================================= */
+.hud-gold img { content: url("./ui/kit/coin.png"); width: 22px; height: 22px; object-fit: contain; }
+.hud-lvl {
+  background: url("./ui/kit/level_badge.png") center / 100% 100% no-repeat;
+  border: 0;
+  box-shadow: none;
+}
+.hud-dock {
+  background: url("./ui/kit/dock_bar.png") center bottom / 100% 100% no-repeat, linear-gradient(180deg, #7a5230, #2a1a0d);
+}
+/* галочка чекбокса — PNG из кита вместо стандартной */
+input[type="checkbox"]#setShake:checked,
+input[type="checkbox"]#setNumbers:checked {
+  -webkit-appearance: none;
+  appearance: none;
+  background: url("./ui/kit/check.png") center / 100% 100% no-repeat;
+}
+
+/* значок уровня: PNG-плашка, текст светлый на тёмном центре */
+.hud-lvl {
+  min-width: 46px;
+  height: 30px;
+  padding: 0 8px;
+  color: #f2d38a;
+  text-shadow: 0 1px 0 #000;
+  background: url("./ui/kit/level_badge.png") center / 100% 100% no-repeat;
+}
