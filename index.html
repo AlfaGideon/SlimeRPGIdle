@@ -36,6 +36,7 @@
           <div class="stage-tabs" role="tablist">
             <button class="stage-tab on" data-stage="0" role="tab">I · Облик</button>
             <button class="stage-tab" data-stage="1" role="tab">II · Оружие</button>
+            <button class="stage-tab" data-stage="2" role="tab">III · Глаза</button>
           </div>
           <div class="stage-wrap" id="stageWrap" data-stage="0">
             <button class="arrow" id="prevItem" aria-label="Назад">
@@ -60,7 +61,7 @@
 
     <div id="hud" class="hidden">
       <header class="topbar">
-        <div class="hud-profile">
+        <div class="hud-profile" id="profileBtn" role="button" tabindex="0" title="Профиль">
           <div class="hud-portrait">
             <img class="hud-slime" data-icon="slime" alt="" />
             <span class="hud-lvl">Lv.<b id="lvl">1</b></span>
@@ -73,7 +74,7 @@
         </div>
         <div class="hud-right">
           <button id="settingsBtn" class="hud-medal" aria-label="Настройки" title="Настройки"><img src="./src/ui/kit/gear.png" alt="" /></button>
-          <div class="hud-gold"><img data-icon="gold" alt="" /><b id="gold">0</b></div>
+          <div class="hud-gold"><img src="./src/ui/kit/coin.png" alt="" /><b id="gold">0</b></div>
         </div>
       </header>
 
@@ -81,6 +82,10 @@
         <div class="page-head">
           <button id="pageBack" class="page-back">‹ Назад</button>
           <span id="pageTitle" class="page-title"></span>
+        </div>
+        <div id="sheetProfile" class="pane hidden">
+          <div class="pane-title">Профиль слизня</div>
+          <div id="profileInfo" class="prof-list"></div>
         </div>
         <div id="sheetUpgrades" class="pane">
           <div class="pane-title">Улучшения</div>

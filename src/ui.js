@@ -1,4 +1,4 @@
-import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, upgradeCost, xpNeeded } from './state.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded } from './state.js';
 
 const COLOR_HEX = { green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
@@ -9,29 +9,36 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // ----- создание слизня: два этапа, листание свайпами и стрелками -----
   const createEl = $('create');
-  const pick = { cls: 'guard', weapon: 'sword' };
+  const pick = { cls: 'guard', weapon: 'sword', eyes: 'forest' };
   const LOOKS = Object.keys(CLASSES);
   const WEAPON_IDS = Object.keys(WEAPONS);
   const COLOR_NAME = { green: 'зелёный облик', amber: 'янтарный облик', violet: 'фиолетовый облик' };
-  const STAGES = ['Облик', 'Оружие'];
+  const STAGES = ['Облик', 'Оружие', 'Глаза'];
+  const EYE_IDS = Object.keys(EYES);
   let stage = 0;
 
+  const idsFor = (st) => (st === 0 ? LOOKS : st === 1 ? WEAPON_IDS : EYE_IDS);
+  const keyFor = (st) => (st === 0 ? 'cls' : st === 1 ? 'weapon' : 'eyes');
+
   function renderCreate() {
-    const isLook = stage === 0;
-    const ids = isLook ? LOOKS : WEAPON_IDS;
-    const cur = isLook ? pick.cls : pick.weapon;
+    const ids = idsFor(stage);
+    const cur = pick[keyFor(stage)];
     const idx = Math.max(0, ids.indexOf(cur));
     const id = ids[idx];
-    if (isLook) {
+    if (stage === 0) {
       const c = CLASSES[id];
       $('itemTitle').textContent = c.title;
       $('itemSub').textContent = COLOR_NAME[c.color];
       $('itemDesc').textContent = c.desc;
-    } else {
+    } else if (stage === 1) {
       const w = WEAPONS[id];
       $('itemTitle').textContent = w.title;
       $('itemSub').textContent = 'оружие в руке';
       $('itemDesc').textContent = w.desc;
+    } else {
+      $('itemTitle').textContent = EYES[id].title;
+      $('itemSub').textContent = 'взгляд слизня';
+      $('itemDesc').textContent = EYES[id].desc;
     }
     $('stageLabel').textContent = `${stage + 1} · ${STAGES[stage]}`;
     $('itemCount').textContent = `${idx + 1} / ${ids.length}`;
@@ -44,12 +51,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // листание внутри этапа: вправо/влево
   function step(dir) {
-    const isLook = stage === 0;
-    const ids = isLook ? LOOKS : WEAPON_IDS;
-    const cur = isLook ? pick.cls : pick.weapon;
-    const next = ids[(ids.indexOf(cur) + dir + ids.length) % ids.length];
-    if (isLook) pick.cls = next;
-    else pick.weapon = next;
+    const ids = idsFor(stage);
+    const key = keyFor(stage);
+    pick[key] = ids[(ids.indexOf(pick[key]) + dir + ids.length) % ids.length];
     renderCreate();
   }
 
@@ -136,8 +140,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // ----- вкладки и лист -----
   const sheet = $('sheet');
-  const panes = { upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
-  const titles = { upgrades: 'Улучшения', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
+  const panes = { profile: $('sheetProfile'), upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
+  const titles = { profile: 'Профиль слизня', upgrades: 'Улучшения', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
   let activeTab = 'fight';
 
   // каждый раздел — отдельная страница на весь экран
@@ -161,6 +165,10 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     b.addEventListener('click', () => setTab(b.dataset.tab));
   }
   $('pageBack').addEventListener('click', () => setTab('fight'));
+  $('profileBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    setTab('profile');
+  });
   setTab('fight');
 
   // ----- рывок -----
@@ -207,6 +215,19 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     dashBtn.classList.toggle('ready', dashProgress <= 0);
     dashBtn.style.setProperty('--p', String(dashProgress));
+
+    const c = state.character || {};
+    const profRows = [
+      ['Облик', (CLASSES[c.cls] || {}).title || '—'],
+      ['Оружие', (WEAPONS[c.weapon] || {}).title || '—'],
+      ['Глаза', (EYES[c.eyes || 'forest'] || {}).title || '—'],
+      ['Уровень', state.level],
+      ['Здоровье', `${Math.ceil(hp)} / ${Math.round(stats.hpMax)}`],
+      ['Урон за удар', Math.round(stats.dmg)],
+      ['Убито врагов', fmt(state.kills || 0)],
+      ['Всего урона', fmt(state.totalDamage || 0)],
+    ];
+    $('profileInfo').innerHTML = profRows.map(([k, v]) => `<div class="prof-row"><span>${k}</span><b>${v}</b></div>`).join('');
 
     for (const u of UPGRADES) {
       const level = state.levels[u.id] || 0;

@@ -18,6 +18,13 @@ export const WEAPONS = {
   staff: { title: 'Посох', desc: 'Магический взрыв по области.', interval: 1.4, range: 8, mult: 1.15, style: 'aoe' },
 };
 
+// Глаза слизня: выбираются на создании, видны на подиуме и в игре
+export const EYES = {
+  forest: { title: 'Лесные', desc: 'Тёплый зелёный взгляд.' },
+  amber: { title: 'Янтарные', desc: 'Золотистая радужка с тёплым отблеском.' },
+  amethyst: { title: 'Аметистовые', desc: 'Глубокий фиолетовый, загадочный.' },
+};
+
 // Категории улучшений для интерфейса
 export const UPGRADE_GROUPS = {
   attack: 'Атака',
@@ -51,7 +58,7 @@ export function xpNeeded(level) {
 
 export function newState(character = null) {
   return {
-    character: character || { cls: 'guard', weapon: 'sword' },
+    character: character || { cls: 'guard', weapon: 'sword', eyes: 'forest' },
     gold: 0,
     xp: 0,
     level: 1,

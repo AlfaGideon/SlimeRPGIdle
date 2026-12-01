@@ -99,7 +99,7 @@ export function createPodium(canvas, renderer) {
   const podium = {
     active: false,
     sl: null,
-    look: { cls: 'guard', weapon: 'sword' },
+    look: { cls: 'guard', weapon: 'sword', eyes: 'forest' },
     yawVel: 0,
     drag: null,
     lastPointer: null,
@@ -113,7 +113,7 @@ export function createPodium(canvas, renderer) {
     if (podium.sl) scene.remove(podium.sl.root);
     const yaw = podium.sl ? podium.sl.pivot.rotation.y : 0;
     // на подиуме без прозрачного преломления: иначе тёмный фон окрашивает слизня в коричневый
-    podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green' });
+    podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green', eyeStyle: podium.look.eyes });
     setWeapon(podium.sl, podium.look.weapon);
     podium.sl.pivot.rotation.y = yaw;
     scene.add(podium.sl.root);
@@ -126,13 +126,14 @@ export function createPodium(canvas, renderer) {
     podium.sl.root.position.y = PODIUM_TOP - body.min.y;
     podium.builtCls = podium.look.cls;
     podium.builtWeapon = podium.look.weapon;
+    podium.builtEyes = podium.look.eyes;
   }
   build();
 
   // выбор облика и оружия из интерфейса
-  podium.setLook = (cls, weapon) => {
-    podium.look = { cls, weapon };
-    if (cls !== podium.builtCls) build();
+  podium.setLook = (cls, weapon, eyes = 'forest') => {
+    podium.look = { cls, weapon, eyes };
+    if (cls !== podium.builtCls || eyes !== podium.builtEyes) build();
     else if (weapon !== podium.builtWeapon) {
       setWeapon(podium.sl, weapon);
       podium.builtWeapon = weapon;
@@ -232,13 +233,13 @@ export function createPodium(canvas, renderer) {
     runes.rotation.z += dt * 0.18;
     updateSlime(sl, dt, podium.t, ZERO);
     // тело деформируется каждый кадр: нижняя точка тела, руки и оружия не уходит ниже поверхности подиума
+    // высота только по телу и юбке, абсолютно (раньше += копил ошибку и слизень зависал над подиумом)
+    sl.root.position.y = 0;
     sl.root.updateMatrixWorld(true);
     const low = podium._low || (podium._low = new THREE.Box3());
     low.setFromObject(sl.body);
-    low.expandByObject(sl.arm);
-    low.expandByObject(sl.hand);
-    low.expandByObject(sl.weapon);
-    sl.root.position.y += 1.04 - low.min.y;
+    low.expandByObject(sl.skirt);
+    sl.root.position.y = 1.04 - low.min.y;
   };
 
   podium.render = () => renderer.render(scene, camera);

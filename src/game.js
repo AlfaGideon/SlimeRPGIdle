@@ -68,7 +68,7 @@ export class Game {
 
     this.stats = derive(state);
     const cls = CLASSES[state.character.cls] || CLASSES.guard;
-    this.slime = createSlime({ highQuality: settings.quality === 'high', color: cls.color });
+    this.slime = createSlime({ highQuality: settings.quality === 'high', color: cls.color, eyeStyle: this.state.character.eyes || 'forest' });
     setWeapon(this.slime, state.character.weapon);
     scene.add(this.slime.root);
     this.arrows = [];
