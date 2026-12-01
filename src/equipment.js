@@ -7,6 +7,7 @@
 
 import { BIOMES, BIOME_IDS } from './biomes.js';
 import { MONSTERS } from './monsters.js';
+import { matKey, tierNumeral } from './materials.js';
 
 export const TIER_STEP = 5;   // уровней ячейки на тир
 export const SLOT_MAX = 20;   // 4 тира по 5 уровней
@@ -86,9 +87,10 @@ export function slotCost(slot, level) {
   const a = mats[(index + level) % mats.length];
   const b = mats[(index + level + 2) % mats.length];
   const gold = Math.round(slot.goldBase * Math.pow(slot.growth, level));
-  const recipe = [{ id: a, need }];
-  if (b !== a) recipe.push({ id: b, need: Math.max(1, Math.round(need * 0.6)) });
-  return { gold, tier, biome: biome.id, mats: recipe };
+  // материалы тира: тот же трофей из другого биома не подойдёт — ключ «id#тир»
+  const recipe = [{ id: a, tier, key: matKey(a, tier), need }];
+  if (b !== a) recipe.push({ id: b, tier, key: matKey(b, tier), need: Math.max(1, Math.round(need * 0.6)) });
+  return { gold, tier, tierNumeral: tierNumeral(tier), biome: biome.id, mats: recipe };
 }
 
 // Прибавка к характеристикам от ячейки
@@ -121,7 +123,7 @@ export function canAfford(state, slot) {
   const cost = slotCost(slot, level);
   if (state.gold < cost.gold) return false;
   const mats = state.materials || {};
-  return cost.mats.every((r) => (mats[r.id] || 0) >= r.need);
+  return cost.mats.every((r) => (mats[r.key] || 0) >= r.need);
 }
 
 // Картинка предмета: лежит в public/items, путь относительный — игра работает и в подпапке

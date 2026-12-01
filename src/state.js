@@ -2,6 +2,7 @@
 
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot } from './equipment.js';
+import { migrateMaterials } from './materials.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
@@ -133,9 +134,9 @@ export function buySlot(state, id) {
   const cost = slotCost(slot, level);
   if (state.gold < cost.gold) return false;
   state.materials = state.materials || {};
-  for (const r of cost.mats) if ((state.materials[r.id] || 0) < r.need) return false;
+  for (const r of cost.mats) if ((state.materials[r.key || r.id] || 0) < r.need) return false;
   state.gold -= cost.gold;
-  for (const r of cost.mats) state.materials[r.id] -= r.need;
+  for (const r of cost.mats) state.materials[r.key || r.id] -= r.need;
   state.slots[id] = level + 1;
   return true;
 }
@@ -169,7 +170,8 @@ export function loadState() {
     const allowed = BIOMES[st.biome].monsters;
     st.monsters = (Array.isArray(st.monsters) ? st.monsters : []).filter((m) => allowed.includes(m));
     if (!st.monsters.length) st.monsters = allowed.slice(0, MONSTER_SLOTS);
-    st.materials = st.materials && typeof st.materials === 'object' ? st.materials : {};
+    // материалы разложены по тирам: старые ключи без тира переезжают в первый
+    st.materials = migrateMaterials(st.materials && typeof st.materials === 'object' ? st.materials : {});
     st.monsterLevel = Math.max(1, Math.floor(st.monsterLevel) || 1);
     st.monsterXp = Math.max(0, Number(st.monsterXp) || 0);
     st.bestRate = Math.max(0, Number(st.bestRate) || 0);

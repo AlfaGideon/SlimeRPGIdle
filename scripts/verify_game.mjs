@@ -172,6 +172,12 @@ for (const w of ['spear', 'bow', 'staff']) {
   console.log('биом:', st.biome, '· монстры:', st.monsters.join(', '), '· уровень монстров', st.monsterLevel,
     '· врагов одновременно до', spawned, '· темп', st.bestRate, 'в минуту', '· материалов', mats);
   if (mats <= 0) throw new Error('с монстров должны падать материалы');
+  // материал падает тиром того биома, где идёт бой: зимой — «#2», а не «#1»
+  const keys = Object.keys(st.materials || {});
+  const wrong = keys.filter((k) => !k.includes('#'));
+  if (wrong.length) throw new Error(`материал без тира в сохранении: ${wrong.join(', ')}`);
+  const tiers = new Set(keys.map((k) => Number(k.split('#')[1])));
+  if (!tiers.has(2)) throw new Error(`в зимнем биоме должны падать материалы второго тира, есть: ${[...tiers]}`);
   if (!(st.monsterLevel > 1)) throw new Error('уровень монстров должен расти от убийств');
 }
 

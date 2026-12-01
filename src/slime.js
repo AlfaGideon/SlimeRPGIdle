@@ -3,7 +3,7 @@ import { makeBlobShadow } from './blob.js';
 import { createWeaponRig, setWeapon, idlePose, startAttack, updateWeaponRig } from './weapons.js';
 import { createModelSlime, updateModelSlime, modelAttack, modelMood, modelPoke } from './slimeModel.js';
 import { PALETTE, EYE_STYLES } from './looks.js';
-import { createCoreItem, setCoreArt, updateCoreItem } from './coreItem.js';
+import { createCoreItem, setCoreArt, updateCoreItem, updateCoreDrift } from './coreItem.js';
 
 // Слизень игрока. Два тела за одним интерфейсом:
 //  • 'model' — готовая модель public/models/blue_slime.glb (основной вариант, src/slimeModel.js):
@@ -145,6 +145,9 @@ function createJellySlime({ highQuality, color = 'green', eyeStyle = 'forest' })
   const coreItem = createCoreItem({ art: '', size: 0.66, depth: 0.15 });
   core.add(coreItem);
   core.position.set(0, 0.9, 0);
+  // ядро плавает в желе: база и предел, дальше которого не уходит
+  core.userData.basePos = { x: 0, y: 0.9, z: 0 };
+  core.userData.driftRadius = 0.2;
   pivot.add(core);
 
   const bubbleGeo = new THREE.SphereGeometry(1, 10, 8);
@@ -337,19 +340,15 @@ export function setSlimeCore(sl, art) {
   if (sl.coreArt === next) return;
   sl.coreArt = next;
   setCoreArt(sl.coreItem, next);
+  // пустая ячейка светится шариком, с предметом — шарик уступает место предмету
   if (sl.coreSocket) sl.coreSocket.visible = !next;
-  if (sl.isModel && sl.mat) {
-    // тело модели непрозрачное: чуть отпускаем его, чтобы предмет было видно внутри
-    sl.mat.transparent = !!next;
-    sl.mat.opacity = next ? 0.9 : 1;
-    sl.mat.needsUpdate = true;
-  }
 }
 
 export function slimeCoreArt(sl) { return sl ? sl.coreArt || '' : ''; }
 
 export function updateSlime(sl, dt, t, vel) {
   if (sl.coreItem) updateCoreItem(sl.coreItem, dt, t);
+  if (sl.core) updateCoreDrift(sl.core, dt, t, vel || { x: 0, z: 0 });
   if (sl.isModel) {
     updateModelSlime(sl, dt, t, vel);
     return;
@@ -422,8 +421,8 @@ export function updateSlime(sl, dt, t, vel) {
   }
 
   // ядро и пузыри внутри, с запаздыванием
-  sl.core.position.set(-s.ox * 0.5, 0.9 + Math.sin(t * 2) * 0.08, -s.oz * 0.5);
-  sl.core.rotation.y += dt * 0.6;
+  // ядро живёт по своей физике (updateCoreDrift в начале кадра): здесь только поджимаем
+  // его базу вместе с телом, чтобы оно не отставало от самой фигуры
   for (const b of sl.bubbles) {
     b.a += dt * b.spd;
     b.m.position.set(

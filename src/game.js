@@ -6,6 +6,7 @@ import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt } from './equipment.js';
+import { biomeTier, matKey } from './materials.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
 
@@ -460,7 +461,11 @@ export class Game {
     this.state.xp += e.t.xp;
     // материал с монстра — задел под будущие предметы и их улучшение
     this.state.materials = this.state.materials || {};
-    if (e.t.mat) this.state.materials[e.t.mat] = (this.state.materials[e.t.mat] || 0) + 1;
+    // трофей идёт тиром того биома, где убили: икра из лугов ≠ икра из пустошей
+    if (e.t.mat) {
+      const key = matKey(e.t.mat, biomeTier(this.state.biome));
+      this.state.materials[key] = (this.state.materials[key] || 0) + 1;
+    }
     this.killLog.push(this.time);
     const rate = this.killsPerMinute();
     this.state.bestRate = Math.max(this.state.bestRate || 0, rate);
