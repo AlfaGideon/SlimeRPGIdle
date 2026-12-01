@@ -1,7 +1,9 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
-import { SLOTS, SLOT_MAX, slotCost, slotTier, slotBonusText, canAfford } from './equipment.js';
+import {
+  SLOTS, SLOT_MAX, slotCost, slotTier, slotBonusText, canAfford, itemArt,
+} from './equipment.js';
 import { PALETTE } from './looks.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
@@ -222,9 +224,13 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       const level = st.slots[s.id] || 0;
       const locked = lvl < s.unlock;
       const ready = !locked && canAfford(st, s);
+      // картинка предмета: у пустой ячейки она бледная, у закрытой — замок
+      const face = locked
+        ? '<span class="slot-ico">🔒</span>'
+        : `<img class="slot-art${level ? '' : ' ghost'}" src="${itemArt(s)}" alt="${s.title}" draggable="false" />`;
       return `<button class="slot${s.id === pickedSlot ? ' on' : ''}${locked ? ' locked' : ''}${ready ? ' ready' : ''}"`
         + ` data-slot="${s.id}" style="--x:${s.x}%;--y:${s.y}%" aria-label="${s.title}">`
-        + `<span class="slot-ico">${locked ? '🔒' : s.icon}</span>`
+        + `${face}`
         + `<span class="slot-lvl">${locked ? s.unlock : (level || '—')}</span></button>`;
     }).join('');
     dollEl.innerHTML = dollFigure(hex) + slots;
@@ -259,7 +265,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     slotCardEl.innerHTML = `
       <div class="sc-head">
-        <span class="sc-ico">${slot.icon}</span>
+        <img class="sc-art${level ? '' : ' ghost'}" src="${itemArt(slot)}" alt="${slot.title}" draggable="false" />
         <span class="sc-titles">
           <b>${slot.title}</b>
           <span>${level ? `${slot.item} · ур. ${level}` : 'пустая ячейка'}</span>
