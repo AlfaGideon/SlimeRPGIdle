@@ -1,0 +1,69 @@
+name: Build GLB viewer APK
+
+# Отдельное приложение «GLB Viewer»: открывает .glb/.gltf файлы на телефоне.
+# Собирается из glb-app/ (свой appId ru.slimerpg.glbviewer), игра и её APK не затрагиваются.
+# Модули three.js берутся из npm и кладутся внутрь APK, интернет на телефоне не нужен.
+
+on:
+  push:
+    branches: [arena/a18369b2-slimerpgidle]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Prepare viewer app
+        working-directory: glb-app
+        run: |
+          cp ../package.json ../package-lock.json .
+          npm ci
+          mkdir -p www/lib/addons
+          cp node_modules/three/build/three.module.js www/lib/
+          cp -r node_modules/three/examples/jsm/. www/lib/addons/
+          rm -rf android && cp -r ../android android
+          # Отдельный applicationId; namespace и код остаются прежними, чтобы не ломать сборку
+          sed -i 's/applicationId "ru.slimerpg.idle"/applicationId "ru.slimerpg.glbviewer"/' android/app/build.gradle
+          sed -i 's#<string name="app_name">.*</string>#<string name="app_name">GLB Viewer</string>#' android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="title_activity_main">.*</string>#<string name="title_activity_main">GLB Viewer</string>#' android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="package_name">.*</string>#<string name="package_name">ru.slimerpg.glbviewer</string>#' android/app/src/main/res/values/strings.xml
+          sed -i 's#<string name="custom_url_scheme">.*</string>#<string name="custom_url_scheme">ru.slimerpg.glbviewer</string>#' android/app/src/main/res/values/strings.xml
+          npx cap sync android
+      - name: Prepare signing key
+        env:
+          ANDROID_SIGNING_SEED: ${{ secrets.ANDROID_SIGNING_SEED }}
+        run: |
+          if [ -z "$ANDROID_SIGNING_SEED" ]; then
+            echo "::warning::Секрет ANDROID_SIGNING_SEED не задан: APK подписан отладочным ключом, обновления поверх установленной версии не встанут"
+            exit 0
+          fi
+          python3 -m pip install -q cryptography
+          python3 scripts/make_keystore.py "$RUNNER_TEMP/release.p12"
+      - name: Build APK
+        working-directory: glb-app/android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease -Pvc=${{ github.run_number }}
+      - name: Rename APK
+        run: cp glb-app/android/app/build/outputs/apk/release/app-release*.apk GLBViewer.apk
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: glb-apk-${{ github.run_number }}
+          name: GLB Viewer ${{ github.run_number }}
+          files: GLBViewer.apk
+          make_latest: false

@@ -1,0 +1,5 @@
+node_modules/
+android/
+package.json
+package-lock.json
+www/lib/
