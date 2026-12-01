@@ -25,6 +25,8 @@ export function newState() {
     xp: 0,
     level: 1,
     kills: 0,
+    totalDamage: 0,
+    playTime: 0,
     levels: { dmg: 0, rate: 0, speed: 0, hp: 0, gold: 0 },
     lastSeen: Date.now(),
   };
@@ -79,4 +81,31 @@ export function offlineGold(state, seconds) {
   const sec = Math.min(seconds, MAX_OFFLINE_SEC);
   const rate = 0.1 * derive(state).goldMult * (1 + (state.level - 1) * 0.05);
   return Math.floor(sec * rate);
+}
+
+// ---------- настройки (хранятся отдельно от прогресса) ----------
+
+export const SETTINGS_KEY = 'slime3d-idle-settings-v1';
+
+export function defaultSettings() {
+  // на слабых устройствах можно переключить на «низкое» в настройках
+  const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
+  return { quality: weak ? 'low' : 'high', shake: true, damageNumbers: true };
+}
+
+export function loadSettings() {
+  try {
+    const raw = localStorage.getItem(SETTINGS_KEY);
+    return { ...defaultSettings(), ...(raw ? JSON.parse(raw) : {}) };
+  } catch {
+    return defaultSettings();
+  }
+}
+
+export function saveSettings(settings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    /* без хранилища настройки работают до перезагрузки */
+  }
 }

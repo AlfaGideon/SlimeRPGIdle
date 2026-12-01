@@ -1,54 +1,130 @@
-import { UPGRADES, upgradeCost, xpNeeded } from './state.js';
+import { UPGRADES, upgradeCost, xpNeeded, derive } from './state.js';
 
-// DOM-интерфейс: верхняя панель, панель улучшений, всплывающие числа и уведомления.
-export function createUI({ onBuy, onReset }) {
+// DOM-интерфейс: верхняя панель, настройки, нижнее меню с вкладками и лист, рывок, всплывающие числа.
+export function createUI({ onBuy, onReset, onDash, onSettings }) {
   const $ = (id) => document.getElementById(id);
+  const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
+
+  // ----- улучшения (горизонтальные карточки) -----
   const upgradesEl = $('upgrades');
   const rows = {};
-
   for (const u of UPGRADES) {
-    const row = document.createElement('div');
-    row.className = 'upgrade';
-    row.innerHTML = `
+    const card = document.createElement('div');
+    card.className = 'upgrade';
+    card.innerHTML = `
       <div class="u-head"><span>${u.title}</span><span class="u-lvl"></span></div>
       <div class="u-desc">${u.desc}</div>
       <button class="u-buy"></button>`;
-    row.querySelector('.u-buy').addEventListener('click', () => onBuy(u.id));
-    upgradesEl.appendChild(row);
-    rows[u.id] = row;
+    card.querySelector('.u-buy').addEventListener('click', () => onBuy(u.id));
+    upgradesEl.appendChild(card);
+    rows[u.id] = card;
   }
 
+  // ----- вкладки и лист -----
+  const sheet = $('sheet');
+  const panes = { upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp') };
+  let activeTab = 'fight';
+
+  function setTab(tab) {
+    if (tab === 'fight' || tab === activeTab) {
+      activeTab = 'fight';
+      sheet.classList.add('hidden');
+    } else {
+      activeTab = tab;
+      sheet.classList.remove('hidden');
+      for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
+    }
+    for (const b of document.querySelectorAll('.tab')) {
+      b.classList.toggle('active', b.dataset.tab === activeTab || (activeTab === 'fight' && b.dataset.tab === 'fight'));
+    }
+  }
+  for (const b of document.querySelectorAll('.tab')) {
+    b.addEventListener('click', () => setTab(b.dataset.tab));
+  }
+  setTab('fight');
+
+  // ----- рывок -----
+  const dashBtn = $('dashBtn');
+  dashBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    onDash();
+  });
+
+  // ----- настройки -----
+  const settingsEl = $('settings');
+  $('settingsBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    settingsEl.classList.toggle('hidden');
+  });
+  document.addEventListener('pointerdown', (e) => {
+    if (!settingsEl.classList.contains('hidden') && !e.target.closest('.settings-wrap')) {
+      settingsEl.classList.add('hidden');
+    }
+  });
   $('reset').addEventListener('click', () => {
     if (confirm('Точно начать заново? Прогресс будет потерян.')) onReset();
   });
+  for (const b of document.querySelectorAll('#setQuality button')) {
+    b.addEventListener('click', () => onSettings({ quality: b.dataset.v }));
+  }
+  $('setShake').addEventListener('change', (e) => onSettings({ shake: e.target.checked }));
+  $('setNumbers').addEventListener('change', (e) => onSettings({ damageNumbers: e.target.checked }));
 
+  function syncSettings(s) {
+    for (const b of document.querySelectorAll('#setQuality button')) {
+      b.classList.toggle('on', b.dataset.v === s.quality);
+    }
+    $('setShake').checked = s.shake;
+    $('setNumbers').checked = s.damageNumbers;
+  }
+
+  // ----- обновление -----
   const popups = [];
   const popLayer = $('popups');
   const toastEl = $('toast');
   let toastTimer = null;
 
-  function refresh(state, stats, hp) {
+  function refresh(state, stats, hp, dashProgress) {
     $('lvl').textContent = state.level;
-    const need = xpNeeded(state.level);
-    $('xpText').textContent = `Опыт ${state.xp} / ${need}`;
-    $('xpFill').style.width = `${Math.min(100, (state.xp / need) * 100)}%`;
-    $('hpText').textContent = `${Math.ceil(hp)} / ${stats.hpMax}`;
+    $('hpText').textContent = `${Math.ceil(hp)}/${stats.hpMax}`;
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
-    $('gold').textContent = Math.floor(state.gold).toLocaleString('ru-RU');
-    $('kills').textContent = `побед: ${state.kills}`;
+    $('xpFill').style.width = `${Math.min(100, (state.xp / xpNeeded(state.level)) * 100)}%`;
+    $('gold').textContent = fmt(state.gold);
+
+    dashBtn.classList.toggle('ready', dashProgress <= 0);
+    dashBtn.style.setProperty('--p', String(dashProgress));
 
     for (const u of UPGRADES) {
       const level = state.levels[u.id] || 0;
       const cost = upgradeCost(u, level);
-      const row = rows[u.id];
-      row.querySelector('.u-lvl').textContent = `ур. ${level}`;
-      const btn = row.querySelector('.u-buy');
-      btn.textContent = `Купить за ${cost.toLocaleString('ru-RU')} 🪙`;
+      const card = rows[u.id];
+      card.querySelector('.u-lvl').textContent = `ур. ${level}`;
+      const btn = card.querySelector('.u-buy');
+      btn.textContent = `${fmt(cost)} 🪙`;
       btn.disabled = state.gold < cost;
     }
+
+    if (activeTab === 'stats') renderStats(state, stats);
   }
 
-  // pos — THREE.Vector3 в мировых координатах; элемент следует за ним на экране.
+  function renderStats(state, stats) {
+    const mins = Math.floor(state.playTime / 60);
+    const rowsData = [
+      ['Уровень', `${state.level} (опыт ${state.xp}/${xpNeeded(state.level)})`],
+      ['Урон за удар', stats.dmg],
+      ['Скорость атаки', `${(1 / stats.attackInterval).toFixed(2)} уд/с`],
+      ['Максимум HP', stats.hpMax],
+      ['Скорость', stats.speed.toFixed(1)],
+      ['Бонус золота', `×${stats.goldMult.toFixed(2)}`],
+      ['Побед', state.kills],
+      ['Нанесено урона', fmt(state.totalDamage)],
+      ['Время в игре', `${Math.floor(mins / 60)} ч ${mins % 60} мин`],
+    ];
+    $('statsList').innerHTML = rowsData
+      .map(([k, v]) => `<div class="list-row"><span>${k}</span><span>${v}</span></div>`)
+      .join('');
+  }
+
   function popup(pos, text, cls) {
     const el = document.createElement('div');
     el.className = `pop ${cls}`;
@@ -83,5 +159,5 @@ export function createUI({ onBuy, onReset }) {
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
   }
 
-  return { refresh, popup, updatePopups, toast };
+  return { refresh, popup, updatePopups, toast, syncSettings };
 }
