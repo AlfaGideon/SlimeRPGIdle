@@ -794,3 +794,14 @@ html, body {
 @keyframes sweep { from { transform: translateX(-120%); } to { transform: translateX(300%); } }
 @keyframes run { 0% { left: 0; } 50% { left: calc(100% - 40px); } 100% { left: 0; } }
 @keyframes squish { from { transform: scale(1.12, .9); } to { transform: scale(.94, 1.08); } }
+
+/* кнопка play/pause вращения подиума */
+.spin-btn {
+  position: absolute; top: 8px; right: 8px; z-index: 2;
+  width: 34px; height: 34px; border-radius: 50%;
+  border: 1px solid rgba(217,164,65,.7); background: rgba(20,14,8,.7);
+  color: #f0d78c; font-size: 14px; line-height: 1; cursor: pointer;
+}
+.spin-btn:active { transform: translateY(1px); }
+
+.podium-card { position: relative; }

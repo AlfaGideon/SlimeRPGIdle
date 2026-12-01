@@ -214,13 +214,17 @@ export function createPodium(canvas, renderer) {
       // инерция после вращения, затем медленное авто-вращение
       podium.sl.pivot.rotation.y += podium.yawVel * dt;
       podium.yawVel *= Math.exp(-dt * 3);
-      if (Math.abs(podium.yawVel) < 0.05) podium.sl.pivot.rotation.y += dt * 0.35;
+      if (Math.abs(podium.yawVel) < 0.05 && podium.spin) podium.sl.pivot.rotation.y += dt * 0.35;
     }
     runes.rotation.z += dt * 0.18;
     updateSlime(sl, dt, podium.t, ZERO);
   };
 
   podium.render = () => renderer.render(scene, camera);
+
+  // авто-вращение: play/pause (по умолчанию включено)
+  podium.spin = true;
+  podium.setSpin = (on) => { podium.spin = on; };
 
   podium.setActive = (on) => {
     podium.active = on;
