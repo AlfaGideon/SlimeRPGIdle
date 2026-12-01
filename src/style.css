@@ -1390,3 +1390,77 @@ html, body {
 
 /* шестерёнка настроек: PNG из кита, без подложки */
 .hud-medal img[src*="gear"] { width: clamp(26px, 7.5vw, 32px); height: clamp(26px, 7.5vw, 32px); object-fit: contain; }
+
+/* =========================================================
+   UI-кит: элементы из src/ui/kit подключены на места
+   ========================================================= */
+/* стрелки выбора класса и оружия — PNG, без CSS-шеврона */
+#prevItem, #nextItem {
+  width: clamp(44px, 12vw, 54px);
+  height: clamp(44px, 12vw, 54px);
+  border: 0;
+  border-radius: 0;
+  background: none center / 100% 100% no-repeat;
+  box-shadow: none;
+  padding: 0;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
+}
+#prevItem { background-image: url("./ui/kit/arrow_left.png"); }
+#nextItem { background-image: url("./ui/kit/arrow_right.png"); }
+#prevItem .chev, #nextItem .chev { display: none; }
+#prevItem:active, #nextItem:active { transform: scale(0.92); }
+
+/* кнопка подиума: play и пауза — отдельные PNG, переключаются классом paused */
+.spin-btn {
+  width: 40px; height: 40px;
+  border: 0;
+  border-radius: 0;
+  background: url("./ui/kit/btn_pause.png") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.5));
+}
+.spin-btn.paused { background-image: url("./ui/kit/btn_play.png"); }
+.spin-btn .pp { display: none; }
+
+/* кнопка «назад» в разделах — PNG-рамка, текст поверх */
+.page-back {
+  height: 40px;
+  min-width: 96px;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 0;
+  background: url("./ui/kit/btn_back.png") center / 100% 100% no-repeat;
+  color: #f2d38a;
+  text-shadow: 0 1px 0 #1d1008;
+  box-shadow: none;
+}
+
+/* вкладки нижнего меню: рамка-PNG, активная — светящаяся */
+.hud-dock .hud-medal.tab {
+  width: clamp(52px, 15vw, 62px);
+  height: clamp(52px, 15vw, 62px);
+  border: 0;
+  border-radius: 0;
+  background: url("./ui/kit/tab_frame.png") center / 100% 100% no-repeat;
+  box-shadow: none;
+  filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.55));
+}
+.hud-dock .hud-medal.tab.active,
+.hud-dock .hud-medal.tab[aria-pressed="true"] {
+  background-image: url("./ui/kit/tab_active.png");
+}
+.hud-dock .hud-medal.tab img { width: 72%; height: 72%; margin: 14%; object-fit: contain; }
+
+/* основная и красная кнопки — PNG-рамки с текстом поверх */
+.btn-main, .btn-danger {
+  border: 0;
+  border-radius: 0;
+  outline: none;
+  box-shadow: none;
+  background-color: transparent;
+  background-image: url("./ui/kit/btn_primary.png");
+  background-size: 100% 100%;
+  background-repeat: no-repeat;
+  color: #f2d38a;
+  text-shadow: 0 1px 0 #1d1008;
+}
+.btn-danger { background-image: url("./ui/kit/btn_danger.png"); }
