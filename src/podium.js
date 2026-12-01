@@ -53,13 +53,13 @@ export function createPodium(canvas, renderer) {
   camera.lookAt(0, 1.7, 0);
 
   scene.add(new THREE.HemisphereLight(0xcfd9e6, 0x2a2118, 0.9));
-  const key = new THREE.DirectionalLight(0xffe2b0, 2.4);
+  const key = new THREE.DirectionalLight(0xffffff, 2.2);
   key.position.set(3, 9, 6);
   scene.add(key);
   const rim = new THREE.PointLight(0x7fd6ff, 8, 16);
   rim.position.set(-4, 3.5, -3);
   scene.add(rim);
-  const warm = new THREE.PointLight(0xffb060, 4, 10);
+  const warm = new THREE.PointLight(0xffffff, 1.5, 12);
   warm.position.set(3, 2, 3);
   scene.add(warm);
 
@@ -112,7 +112,8 @@ export function createPodium(canvas, renderer) {
   function build() {
     if (podium.sl) scene.remove(podium.sl.root);
     const yaw = podium.sl ? podium.sl.pivot.rotation.y : 0;
-    podium.sl = createSlime({ highQuality: true, color: CLASS_COLOR[podium.look.cls] || 'green' });
+    // на подиуме без прозрачного преломления: иначе тёмный фон окрашивает слизня в коричневый
+    podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green' });
     setWeapon(podium.sl, podium.look.weapon);
     podium.sl.root.position.y = 1.02;
     podium.sl.pivot.rotation.y = yaw;
