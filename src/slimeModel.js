@@ -45,6 +45,118 @@ function recolorBody(geo, pal) {
   attr.needsUpdate = true;
 }
 
+
+// ---------- руки-псевдоподии из вершин самой модели ----------
+// Тело тянет участок своей поверхности к кисти: вершинный шейдер смещает точки
+// в радиусе R вокруг «плеча» вдоль направления на кисть. Так рука — продолжение
+// той же геометрии и того же материала, без отдельных трубок и шариков.
+// Те же uniforms получает depth-материал, поэтому тень повторяет форму руки.
+
+const ARM_R = 0.42;         // радиус участка поверхности, который вытягивается
+const ARM_POW = 1.8;        // насколько узко сходится псевдоподия к кончику
+
+const ARM_PARS = `
+uniform vec3 uArmO1; uniform vec3 uArmD1; uniform float uArmL1; uniform float uArmB1;
+uniform vec3 uArmO2; uniform vec3 uArmD2; uniform float uArmL2; uniform float uArmB2;
+uniform float uArmR; uniform float uArmP;
+float armWeight(vec3 p, vec3 o) {
+  return pow(1.0 - smoothstep(0.0, uArmR, distance(p, o)), uArmP);
+}
+vec3 armShift(vec3 p) {
+  vec3 q = p + uArmD1 * (uArmL1 * clamp(armWeight(p, uArmO1) * uArmB1, 0.0, 1.15));
+  q += uArmD2 * (uArmL2 * clamp(armWeight(p, uArmO2) * uArmB2, 0.0, 1.15));
+  return q;
+}
+`;
+
+function makeArmUniforms() {
+  return {
+    uArmO1: { value: new THREE.Vector3() },
+    uArmD1: { value: new THREE.Vector3(1, 0, 0) },
+    uArmL1: { value: 0 },
+    uArmB1: { value: 1 },
+    uArmO2: { value: new THREE.Vector3() },
+    uArmD2: { value: new THREE.Vector3(-1, 0, 0) },
+    uArmL2: { value: 0 },
+    uArmB2: { value: 1 },
+    uArmR: { value: ARM_R },
+    uArmP: { value: ARM_POW },
+  };
+}
+
+// material: тело/глянец/румянец. normals: у depth-материала нормалей нет.
+function patchArmShader(material, uniforms, normals) {
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace('#include <common>', '#include <common>\n' + ARM_PARS)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\n  transformed = armShift(transformed);');
+    if (normals) {
+      shader.vertexShader = shader.vertexShader.replace(
+        '#include <beginnormal_vertex>',
+        `#include <beginnormal_vertex>
+  float aw1 = armWeight(position, uArmO1) * step(0.0001, uArmL1);
+  float aw2 = armWeight(position, uArmO2) * step(0.0001, uArmL2);
+  objectNormal = normalize(objectNormal + uArmD1 * aw1 * 0.9 + uArmD2 * aw2 * 0.9 + vec3(1e-4));`
+      );
+    }
+  };
+  material.needsUpdate = true;
+}
+
+const _vHand = new THREE.Vector3();
+const _vHandB = new THREE.Vector3();
+const _vOrigin = new THREE.Vector3();
+const _vDir = new THREE.Vector3();
+
+// кисть (мировые координаты) -> локальные координаты тела -> uniforms руки
+function setArm(uni, which, mesh, worldHand, boost) {
+  mesh.updateWorldMatrix(true, false); // кисть — из другой ветки сцены, матрицы держим свежими
+  const local = mesh.worldToLocal(_vHand.copy(worldHand));
+  const side = local.x >= 0 ? 1 : -1;
+  // плечо — на боку тела, чуть в сторону кисти по глубине
+  _vOrigin.set(0.9 * side, 0.58, THREE.MathUtils.clamp(local.z * 0.35, -0.35, 0.35));
+  _vDir.subVectors(local, _vOrigin);
+  const len = _vDir.length();
+  const o = uni[`uArmO${which}`].value;
+  const d = uni[`uArmD${which}`].value;
+  if (len < 0.08) {
+    uni[`uArmL${which}`].value = 0;
+    return;
+  }
+  o.copy(_vOrigin);
+  d.copy(_vDir).divideScalar(_vDir.length());
+  uni[`uArmL${which}`].value = len;
+  uni[`uArmB${which}`].value = boost;
+}
+
+// кадровое обновление рук: кисти -> вершины тела
+function updateArms(sl) {
+  const uni = sl.armUniforms;
+  const mesh = sl.skinMesh;
+  if (!uni || !mesh) return;
+  setArm(uni, 1, mesh, sl.hand.getWorldPosition(_vHandB), sl.armBoost);
+  // вторая псевдоподия не растёт: лук держит одна рука, тетиву тянет сама поза.
+  // (второй рукой у лука тянет только старая тубусная рига желе)
+  uni.uArmL2.value = 0;
+}
+
+// ближайшая к плечу точка поверхности: нужна, чтобы кончик руки дошёл до кисти
+function nearestSurface(mesh, x) {
+  const pos = mesh.geometry.attributes.position;
+  let best = Infinity;
+  for (let i = 0; i < pos.count; i++) {
+    const dx = pos.getX(i) - x;
+    const dy = pos.getY(i) - 0.55;
+    const dz = pos.getZ(i) - 0.05;
+    const d = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    if (d < best) best = d;
+  }
+  return best;
+}
+
+const armFalloff = (d, r = ARM_R) => 1 - THREE.MathUtils.smoothstep(d, 0, r);
+
 export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle = 'forest' } = {}) {
   const src = getModel('blueSlime');
   if (!src || !src.scene) return null;
@@ -67,6 +179,8 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   };
   const iris = new THREE.Color((EYE_STYLES[eyeStyle] || EYE_STYLES.forest).iris);
   let bodyMat = null;
+  const skinMeshes = [];   // тело без лица: сюда вешается псевдоподия и своя тень
+  const armUniforms = makeArmUniforms();
 
   model.traverse((o) => {
     if (!o.isMesh) return;
@@ -85,6 +199,8 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
       if (isIrisGray(m.color)) tint(m, iris);
       return;
     }
+    skinMeshes.push(o);
+    patchArmShader(o.material, armUniforms, true);
     if (o.material.name === 'body' || o.material.vertexColors) {
       // своя копия геометрии, иначе перекрасится и общий шаблон
       o.geometry = o.geometry.clone();
@@ -139,6 +255,24 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   const box2 = new THREE.Box3().setFromObject(model);
   model.position.y -= box2.min.y + GROUND_SINK;
 
+  // тень повторяет вытянутые руки: тот же смещающий код в depth-материале
+  const armDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking });
+  patchArmShader(armDepth, armUniforms, false);
+  for (const m of skinMeshes) m.customDepthMaterial = armDepth;
+
+  // рука выходит за габариты меша: держим запас в boundingSphere, иначе её отсечёт фрустум
+  for (const m of skinMeshes) {
+    if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+    if (m.geometry.boundingSphere) m.geometry.boundingSphere.radius += 1.2;
+  }
+
+  // усиление руки: кончик участка должен дойти ровно до кисти, поэтому делим
+  // на вес ближайшей к плечу точки поверхности
+  const bodyMesh = skinMeshes.find((m) => m.material === bodyMat) || skinMeshes[0];
+  const dNear = bodyMesh ? nearestSurface(bodyMesh, 0.9) : 0.15;
+  // ближняя к плечу точка поверхности должна доехать до кисти — с запасом на кончик
+  const armBoost = 1.06 / Math.pow(Math.max(0.2, armFalloff(dNear)), ARM_POW);
+
   const blob = makeBlobShadow(3.6);
   root.add(blob);
 
@@ -169,6 +303,10 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
     actions,
     faceMask,
     faceParts,
+    skinMesh: bodyMesh,
+    armUniforms,
+    armBoost,
+    armDepth,
     s: {
       phase: Math.random() * Math.PI * 2,
       thrust: 0,
@@ -203,15 +341,19 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
       if (o.isMesh && o.material && o.material.dispose) o.material.dispose();
     });
     armMat.dispose();
+    armDepth.dispose();
   };
   createWeaponRig(sl, pivot, armMat, {
+    arms: false,                  // руки тянем из вершин тела, а не трубками
     rigY: 0.55,
     rigScale: 0.9,
-    reach: 1.0,
+    reach: 0.95,
+    poseScale: [0.85, 0.6, 0.9],
+    handYOffset: 0.3,
     anchor: 0.5,
     anchorY: 0.15,
     anchorZ: 0.04,
-    idle2: [-2.0, 0.4, 0.2],
+    idle2: [-1.05, 0.35, 0.15],
   });
   return sl;
 }
@@ -343,6 +485,8 @@ export function updateModelSlime(sl, dt, t, vel) {
 
   // оружие: покачивание в покое, дуга/выпад в атаке
   updateWeaponRig(sl, dt, t);
+  // руки-псевдоподии тянутся из тела к кистям
+  updateArms(sl);
 
   // вспышка урона: подсвечиваем тело
   if (sl.mat && sl.mat.emissive) {
