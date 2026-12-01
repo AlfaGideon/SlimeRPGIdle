@@ -31,63 +31,68 @@ export const EYE_STYLES = {
   amethyst: { iris: '#a477ff', deep: '#2c1758', glow: '#f1e6ff' },
 };
 const eyeTexCache = {};
-function makeAnimeEyeTexture(id) {
-  if (eyeTexCache[id]) return eyeTexCache[id];
-  const st = EYE_STYLES[id] || EYE_STYLES.forest;
+function eyeCanvas(draw) {
   const c = document.createElement('canvas');
   c.width = c.height = 256;
   const g = c.getContext('2d');
-  g.beginPath();
-  g.ellipse(128, 132, 112, 116, 0, 0, Math.PI * 2);
-  g.fillStyle = '#ffffff';
-  g.fill();
-  g.save();
-  g.clip();
-  const grad = g.createRadialGradient(128, 150, 14, 128, 150, 92);
-  grad.addColorStop(0, st.glow);
-  grad.addColorStop(0.35, st.iris);
-  grad.addColorStop(1, st.deep);
-  g.fillStyle = grad;
-  g.beginPath();
-  g.ellipse(128, 150, 84, 92, 0, 0, Math.PI * 2);
-  g.fill();
-  g.fillStyle = '#0b0d10';
-  g.beginPath();
-  g.ellipse(128, 152, 30, 44, 0, 0, Math.PI * 2);
-  g.fill();
-  // верхнее веко
-  g.fillStyle = 'rgba(12, 8, 6, 0.92)';
-  g.beginPath();
-  g.moveTo(0, 0);
-  g.lineTo(256, 0);
-  g.lineTo(256, 92);
-  g.quadraticCurveTo(128, 60, 0, 96);
-  g.closePath();
-  g.fill();
-  g.restore();
-  // блики
-  g.fillStyle = '#ffffff';
-  g.beginPath();
-  g.ellipse(96, 128, 22, 26, 0, 0, Math.PI * 2);
-  g.fill();
-  g.beginPath();
-  g.ellipse(150, 184, 10, 11, 0, 0, Math.PI * 2);
-  g.fill();
-  // контур белка
-  g.lineWidth = 12;
-  g.strokeStyle = '#120c08';
-  g.beginPath();
-  g.ellipse(128, 132, 112, 116, 0, 0, Math.PI * 2);
-  g.stroke();
+  draw(g);
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
-  eyeTexCache[id] = tex;
   return tex;
+}
+// три слоя глаза: белок с контуром, радужка с бликами (двигается), верхнее веко
+function eyeLayers(id) {
+  if (eyeTexCache[id]) return eyeTexCache[id];
+  const st = EYE_STYLES[id] || EYE_STYLES.forest;
+  const sclera = eyeCanvas((g) => {
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(128, 128, 112, 116, 0, 0, Math.PI * 2); g.fill();
+    g.lineWidth = 12; g.strokeStyle = '#120c08'; g.stroke();
+  });
+  const iris = eyeCanvas((g) => {
+    const grad = g.createRadialGradient(128, 128, 14, 128, 128, 96);
+    grad.addColorStop(0, st.glow); grad.addColorStop(0.35, st.iris); grad.addColorStop(1, st.deep);
+    g.fillStyle = grad;
+    g.beginPath(); g.ellipse(128, 128, 96, 98, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0b0d10';
+    g.beginPath(); g.ellipse(128, 130, 30, 46, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#ffffff';
+    g.beginPath(); g.ellipse(100, 104, 22, 26, 0, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(152, 160, 10, 11, 0, 0, Math.PI * 2); g.fill();
+  });
+  const lid = eyeCanvas((g) => {
+    g.fillStyle = 'rgba(12, 8, 6, 0.95)';
+    g.beginPath();
+    // лёгкое верхнее веко: только верхний край, без «сердитой» полосы
+    g.moveTo(0, 0); g.lineTo(256, 0); g.lineTo(256, 58);
+    g.quadraticCurveTo(128, 30, 0, 60); g.closePath(); g.fill();
+    // ресница на внешнем краю
+    g.strokeStyle = '#120c08'; g.lineWidth = 9; g.lineCap = 'round';
+    g.beginPath(); g.moveTo(236, 56); g.quadraticCurveTo(250, 74, 244, 92); g.stroke();
+  });
+  eyeTexCache[id] = { sclera, iris, lid };
+  return eyeTexCache[id];
 }
 
 function makeAnimeEye(id) {
-  const mat = new THREE.MeshBasicMaterial({ map: makeAnimeEyeTexture(id), transparent: true, depthWrite: false });
-  return new THREE.Mesh(new THREE.PlaneGeometry(0.36, 0.36), mat);
+  const t = eyeLayers(id);
+  const group = new THREE.Group();
+  const size = 0.36;
+  const mk = (tex, z, scale = 1) => {
+    const m = new THREE.Mesh(
+      new THREE.PlaneGeometry(size * scale, size * scale),
+      new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false }),
+    );
+    m.position.z = z;
+    m.renderOrder = 5;
+    return m;
+  };
+  const sclera = mk(t.sclera, 0);
+  const iris = mk(t.iris, 0.004, 0.62);
+  const lid = mk(t.lid, 0.008);
+  group.add(sclera, iris, lid);
+  group.userData.iris = iris;
+  return group;
 }
 
 export function createSlime({ highQuality, color = 'green', eyeStyle = 'forest' }) {
@@ -183,6 +188,12 @@ export function createSlime({ highQuality, color = 'green', eyeStyle = 'forest' 
   const arm = new THREE.Mesh(new THREE.BufferGeometry(), mat);
   arm.frustumCulled = false;
   rig.add(arm);
+  // вторая рука: тянет тетиву у лука, в покое висит у другого бока
+  const arm2 = new THREE.Mesh(new THREE.BufferGeometry(), mat);
+  arm2.frustumCulled = false;
+  rig.add(arm2);
+  const hand2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat);
+  rig.add(hand2);
   const glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat);
   hand.add(glove);
 
@@ -195,7 +206,7 @@ export function createSlime({ highQuality, color = 'green', eyeStyle = 'forest' 
   root.add(blob);
 
   return {
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon, arm, skirt,
+    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon, arm, arm2, hand2, skirt,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -572,6 +583,23 @@ function updateWeaponPose(sl, dt, t) {
     sl.arm.geometry.dispose();
     sl.arm.geometry = new THREE.TubeGeometry(curve, 14, 0.14, 10, false);
   }
+  if (sl.arm2) {
+    const side = px >= 0 ? 1 : -1;
+    const S2 = new THREE.Vector3(-side * 0.45, 0.25, 0.05);
+    let H2;
+    if (kind === 'bow') {
+      // лук: правая рука тянет тетиву к себе, поднимается с натяжением
+      const draw = s.draw || 0;
+      H2 = new THREE.Vector3(px * 0.3, py + 0.12, pz - 0.2 - 0.35 * draw);
+    } else {
+      // остальное оружие: вторая рука висит у бока и чуть покачивается
+      H2 = new THREE.Vector3(-side * 0.72, 0.42 + Math.sin(t * 2.2 + 1) * 0.03, 0.15);
+    }
+    const M2 = new THREE.Vector3((S2.x + H2.x) / 2 - side * 0.05, (S2.y + H2.y) / 2 - 0.2, (S2.z + H2.z) / 2);
+    sl.arm2.geometry.dispose();
+    sl.arm2.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([S2, M2, H2]), 14, 0.14, 10, false);
+    sl.hand2.position.copy(H2);
+  }
 
   // лук: натяжение тетивы и стрела
   if (kind === 'bow' && sl.bowString) {
@@ -782,6 +810,15 @@ export function updateSlime(sl, dt, t, vel) {
     e.position.set(pos[v * 3], pos[v * 3 + 1], pos[v * 3 + 2]).addScaledVector(nrm, 0.05);
     e.quaternion.setFromUnitVectors(Z, nrm);
     e.scale.set(1, blinkNow, 1);
+    // радужка смотрит по сторонам: мягкие блуждания взгляда и пульс зрачка
+    const ir = e.userData.iris;
+    if (ir) {
+      const lx = Math.sin(t * 0.7 + i * 0.4) * 0.5 + Math.sin(t * 2.3 + i) * 0.12;
+      const ly = Math.sin(t * 0.45 + i) * 0.3;
+      ir.position.set(lx * 0.07, ly * 0.06 - 0.01, 0.004);
+      const dil = 1 + Math.sin(t * 0.9 + i) * 0.06;
+      ir.scale.set(dil, dil, 1);
+    }
   });
 
   // юбка дышит и колышется вокруг основания
