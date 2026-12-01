@@ -149,14 +149,96 @@ export function createSlime({ highQuality, color = 'green' }) {
 // в системе rig (лицом слизень смотрит в +z). Порядок углов YXZ.
 
 const sMat = (c, o = {}) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55, metalness: 0.2, ...o });
-const WOOD = sMat(0x7a4f2b, { roughness: 0.85 });
-const DARK_WOOD = sMat(0x4a2e19, { roughness: 0.8 });
-const STEEL = sMat(0xc9d1d8, { roughness: 0.25, metalness: 0.85 });
-const GOLD = sMat(0xd4a93a, { roughness: 0.35, metalness: 0.7 });
-const CLOTH = sMat(0x9c2b22, { roughness: 0.7 });
+
+// Процедурные текстуры оружия: дерево с волокнами, полированный металл, кожа, золото
+function canvasTex(size, draw, repeatX = 1, repeatY = 1) {
+  const c = document.createElement('canvas');
+  c.width = c.height = size;
+  const g = c.getContext('2d');
+  draw(g, size);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(repeatX, repeatY);
+  return t;
+}
+function woodTex() {
+  return canvasTex(256, (g, n) => {
+    g.fillStyle = '#7a4f2b';
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 90; i++) {
+      g.strokeStyle = `rgba(${40 + Math.random() * 40},${20 + Math.random() * 15},10,${0.15 + Math.random() * 0.25})`;
+      g.lineWidth = 0.6 + Math.random() * 2.2;
+      const y = Math.random() * n;
+      g.beginPath();
+      g.moveTo(0, y);
+      for (let x = 0; x <= n; x += 16) g.lineTo(x, y + Math.sin(x * 0.04 + i) * 4 + (Math.random() - 0.5) * 2);
+      g.stroke();
+    }
+  }, 1, 2);
+}
+function metalTex() {
+  return canvasTex(128, (g, n) => {
+    const grad = g.createLinearGradient(0, 0, n, 0);
+    grad.addColorStop(0, '#8e989f');
+    grad.addColorStop(0.45, '#eef3f6');
+    grad.addColorStop(0.55, '#c3ccd3');
+    grad.addColorStop(1, '#6f7a82');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, n, n);
+    for (let i = 0; i < 40; i++) {
+      g.strokeStyle = `rgba(255,255,255,${Math.random() * 0.12})`;
+      g.beginPath();
+      g.moveTo(0, Math.random() * n);
+      g.lineTo(n, Math.random() * n);
+      g.stroke();
+    }
+  });
+}
+function leatherTex() {
+  return canvasTex(128, (g, n) => {
+    g.fillStyle = '#3d2716';
+    g.fillRect(0, 0, n, n);
+    g.strokeStyle = 'rgba(190,140,80,0.35)';
+    g.lineWidth = 3;
+    for (let x = 0; x <= n; x += 16) {
+      g.beginPath();
+      g.moveTo(x, 0);
+      g.lineTo(x + 10, n);
+      g.stroke();
+    }
+  }, 1, 6);
+}
+function goldTex() {
+  return canvasTex(128, (g, n) => {
+    const grad = g.createLinearGradient(0, 0, 0, n);
+    grad.addColorStop(0, '#f6dc8a');
+    grad.addColorStop(0.5, '#c9962f');
+    grad.addColorStop(1, '#8a5f1a');
+    g.fillStyle = grad;
+    g.fillRect(0, 0, n, n);
+  });
+}
+let WOOD_MAT, DARK_MAT, STEEL_MAT, GOLD_MAT, CLOTH_MAT, LEATHER_MAT;
+function materials() {
+  if (WOOD_MAT) return;
+  WOOD_MAT = new THREE.MeshStandardMaterial({ map: woodTex(), roughness: 0.75, metalness: 0 });
+  DARK_MAT = new THREE.MeshStandardMaterial({ map: woodTex(), color: 0x9a7a5a, roughness: 0.7 });
+  STEEL_MAT = new THREE.MeshStandardMaterial({ map: metalTex(), roughness: 0.28, metalness: 0.9 });
+  GOLD_MAT = new THREE.MeshStandardMaterial({ map: goldTex(), roughness: 0.32, metalness: 0.85 });
+  CLOTH_MAT = new THREE.MeshStandardMaterial({ color: 0x9c2b22, roughness: 0.8 });
+  LEATHER_MAT = new THREE.MeshStandardMaterial({ map: leatherTex(), roughness: 0.9 });
+}
+// Ленивые материалы: создаются при первом обращении, когда WebGL уже готов
+const WOOD = { get m() { materials(); return WOOD_MAT; } };
+const DARK_WOOD = { get m() { materials(); return DARK_MAT; } };
+const STEEL = { get m() { materials(); return STEEL_MAT; } };
+const GOLD = { get m() { materials(); return GOLD_MAT; } };
+const CLOTH = { get m() { materials(); return CLOTH_MAT; } };
+const LEATHER = { get m() { materials(); return LEATHER_MAT; } };
 
 function addPart(group, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
-  const m = new THREE.Mesh(geo, mat);
+  const m = new THREE.Mesh(geo, mat && mat.m ? mat.m : mat);
   m.position.set(x, y, z);
   m.rotation.set(rx, ry, rz);
   m.castShadow = true;
@@ -167,50 +249,104 @@ function addPart(group, geo, mat, x, y, z, rx = 0, ry = 0, rz = 0) {
 // Лук стоит вертикально: тетива со стороны слизня (z≈0), изгиб наружу вперёд (+z)
 function buildBow(group, sl) {
   const limbCurve = new THREE.QuadraticBezierCurve3(
-    new THREE.Vector3(0, 0.9, 0), new THREE.Vector3(0, 0, 0.62), new THREE.Vector3(0, -0.9, 0)
+    new THREE.Vector3(0, 0.95, 0), new THREE.Vector3(0, 0, 0.7), new THREE.Vector3(0, -0.95, 0)
   );
-  const limb = new THREE.Mesh(new THREE.TubeGeometry(limbCurve, 32, 0.035, 8), DARK_WOOD);
+  const limb = new THREE.Mesh(new THREE.TubeGeometry(limbCurve, 40, 0.045, 10), DARK_WOOD.m);
   limb.castShadow = true;
   group.add(limb);
-  addPart(group, new THREE.CylinderGeometry(0.06, 0.06, 0.4, 10), WOOD, 0, 0, 0.3);
-  // тетива: три точки, средняя оттягивается при натяжении
+  addPart(group, new THREE.CylinderGeometry(0.07, 0.07, 0.42, 12), LEATHER, 0, 0, 0.3);
+  addPart(group, new THREE.TorusGeometry(0.072, 0.012, 6, 14), GOLD, 0, 0.21, 0.3, Math.PI / 2, 0, 0);
+  addPart(group, new THREE.TorusGeometry(0.072, 0.012, 6, 14), GOLD, 0, -0.21, 0.3, Math.PI / 2, 0, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, 0.95, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.95, 0);
   const strGeo = new THREE.BufferGeometry();
-  strGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.9, 0, 0, 0, 0, 0, -0.9, 0], 3));
-  const string = new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xf1e8cf }));
-  group.add(string);
-  // стрела на тетиве: появляется перед выстрелом
+  strGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.95, 0, 0, 0, 0, 0, -0.95, 0], 3));
+  group.add(new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xf1e8cf })));
   const arrow = new THREE.Group();
   addPart(arrow, new THREE.CylinderGeometry(0.018, 0.018, 1.2, 6), WOOD, 0, 0, 0.35, Math.PI / 2, 0, 0);
   addPart(arrow, new THREE.ConeGeometry(0.05, 0.16, 6), STEEL, 0, 0, 0.98, Math.PI / 2, 0, 0);
+  addPart(arrow, new THREE.BoxGeometry(0.1, 0.08, 0.01), CLOTH, 0, 0, -0.2);
   arrow.visible = false;
   group.add(arrow);
   sl.bowString = strGeo;
   sl.bowArrow = arrow;
 }
 
+// Меч: клинок с долом, фигурная гарда, кожаная рукоять, самоцвет в навершии
 function buildSword(group) {
-  addPart(group, new THREE.SphereGeometry(0.07, 10, 8), GOLD, 0, -0.2, 0);
-  addPart(group, new THREE.CylinderGeometry(0.045, 0.05, 0.42, 10), DARK_WOOD, 0, 0, 0);
-  addPart(group, new THREE.BoxGeometry(0.42, 0.07, 0.1), GOLD, 0, 0.22, 0);
-  addPart(group, new THREE.BoxGeometry(0.11, 1.2, 0.03), STEEL, 0, 0.9, 0);
-  addPart(group, new THREE.ConeGeometry(0.055, 0.14, 4), STEEL, 0, 1.56, 0);
-}
-
-function buildSpear(group) {
-  addPart(group, new THREE.CylinderGeometry(0.05, 0.055, 2.7, 10), WOOD, 0, 0.55, 0);
-  addPart(group, new THREE.ConeGeometry(0.15, 0.5, 6), STEEL, 0, 2.05, 0);
-  addPart(group, new THREE.BoxGeometry(0.1, 0.16, 0.02), CLOTH, 0, -0.55, 0);
-  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.85, 0);
-}
-
-function buildStaff(group, sl) {
-  addPart(group, new THREE.CylinderGeometry(0.04, 0.05, 2.6, 8), WOOD, 0, 0.5, 0);
-  addPart(group, new THREE.TorusGeometry(0.13, 0.025, 6, 16), GOLD, 0, 1.75, 0, Math.PI / 2, 0, 0);
-  const orb = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.2, 2),
-    new THREE.MeshStandardMaterial({ color: sl.pal.glow, emissive: sl.pal.glow, emissiveIntensity: 1.6, roughness: 0.3 })
+  const shape = new THREE.Shape();
+  shape.moveTo(-0.06, 0);
+  shape.lineTo(0.06, 0);
+  shape.lineTo(0.06, 0.95);
+  shape.lineTo(0, 1.2);
+  shape.lineTo(-0.06, 0.95);
+  shape.closePath();
+  const bladeGeo = new THREE.ExtrudeGeometry(shape, { depth: 0.02, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.012, bevelSegments: 2 });
+  bladeGeo.translate(0, 0.26, -0.01);
+  const blade = new THREE.Mesh(bladeGeo, STEEL.m);
+  blade.castShadow = true;
+  group.add(blade);
+  addPart(group, new THREE.BoxGeometry(0.018, 0.9, 0.03), DARK_WOOD, 0, 0.7, 0);
+  addPart(group, new THREE.BoxGeometry(0.5, 0.07, 0.09), GOLD, 0, 0.23, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, -0.26, 0.23, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0.26, 0.23, 0);
+  addPart(group, new THREE.CylinderGeometry(0.04, 0.045, 0.42, 10), LEATHER, 0, 0, 0);
+  addPart(group, new THREE.SphereGeometry(0.075, 10, 8), GOLD, 0, -0.24, 0);
+  const gem = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.06, 0),
+    new THREE.MeshStandardMaterial({ color: 0x7ad7ff, emissive: 0x7ad7ff, emissiveIntensity: 1.2, roughness: 0.15, flatShading: true })
   );
-  orb.position.set(0, 1.95, 0);
+  gem.position.set(0, -0.24, 0);
+  group.add(gem);
+}
+
+// Копьё: древко с кожаной обмоткой, листовидный наконечник и кисть
+function buildSpear(group) {
+  addPart(group, new THREE.CylinderGeometry(0.045, 0.05, 2.8, 10), WOOD, 0, 0.5, 0);
+  addPart(group, new THREE.CylinderGeometry(0.06, 0.06, 0.42, 12), LEATHER, 0, 0, 0);
+  const prof = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12;
+    prof.push(new THREE.Vector2(Math.sin(t * Math.PI) * 0.11 * (1 - t * 0.2), t * 0.55));
+  }
+  const bladeGeo = new THREE.LatheGeometry(prof, 12);
+  bladeGeo.scale(1, 1, 0.45);
+  const blade = new THREE.Mesh(bladeGeo, STEEL.m);
+  blade.position.set(0, 1.9, 0);
+  blade.castShadow = true;
+  group.add(blade);
+  addPart(group, new THREE.CylinderGeometry(0.07, 0.06, 0.14, 10), GOLD, 0, 1.88, 0);
+  addPart(group, new THREE.CylinderGeometry(0.05, 0.05, 0.22, 8), CLOTH, 0, -0.55, 0);
+  addPart(group, new THREE.BoxGeometry(0.07, 0.3, 0.012), CLOTH, 0, -0.75, 0);
+  addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.9, 0);
+}
+
+// Посох: витой ствол, кольца, корона из ветвей и светящийся кристалл
+function buildStaff(group, sl) {
+  const helix = [];
+  for (let i = 0; i <= 60; i++) {
+    const t = i / 60;
+    const a = t * Math.PI * 10;
+    helix.push(new THREE.Vector3(Math.cos(a) * 0.075, -0.7 + t * 2.1, Math.sin(a) * 0.075));
+  }
+  group.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(helix), 120, 0.02, 6), GOLD.m));
+  addPart(group, new THREE.CylinderGeometry(0.045, 0.055, 2.9, 10), WOOD, 0, 0.6, 0);
+  addPart(group, new THREE.TorusGeometry(0.07, 0.018, 8, 16), GOLD, 0, -0.2, 0, Math.PI / 2, 0, 0);
+  addPart(group, new THREE.TorusGeometry(0.07, 0.018, 8, 16), GOLD, 0, 1.2, 0, Math.PI / 2, 0, 0);
+  for (let k = 0; k < 4; k++) {
+    const a = (k / 4) * Math.PI * 2;
+    const curve = new THREE.QuadraticBezierCurve3(
+      new THREE.Vector3(Math.cos(a) * 0.06, 2.0, Math.sin(a) * 0.06),
+      new THREE.Vector3(Math.cos(a) * 0.3, 2.25, Math.sin(a) * 0.3),
+      new THREE.Vector3(0, 2.38, 0)
+    );
+    group.add(new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.022, 6), GOLD.m));
+  }
+  const orb = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.2, 1),
+    new THREE.MeshStandardMaterial({ color: sl.pal.glow, emissive: sl.pal.glow, emissiveIntensity: 1.6, roughness: 0.2, flatShading: true })
+  );
+  orb.position.set(0, 2.2, 0);
   group.add(orb);
   sl.orb = orb;
 }
