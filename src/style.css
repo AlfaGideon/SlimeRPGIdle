@@ -763,36 +763,19 @@ html, body {
   height: 100dvh;
 }
 
-/* ---------- загрузочный экран (аниме-стиль, приглушённый) ---------- */
+/* ---------- загрузочный экран: заставка + полоса загрузки ---------- */
 .boot {
   position: fixed; inset: 0; z-index: 100;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
-  background: radial-gradient(ellipse at 50% 30%, #1e2a3a 0%, #0c1118 70%, #06080c 100%);
+  display: flex; flex-direction: column; align-items: center; justify-content: flex-end;
+  background: #0c1118 center / cover no-repeat;
   color: #e9e1c8; overflow: hidden; transition: opacity .6s ease;
+  padding-bottom: max(56px, env(safe-area-inset-bottom));
 }
 .boot.done { opacity: 0; pointer-events: none; }
-.boot-glow {
-  position: absolute; width: 70vmin; height: 70vmin; border-radius: 50%;
-  background: radial-gradient(circle, rgba(120,220,190,.18), transparent 65%);
-  animation: bootPulse 3.2s ease-in-out infinite;
-}
-.boot-title {
-  margin: 0; font-size: 52px; letter-spacing: 6px; font-weight: 800;
-  background: linear-gradient(180deg, #fff3c4, #d9a441 60%, #8a5f1a);
-  -webkit-background-clip: text; background-clip: text; color: transparent;
-  text-shadow: 0 0 18px rgba(255,210,120,.25);
-  filter: drop-shadow(0 3px 0 #2a1a08);
-}
-.boot-sub { margin-top: 4px; font-size: 14px; letter-spacing: 4px; opacity: .75; text-transform: uppercase; }
-.boot-slimes { position: relative; width: 300px; height: 150px; margin: 30px 0 10px; }
-.bs { position: absolute; width: 90px; height: 68px; bottom: 0; filter: drop-shadow(0 6px 10px rgba(0,0,0,.5)); }
-.bs-1 { left: 0; animation: bob 2.4s ease-in-out infinite; }
-.bs-2 { left: 105px; bottom: 26px; width: 96px; height: 72px; animation: bob 2.0s ease-in-out infinite reverse; }
-.bs-3 { left: 210px; animation: bob 2.8s ease-in-out infinite .4s; }
-.boot-bar { position: relative; width: 240px; height: 18px; margin-top: 16px; }
+.boot-bar { position: relative; width: 62%; max-width: 280px; height: 18px; }
 .boot-track {
   position: absolute; inset: 6px 0; border-radius: 6px;
-  background: rgba(255,255,255,.08); border: 1px solid rgba(217,164,65,.45);
+  background: rgba(0,0,0,.45); border: 1px solid rgba(217,164,65,.6);
   overflow: hidden;
 }
 .boot-track::after {
@@ -801,15 +784,13 @@ html, body {
   animation: sweep 1.6s linear infinite;
 }
 .boot-runner {
-  position: absolute; top: -10px; left: 0; width: 40px; height: 30px;
+  position: absolute; top: -12px; left: 0; width: 40px; height: 30px;
   animation: run 2.2s ease-in-out infinite; filter: drop-shadow(0 0 6px rgba(159,232,255,.6));
 }
 .boot-runner svg { width: 100%; height: 100%; animation: squish .5s ease-in-out infinite alternate; }
-.boot-tip { margin-top: 14px; font-size: 13px; opacity: .6; }
+.boot-tip { margin-top: 14px; font-size: 13px; opacity: .75; text-shadow: 0 1px 4px #000; }
 .set-sub { margin-top: 12px; }
 .upd-state { font-size: 13px; opacity: .85; margin: 4px 0 8px; }
-@keyframes bob { 0%,100% { transform: translateY(0) scaleY(1); } 50% { transform: translateY(-14px) scaleY(1.04); } }
-@keyframes bootPulse { 0%,100% { transform: scale(.9); opacity: .6; } 50% { transform: scale(1.05); opacity: 1; } }
 @keyframes sweep { from { transform: translateX(-120%); } to { transform: translateX(300%); } }
 @keyframes run { 0% { left: 0; } 50% { left: calc(100% - 40px); } 100% { left: 0; } }
 @keyframes squish { from { transform: scale(1.12, .9); } to { transform: scale(.94, 1.08); } }

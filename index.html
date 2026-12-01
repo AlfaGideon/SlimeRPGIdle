@@ -9,16 +9,8 @@
   <body>
     <canvas id="scene"></canvas>
 
-    <!-- загрузочный экран: показывается, пока грузятся модели -->
+    <!-- загрузочный экран: заставка с логотипом, полоса загрузки с бегущим слизнем -->
     <div id="boot" class="boot">
-      <div class="boot-glow"></div>
-      <h1 class="boot-title">Слизень</h1>
-      <div class="boot-sub">Хроники Болот</div>
-      <div class="boot-slimes" aria-hidden="true">
-        <svg viewBox="0 0 120 90" class="bs bs-1"><path d="M10 80 Q10 20 60 20 Q110 20 110 80 Z" fill="#5fe3a6"/><ellipse cx="45" cy="45" rx="7" ry="9" fill="#fff"/><ellipse cx="75" cy="45" rx="7" ry="9" fill="#fff"/><circle cx="47" cy="47" r="3.5" fill="#143"/><circle cx="77" cy="47" r="3.5" fill="#143"/><line x1="100" y1="78" x2="112" y2="8" stroke="#c9962f" stroke-width="3"/><circle cx="112" cy="6" r="5" fill="#9fe8ff"/></svg>
-        <svg viewBox="0 0 120 90" class="bs bs-2"><path d="M10 80 Q10 20 60 20 Q110 20 110 80 Z" fill="#ff7aa8"/><ellipse cx="45" cy="45" rx="7" ry="9" fill="#fff"/><ellipse cx="75" cy="45" rx="7" ry="9" fill="#fff"/><circle cx="47" cy="47" r="3.5" fill="#402"/><circle cx="77" cy="47" r="3.5" fill="#402"/><path d="M14 74 Q60 4 106 74" fill="none" stroke="#e8d7a0" stroke-width="3"/></svg>
-        <svg viewBox="0 0 120 90" class="bs bs-3"><path d="M10 80 Q10 20 60 20 Q110 20 110 80 Z" fill="#7aa8ff"/><ellipse cx="45" cy="45" rx="7" ry="9" fill="#fff"/><ellipse cx="75" cy="45" rx="7" ry="9" fill="#fff"/><circle cx="47" cy="47" r="3.5" fill="#124"/><circle cx="77" cy="47" r="3.5" fill="#124"/><path d="M60 0 L66 30 L60 26 L54 30 Z" fill="#c9d1d8"/></svg>
-      </div>
       <div class="boot-bar"><div class="boot-track"></div><div class="boot-runner"><svg viewBox="0 0 40 30"><path d="M4 26 Q4 8 20 8 Q36 8 36 26 Z" fill="#9fe8ff"/><circle cx="15" cy="18" r="2" fill="#123"/><circle cx="25" cy="18" r="2" fill="#123"/></svg></div></div>
       <div class="boot-tip">Загрузка моделей…</div>
     </div>
@@ -109,7 +101,7 @@
             </label>
             <button id="reset" class="btn-danger">Начать заново</button>
             <div class="set-title set-sub">Обновления</div>
-            <div id="updState" class="upd-state">Проверка…</div>
+            <div id="updState" class="upd-state">Нажмите «Проверить обновления», чтобы узнать о новой версии.</div>
             <button id="checkUpd" class="btn-main">Проверить обновления</button>
             <button id="reloadGame" class="btn-main">Обновить игру</button>
             <button id="dlApk" class="btn-main hidden">Скачать новую версию</button>
