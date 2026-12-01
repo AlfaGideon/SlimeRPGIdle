@@ -5,7 +5,7 @@ import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
-import { equippedCoreArt } from './equipment.js';
+import { equippedCoreArt, equippedCoreSkin } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
@@ -656,7 +656,8 @@ export class Game {
     const art = equippedCoreArt(this.state.slots);
     if (art === this.coreArt) return;
     this.coreArt = art;
-    setSlimeCore(this.slime, art);
+    // на шар натягивается непрозрачный скин предмета, а не иконка с прозрачным фоном
+    setSlimeCore(this.slime, equippedCoreSkin(this.state.slots));
   }
 
   checkLevel() {

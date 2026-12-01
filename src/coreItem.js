@@ -1,204 +1,143 @@
-// Предмет внутри слизня как объёмная вещь, а не картинка.
+// Ядро внутри слизня: объёмный предмет, а не наклейка.
 //
-// Берём PNG предмета (прозрачный фон), по его альфа-маске строим сетку-«подушку»:
-// высота точки = насколько она внутри силуэта. Передняя и задняя оболочки сходятся
-// на краю силуэта, поэтому предмет объёмный со всех сторон — его видно сквозь желе
-// и он честно крутится вместе с телом, а не поворачивается лицом к камере.
+// Форма ядра одна и та же всегда — неровный шар (сфера с мягкими вмятинами), как сгусток
+// внутри желе. Меняется только скин: картинка предмета натягивается на этот шар сферической
+// проекцией. Поэтому ядро и «постоянное», и видно с любой стороны, а не как плоская наклейка.
 //
-// Модуль нарочно разделён: `puffGeometry` — чистая функция над числовым полем,
-// её можно проверить в node без WebGL; загрузка текстуры и картинки — в браузере.
+// Модуль нарочно разделён: `coreBallGeometry` и `coreLumps` — чистые функции над числами,
+// их можно проверить в node без WebGL; загрузка текстуры — в браузере.
 
 import * as THREE from 'three';
 
-// Сколько точек по стороне у сетки ядра. 64 — хватает на силуэт и не грузит телефон.
-export const CORE_SEG = 64;
-
-// Мягкое размытие поля по сетке: без него у силуэта вертикальные стенки,
-// а с ним предмет выглядит надутым, как шоколадная конфета.
-function blurField(field, seg, passes = 2) {
-  const n = seg + 1;
-  let src = Float32Array.from(field);
-  let dst = new Float32Array(src.length);
-  for (let p = 0; p < passes; p += 1) {
-    for (let j = 0; j < n; j += 1) {
-      for (let i = 0; i < n; i += 1) {
-        let sum = 0;
-        let cnt = 0;
-        for (let dj = -1; dj <= 1; dj += 1) {
-          for (let di = -1; di <= 1; di += 1) {
-            const x = i + di;
-            const y = j + dj;
-            if (x < 0 || y < 0 || x >= n || y >= n) continue;
-            sum += src[y * n + x];
-            cnt += 1;
-          }
-        }
-        dst[j * n + i] = sum / cnt;
-      }
-    }
-    const t = src; src = dst; dst = t;
-  }
-  return src;
+// Неровность шара: три медленные волны, поэтому вмятины крупные и мягкие,
+// как у настоящего сгустка, а не шум по всей поверхности.
+export function coreLumps(x, y, z, seed = 0) {
+  const s = seed * 1.7;
+  return 1
+    + 0.075 * Math.sin(3.1 * x + 1.7 + s) * Math.cos(2.7 * y + 0.4)
+    + 0.055 * Math.sin(4.3 * z + 2.1) * Math.cos(3.7 * x + s)
+    + 0.040 * Math.cos(5.1 * y + 0.2 + s) * Math.sin(2.3 * z + 1.1);
 }
 
-function smoothstep(edge0, edge1, x) {
-  const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0 || 1)));
-  return t * t * (3 - 2 * t);
-}
-
-// Геометрия «подушки» из поля прозрачности: field — массив (seg+1)², 0..1.
-// Возвращает BufferGeometry в плоскости XY, толщина по Z.
-export function puffGeometry(field, { seg = CORE_SEG, size = 1, depth = 0.3, minAlpha = 0.08 } = {}) {
-  const n = seg + 1;
-  const soft = blurField(field, seg, 2);
-  const half = size / 2;
-  const pos = [];
-  const uv = [];
-  const profile = new Float32Array(n * n);
-
-  for (let j = 0; j < n; j += 1) {
-    for (let i = 0; i < n; i += 1) {
-      const k = j * n + i;
-      const x = (i / seg * 2 - 1) * half;
-      const y = (1 - j / seg * 2) * half;
-      const inside = smoothstep(minAlpha, minAlpha + 0.45, field[k]);
-      // профиль: у края ноль, в глубине силуэта — максимум
-      const h = depth * Math.pow(Math.max(0, soft[k]), 0.55) * inside;
-      profile[k] = h;
-      uv.push(i / seg, 1 - j / seg);
-      // передняя оболочка
-      pos.push(x, y, h);
-    }
+// Неровный шар с готовыми сферическими UV: картинка предмета ложится на него как скин.
+// SphereGeometry берём потому, что у него уже есть UV и шов продублирован —
+// текстура заворачивается без разрыва, а нормали после сглаживания гладкие.
+export function coreBallGeometry({ radius = 0.25, seg = 44, rings = 30, seed = 0 } = {}) {
+  const geo = new THREE.SphereGeometry(1, seg, rings);
+  const pos = geo.attributes.position;
+  const v = new THREE.Vector3();
+  let minR = Infinity;
+  let maxR = -Infinity;
+  for (let i = 0; i < pos.count; i += 1) {
+    v.fromBufferAttribute(pos, i);
+    if (v.lengthSq() < 1e-9) continue;                       // полюса
+    v.normalize();
+    const k = coreLumps(v.x, v.y, v.z, seed) * radius;
+    minR = Math.min(minR, k);
+    maxR = Math.max(maxR, k);
+    pos.setXYZ(i, v.x * k, v.y * k, v.z * k);
   }
-  const count = n * n;
-  // задняя оболочка — те же точки с отрицательной высотой
-  for (let k = 0; k < count; k += 1) {
-    pos.push(pos[k * 3], pos[k * 3 + 1], -profile[k]);
-  }
-
-  const idx = [];
-  const solid = (k) => profile[k] > 0.0005 || field[k] > minAlpha;
-  for (let j = 0; j < seg; j += 1) {
-    for (let i = 0; i < seg; i += 1) {
-      const a = j * n + i;
-      const b = a + 1;
-      const c = a + n;
-      const d = c + 1;
-      if (!solid(a) && !solid(b) && !solid(c) && !solid(d)) continue;
-      // перед: по часовой стрелке наружу (+Z)
-      idx.push(a, c, b, b, c, d);
-      // зад: обратный обход, наружу (−Z)
-      idx.push(count + a, count + b, count + c, count + b, count + d, count + c);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
-  geo.setIndex(idx);
+  // разворачиваем UV так, чтобы центр картинки смотрел вперёд (+Z), к камере
+  const uv = geo.attributes.uv;
+  for (let i = 0; i < uv.count; i += 1) uv.setX(i, uv.getX(i) + 0.25);
+  uv.needsUpdate = true;
+  pos.needsUpdate = true;
+  geo.userData.minRadius = minR;
+  geo.userData.maxRadius = maxR;
   geo.computeVertexNormals();
   geo.computeBoundingSphere();
   return geo;
 }
 
-// Поле прозрачности из картинки (только в браузере: нужен canvas)
-export function alphaFieldFromImage(img, seg = CORE_SEG) {
-  const n = seg + 1;
-  const canvas = document.createElement('canvas');
-  canvas.width = n;
-  canvas.height = n;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const field = new Float32Array(n * n);
-  if (!ctx) return field;
-  ctx.clearRect(0, 0, n, n);
-  ctx.drawImage(img, 0, 0, n, n);
-  const data = ctx.getImageData(0, 0, n, n).data;
-  for (let k = 0; k < n * n; k += 1) field[k] = data[k * 4 + 3] / 255;
-  return field;
-}
+// Скин по умолчанию — цвет ядра из палитры класса, без картинки
+const DEFAULT_SKIN = { color: 0x2b4f8f, glow: 0x7af0ff, map: null };
 
-const DEFAULT_ITEM = { size: 0.72, depth: 0.16, seg: CORE_SEG };
-
-// Ядро-предмет: группа, внутрь которой кладётся «подушка» с текстурой предмета.
-export function createCoreItem({ art = '', size = DEFAULT_ITEM.size, depth = DEFAULT_ITEM.depth, seg = DEFAULT_ITEM.seg } = {}) {
+// Ядро: один меш, который есть у слизня всегда. Картинка предмета — его скин.
+export function createCoreItem({ art = '', radius = 0.25, seed = 0, color, glow } = {}) {
   const group = new THREE.Group();
   group.name = 'coreItem';
 
   const material = new THREE.MeshPhysicalMaterial({
-    color: 0xffffff,
-    roughness: 0.38,
-    metalness: 0.04,
-    clearcoat: 0.9,
-    clearcoatRoughness: 0.22,
-    emissive: new THREE.Color(0x2a1508),
-    emissiveIntensity: 0.32,
-    transparent: false,
+    color: color === undefined ? DEFAULT_SKIN.color : color,
+    emissive: new THREE.Color(glow === undefined ? DEFAULT_SKIN.glow : glow),
+    emissiveIntensity: 0.3,
+    roughness: 0.5,
+    metalness: 0.05,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.3,
   });
-  // грубая заготовка, пока не приехала картинка: маленькая сфера-капля
-  const placeholder = new THREE.Mesh(new THREE.IcosahedronGeometry(size * 0.22, 2), material);
-  group.add(placeholder);
+
+  const mesh = new THREE.Mesh(coreBallGeometry({ radius, seed }), material);
+  group.add(mesh);
 
   const item = {
     group,
-    mesh: placeholder,
+    mesh,
     material,
     art: '',
-    size,
-    depth,
-    seg,
-    ready: false,
+    radius,
+    seed,
+    color: color === undefined ? DEFAULT_SKIN.color : color,
+    glow: glow === undefined ? DEFAULT_SKIN.glow : glow,
+    texture: null,
   };
-
   group.userData.coreItem = item;
-  group.visible = false;
+  group.visible = true;
+
   if (art) setCoreArt(group, art);
   return group;
 }
 
-// Сменить предмет внутри ядра: перезагружаем картинку и пересобираем сетку.
+// Сменить скин: картинка предмета натягивается на шар. Пусто — возвращается скин ядра.
 export function setCoreArt(group, art) {
   const item = group && group.userData && group.userData.coreItem;
   if (!item) return null;
   if (item.art === art) return item;
   item.art = art;
+
   if (!art) {
-    group.visible = false;
+    if (item.texture) {
+      item.texture.dispose();
+      item.texture = null;
+    }
+    item.material.map = null;
+    item.material.color.set(item.color);
+    item.material.emissive.set(item.glow);
+    item.material.emissiveIntensity = 0.3;
+    item.material.needsUpdate = true;
     return item;
   }
 
   const loader = new THREE.TextureLoader();
   loader.load(art, (tex) => {
-    if (item.art !== art) return; // пока грузилось, выбрали другой предмет
+    if (item.art !== art) return;      // пока грузилось, выбрали другой скин
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;  // шов сферической проекции
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     tex.anisotropy = 4;
-    const img = tex.image;
-    let geo;
-    if (img && img.width) {
-      geo = puffGeometry(alphaFieldFromImage(img, item.seg), {
-        seg: item.seg, size: item.size, depth: item.depth,
-      });
-    } else {
-      geo = new THREE.IcosahedronGeometry(item.size * 0.24, 3);
-    }
+    if (item.texture) item.texture.dispose();
+    item.texture = tex;
     item.material.map = tex;
+    item.material.color.set(0xffffff);  // цвет берём с картинки, а не из палитры
+    item.material.emissive.set(item.glow);
+    item.material.emissiveIntensity = 0.16;
     item.material.needsUpdate = true;
-    item.mesh.geometry.dispose();
-    item.mesh.geometry = geo;
-    item.ready = true;
-    group.visible = true;
+  }, undefined, () => {
+    // скина нет — ядро остаётся в своём цвете, игра не ломается
+    if (item.art === art) item.art = '';
   });
   return item;
 }
 
-// Плавает и медленно поворачивается: видно, что это объёмная вещь, а не наклейка.
+// Ядро медленно поворачивается: видно, что это объёмная вещь, а не наклейка.
 export function updateCoreItem(group, dt, t) {
   const item = group && group.userData && group.userData.coreItem;
   if (!item || !group.visible) return;
-  item.mesh.rotation.y += dt * 0.55;
-  item.mesh.rotation.z = Math.sin(t * 0.9) * 0.08;
+  item.mesh.rotation.y += dt * 0.42;
+  item.mesh.rotation.z = Math.sin(t * 0.9) * 0.07;
 }
 
-// Ядро живёт в жидкости: оно не висит в одной точке, а отстаёт при разгоне,
+// Ядро живёт в жидкости: не висит в одной точке, а отстаёт при разгоне,
 // догоняет и покачивается. Движение — пружина с вязким демпфированием,
 // поэтому получается «тяжёлый шарик в желе», а не линейное следование за телом.
 export function updateCoreDrift(group, dt, t, vel) {

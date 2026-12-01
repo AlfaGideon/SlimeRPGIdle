@@ -6,9 +6,9 @@ import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
   SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
-  itemArt, equippedCoreArt,
+  itemArt, itemSkin, equippedCoreArt, equippedCoreSkin,
 } from '../src/equipment.js';
-import { puffGeometry, updateCoreDrift } from '../src/coreItem.js';
+import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot } from '../src/state.js';
 import { matKey, matTitle, ownedByTier, migrateMaterials, biomeTier, tierNumeral } from '../src/materials.js';
 
@@ -329,6 +329,24 @@ check('картинки предметов на месте и с прозрач�
     const share = solid / (png.width * png.height);
     assert.ok(share > 0.15 && share < 0.8, `${slot.id}: предмет занимает ${(share * 100).toFixed(0)}% кадра`);
   }
+  // у каждого предмета есть непрозрачный скин для ядра-шара
+  for (const slot of SLOTS) {
+    const skin = itemSkin(slot);
+    assert.equal(skin, `./items/${slot.id}-skin.png`, `${slot.id}: скин рядом с иконкой`);
+    const file = new URL(`../public/${skin.slice(2)}`, import.meta.url);
+    assert.ok(existsSync(file), `${slot.id}: скин ${file.pathname} есть`);
+    const png = readPng(readFileSync(file));
+    assert.equal(png.width, png.height, `${slot.id}: скин квадратный`);
+    assert.ok(png.width >= 256, `${slot.id}: скин крупный`);
+    // на скин натягивают шар: прозрачных углов быть не должно, иначе на сфере дыры
+    for (const [x, y] of [[0, 0], [png.width - 1, 0], [0, png.height - 1], [png.width - 1, png.height - 1]]) {
+      assert.equal(png.data[(y * png.width + x) * 4 + 3], 255, `${slot.id}: угол скина непрозрачный`);
+    }
+    assert.ok(readFileSync(file).subarray(0, 512).toString('hex')
+      !== readFileSync(new URL(`../public/${itemArt(slot).slice(2)}`, import.meta.url)).subarray(0, 512).toString('hex'),
+    `${slot.id}: скин — отдельный файл, а не иконка`);
+  }
+
   // картинки разные, а не одна на всех
   const uniq = new Set(SLOTS.map((s) => readFileSync(new URL(`../public/${itemArt(s).slice(2)}`, import.meta.url)).subarray(0, 2048).toString('hex')));
   assert.equal(uniq.size, SLOTS.length, 'у каждой ячейки своя картинка');
@@ -339,62 +357,65 @@ check('картинки предметов на месте и с прозрач�
 // 12. В ячейку ядра вставляется предмет: пока уровень 0 — пусто
 check('ядро появляется только когда ячейка прокачана', () => {
   assert.equal(equippedCoreArt({ core: 0 }), '', 'пустая ячейка — без предмета');
+  assert.equal(equippedCoreSkin({ core: 0 }), '', 'без скина ядро в своём цвете');
+  assert.equal(equippedCoreSkin({ core: 2 }), './items/core-skin.png', 'с уровнем — скин пралине');
   assert.equal(equippedCoreArt({}), '', 'нет уровня — без предмета');
   assert.equal(equippedCoreArt({ core: 1 }), 'items/core.png', 'первый уровень — пралине-ядро');
   assert.equal(equippedCoreArt({ core: 20 }), 'items/core.png', 'предмет тот же на всех уровнях');
 });
 
-// 13. Картинка предмета превращается в объём: у «подушки» есть толщина по Z
-check('предмет из картинки становится объёмным мешем', () => {
-  const seg = 24;
-  const n = seg + 1;
-  const field = new Float32Array(n * n);
-  for (let j = 0; j < n; j += 1) {
-    for (let i = 0; i < n; i += 1) {
-      const x = (i / seg) * 2 - 1;
-      const y = (j / seg) * 2 - 1;
-      field[j * n + i] = x * x + y * y < 0.75 ? 1 : 0;
-    }
-  }
-  const geo = puffGeometry(field, { seg, size: 1, depth: 0.25 });
-  const pos = geo.attributes.position.array;
-  assert.ok(pos.length > 3 * 100, 'сетка не из трёх точек');
-  let zMin = Infinity;
-  let zMax = -Infinity;
-  let edgeZ = 0;
-  for (let k = 0; k < pos.length; k += 3) {
-    zMin = Math.min(zMin, pos[k + 2]);
-    zMax = Math.max(zMax, pos[k + 2]);
-    if (Math.hypot(pos[k], pos[k + 1]) > 0.45) edgeZ = Math.max(edgeZ, Math.abs(pos[k + 2]));
-  }
-  assert.ok(zMax > 0.12, `передняя оболочка выступает (${zMax.toFixed(2)})`);
-  assert.ok(zMin < -0.12, `задняя оболочка тоже есть (${zMin.toFixed(2)})`);
-  assert.ok(edgeZ < zMax, 'на краю силуэта толщина сходит на нет');
-  assert.ok(geo.index.count / 3 > 200, 'треугольников хватает на силуэт');
-  assert.ok(Number.isFinite(geo.boundingSphere.radius), 'габарит считается');
+// 13. Ядро — неровный шар, а не плоская наклейка и не сгусток-подушка
+check('ядро имеет форму неровного шара', () => {
+  const geo = coreBallGeometry({ radius: 0.25, seg: 32, rings: 20, seed: 0 });
+  const pos = geo.attributes.position;
+  assert.ok(pos.count > 500, 'сетка плотная');
 
-  // и то же самое на настоящей картинке ядра, а не на синтетическом круге
-  const png = readPng(readFileSync(new URL('../public/items/core.png', import.meta.url)));
-  const grid = 32;
-  const n2 = grid + 1;
-  const real = new Float32Array(n2 * n2);
-  for (let j = 0; j < n2; j += 1) {
-    for (let i = 0; i < n2; i += 1) {
-      const px = Math.min(png.width - 1, Math.round((i / grid) * (png.width - 1)));
-      const py = Math.min(png.height - 1, Math.round((j / grid) * (png.height - 1)));
-      real[j * n2 + i] = png.data[(py * png.width + px) * 4 + 3] / 255;
-    }
+  let minR = Infinity;
+  let maxR = -Infinity;
+  let flatZ = 0;
+  for (let i = 0; i < pos.count; i += 1) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const r = Math.hypot(x, y, z);
+    minR = Math.min(minR, r);
+    maxR = Math.max(maxR, r);
+    flatZ = Math.max(flatZ, Math.abs(z));
   }
-  const coreGeo = puffGeometry(real, { seg: grid, size: 0.66, depth: 0.15 });
-  const cpos = coreGeo.attributes.position.array;
-  let cz = 0;
-  let inside = 0;
-  for (let k = 0; k < cpos.length; k += 3) cz = Math.max(cz, Math.abs(cpos[k + 2]));
-  for (let k = 0; k < real.length; k += 1) if (real[k] > 0.5) inside += 1;
-  const share = inside / real.length;
-  assert.ok(cz > 0.05 && cz < 0.2, `толщина ядра из картинки ${cz.toFixed(3)}`);
-  assert.ok(share > 0.3 && share < 0.85, `силуэт пралине занимает ${(share * 100).toFixed(0)}% кадра`);
-  assert.ok(coreGeo.index.count / 3 > 300, 'у настоящего ядра плотная сетка');
+  // шар: со всех сторон примерно одинаково, но с мягкими вмятинами
+  assert.ok(Math.abs(flatZ - maxR) < maxR * 0.12, 'по глубине шар не сплюснут');
+  const bump = (maxR - minR) / maxR;
+  assert.ok(bump > 0.05, `поверхность неровная (перепад ${(bump * 100).toFixed(0)}%)`);
+  assert.ok(bump < 0.30, 'но не превращается в кляксу');
+  assert.ok(maxR > 0.25 * 0.85 && maxR < 0.25 * 1.15, `радиус держится около заданного (${maxR.toFixed(3)})`);
+
+  // UV есть и лежат в 0..1 — картинка натягивается как скин
+  const uv = geo.attributes.uv;
+  assert.ok(uv && uv.count === pos.count, 'у шара есть UV под скин');
+  // u сдвинут на четверть, чтобы центр картинки смотрел вперёд; текстура повторяется
+  for (let i = 0; i < uv.count; i += 97) {
+    assert.ok(uv.getX(i) >= -0.001 && uv.getX(i) <= 1.251, `u в пределах текстуры (${uv.getX(i).toFixed(2)})`);
+    assert.ok(uv.getY(i) >= -0.001 && uv.getY(i) <= 1.001, 'v в пределах текстуры');
+  }
+
+  // нормали гладкие: в каждой вершине нормаль смотрит примерно от центра
+  const nrm = geo.attributes.normal;
+  let aligned = 0;
+  for (let i = 0; i < pos.count; i += 41) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const len = Math.hypot(x, y, z) || 1;
+    const dot = (x * nrm.getX(i) + y * nrm.getY(i) + z * nrm.getZ(i)) / len;
+    if (dot > 0.75) aligned += 1;
+  }
+  assert.ok(aligned > 0, 'нормали сглажены, а не гранёные');
+
+  // форма повторяема: один и тот же seed даёт один и тот же шар
+  const a = coreLumps(0.3, -0.5, 0.8, 3);
+  const b = coreLumps(0.3, -0.5, 0.8, 3);
+  assert.equal(a, b, 'форма детерминирована');
+  assert.notEqual(coreLumps(0.3, -0.5, 0.8, 3), coreLumps(0.3, -0.5, 0.8, 7), 'разные ядра — разная форма');
 });
 
 // 13b. Ядро плавает в жидкости: отстаёт при разгоне и возвращается на место
@@ -437,11 +458,13 @@ check('ядро вставлено в оба тела слизня и синхр
   assert.ok(/createCoreItem\(/.test(slime), 'в желе-теле предмет создаётся');
   assert.ok(/createCoreItem\(/.test(model), 'в модельном теле предмет создаётся');
   assert.ok(/export function setSlimeCore/.test(slime), 'есть переключение предмета в ячейке');
-  assert.ok(/coreSocket/.test(slime), 'пустая ячейка светится, пока предмет не надет');
+  assert.ok(/createCoreItem\(\{ art: '', radius/.test(slime), 'ядро есть у слизня с самого начала');
+  assert.ok(/coreBallGeometry/.test(readFileSync(new URL('../src/coreItem.js', import.meta.url), 'utf8')), 'ядро строится как шар');
+  assert.ok(/equippedCoreSkin\(/.test(game), 'на шар натягивается скин, а не иконка с прозрачным фоном');
   assert.ok(/syncEquipment\(\)/.test(game), 'игра надевает предмет из сохранения');
   assert.ok(/syncEquipment\?\.\(\)/.test(main), 'покупка сразу надевает предмет');
   // ядро есть у обоих тел всегда, а не только с предметом
-  assert.ok(/coreSocket/.test(model), 'у модельного тела тоже есть ядро');
+  assert.ok(/createCoreItem\(\{ art: '', radius/.test(model), 'у модельного тела тоже есть ядро');
   assert.ok(/driftRadius/.test(slime) && /driftRadius/.test(model), 'у ядра задан радиус блуждания');
   assert.ok(/updateCoreDrift\(sl\.core/.test(slime), 'ядро двигается из общего обновления слизня');
   assert.ok(/opacity = 0\.86/.test(model), 'тело модели чуть просвечивает, иначе ядра не видно');

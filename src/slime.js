@@ -134,15 +134,10 @@ function createJellySlime({ highQuality, color = 'green', eyeStyle = 'forest' })
   const skirt = new THREE.Mesh(skirtGeo, skirtMat);
   pivot.add(skirt);
 
-  // Внутреннее ядро: пустая ячейка светится, а когда в неё вставлен предмет —
-  // внутри желе плавает объёмная вещь из картинки (src/coreItem.js)
+  // Внутреннее ядро: неровный шар, который есть всегда (src/coreItem.js).
+  // Пока ячейка пустая — это цвет ядра из палитры, с уровнем на шар ложится скин предмета.
   const core = new THREE.Group();
-  const coreSocket = new THREE.Mesh(
-    new THREE.IcosahedronGeometry(0.24, 3),
-    new THREE.MeshStandardMaterial({ color: pal.core, emissive: pal.glow, emissiveIntensity: 0.9, roughness: 0.4 })
-  );
-  core.add(coreSocket);
-  const coreItem = createCoreItem({ art: '', size: 0.66, depth: 0.15 });
+  const coreItem = createCoreItem({ art: '', radius: 0.25, color: pal.core, glow: pal.glow });
   core.add(coreItem);
   core.position.set(0, 0.9, 0);
   // ядро плавает в желе: база и предел, дальше которого не уходит
@@ -181,7 +176,7 @@ function createJellySlime({ highQuality, color = 'green', eyeStyle = 'forest' })
 
   Object.assign(sl, {
     isModel: false,
-    root, pivot, body, geo, base, mat, core, coreSocket, coreItem, coreArt: '', bubbles, eyes, eyeDirs, blob, skirt,
+    root, pivot, body, geo, base, mat, core, coreItem, coreArt: '', bubbles, eyes, eyeDirs, blob, skirt,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -339,9 +334,8 @@ export function setSlimeCore(sl, art) {
   const next = art || '';
   if (sl.coreArt === next) return;
   sl.coreArt = next;
+  // форма ядра не меняется — меняется только скин на нём
   setCoreArt(sl.coreItem, next);
-  // пустая ячейка светится шариком, с предметом — шарик уступает место предмету
-  if (sl.coreSocket) sl.coreSocket.visible = !next;
 }
 
 export function slimeCoreArt(sl) { return sl ? sl.coreArt || '' : ''; }
