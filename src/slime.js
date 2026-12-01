@@ -113,6 +113,13 @@ export function createSlime({ highQuality, color = 'green' }) {
   rig.add(hand);
   const weapon = new THREE.Group();
   hand.add(weapon);
+  // рука: кисть в точке хвата и предплечье от плеча (обновляется в updateWeaponPose)
+  // стальной наруч и латная перчатка: читаются и на теле, и на тёмном фоне
+  const armMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.35, metalness: 0.7 });
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1, 12), armMat);
+  rig.add(arm);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), armMat);
+  hand.add(glove);
 
   const blob = new THREE.Mesh(
     new THREE.PlaneGeometry(3.2, 3.2),
@@ -123,7 +130,7 @@ export function createSlime({ highQuality, color = 'green' }) {
   root.add(blob);
 
   return {
-    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon,
+    root, pivot, body, geo, base, mat, core, bubbles, eyes, eyeDirs, blob, rig, hand, weapon, arm,
     pal,
     s: {
       phase: Math.random() * Math.PI * 2, // фаза пульсации
@@ -485,8 +492,21 @@ function updateWeaponPose(sl, dt, t) {
   sl.rig.rotation.y = s.yaw;
 
   const [px, py, pz, rx, ry, rz] = s.pose;
-  sl.hand.position.set(px, py, pz);
+  // кисть вынесена от тела на 0.4: рука видна целиком
+  const reach = px >= 0 ? 0.4 : -0.4;
+  sl.hand.position.set(px + reach, py, pz);
   sl.hand.rotation.set(rx, ry, rz);
+  // рука: плечо на боку тела, предплечье тянется к кисти
+  if (sl.arm) {
+    const side = px >= 0 ? 1 : -1;
+    const sx = side * 0.55, sy = 0.2, sz = 0.1;
+    const hx = px + reach;
+    const dxr = hx - sx, dy = py - sy, dz = pz - sz;
+    const len = Math.max(0.05, Math.hypot(dxr, dy, dz));
+    sl.arm.position.set((sx + hx) / 2, (sy + py) / 2, (sz + pz) / 2);
+    sl.arm.scale.set(1, len, 1);
+    sl.arm.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(dxr, dy, dz).normalize());
+  }
 
   // лук: натяжение тетивы и стрела
   if (kind === 'bow' && sl.bowString) {
@@ -575,6 +595,7 @@ function stepSoftBody(sl, h, t, beat, squash, accel) {
   const K_BEND = 22;    // сглаживание изгиба (без складок)
   const DAMP = 4.5;     // вязкость
   const INERTIA = 0.9;  // запаздывание от ускорения
+  const K_GRAB = 140;   // сила захвата пальцем
 
   for (let i = 0; i < N; i++) {
     const i3 = i * 3;
@@ -594,6 +615,14 @@ function stepSoftBody(sl, h, t, beat, squash, accel) {
     const tx = bx * rxz;
     const tz = bz * rxz;
 
+    // захват пальцем: ближайший узел тянется к точке под пальцем (пружина)
+    const g = sl.grab;
+    let gx = 0, gy = 0, gz = 0;
+    if (g && g.i === i) {
+      gx = K_GRAB * (g.x - pos[i3]) - 6 * vel[i3];
+      gy = K_GRAB * (g.y - pos[i3 + 1]) - 6 * vel[i3 + 1];
+      gz = K_GRAB * (g.z - pos[i3 + 2]) - 6 * vel[i3 + 2];
+    }
     let fx = -K_SHAPE * (pos[i3] - tx) - DAMP * vel[i3] - INERTIA * accel.x;
     let fy = -K_SHAPE * (pos[i3 + 1] - ty) - DAMP * vel[i3 + 1] - INERTIA * accel.y;
     let fz = -K_SHAPE * (pos[i3 + 2] - tz) - DAMP * vel[i3 + 2] - INERTIA * accel.z;
@@ -616,6 +645,7 @@ function stepSoftBody(sl, h, t, beat, squash, accel) {
     fy += K_BEND * (ay * inv - pos[i3 + 1]);
     fz += K_BEND * (az * inv - pos[i3 + 2]);
 
+    fx += gx; fy += gy; fz += gz;
     vel[i3] += fx * h;
     vel[i3 + 1] += fy * h;
     vel[i3 + 2] += fz * h;
@@ -764,4 +794,30 @@ export function slimePoke(sl, worldPoint, strength = 1) {
     }
   }
   sl.s.squash = Math.max(sl.s.squash, 0.5 * strength);
+}
+
+// Захват мягкого тела пальцем (как в jelly-ghost): ближайший узел тянется за пальцем
+export function slimeGrab(sl, worldPoint) {
+  if (!sl.sb) buildSoftBody(sl);
+  const lp = sl.pivot.worldToLocal(worldPoint.clone());
+  const { pos, N } = sl.sb;
+  let best = -1, bestD = Infinity;
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    const d = Math.hypot(lp.x - pos[i3], lp.y - pos[i3 + 1], lp.z - pos[i3 + 2]);
+    if (d < bestD) { bestD = d; best = i; }
+  }
+  if (best < 0 || bestD > 0.9) return false; // палец не на теле
+  sl.grab = { i: best, x: lp.x, y: lp.y, z: lp.z };
+  return true;
+}
+
+export function slimeDragTo(sl, worldPoint) {
+  if (!sl.grab) return;
+  const lp = sl.pivot.worldToLocal(worldPoint.clone());
+  sl.grab.x = lp.x; sl.grab.y = lp.y; sl.grab.z = lp.z;
+}
+
+export function slimeRelease(sl) {
+  sl.grab = null;
 }
