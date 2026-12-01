@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { derive, xpNeeded, CLASSES } from './state.js';
+import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
+import { MONSTERS } from './monsters.js';
+import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
 
@@ -13,15 +15,8 @@ const DASH_TIME = 0.22;
 const DASH_SPEED = 26;
 const DASH_RADIUS = 3.6;
 
-// Враги: готовые модели с анимациями (см. src/assets.js)
-const ENEMY_TYPES = {
-  frog:   { hp: 30,  speed: 2.6, dmg: 6,  range: 1.3, gold: 3,  xp: 6,  color: 0x5fd34c, minLevel: 1, weight: 6, height: 1.2, model: 'frog',      anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
-  slime:  { hp: 22,  speed: 2.2, dmg: 5,  range: 1.2, gold: 2,  xp: 5,  color: 0x6fd08a, minLevel: 1, weight: 5, height: 1.0, model: 'slime',     anim: { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front' } },
-  slimePink: { hp: 36, speed: 2.4, dmg: 7, range: 1.3, gold: 4, xp: 8, color: 0xff8fc8, minLevel: 2, weight: 4, height: 1.1, model: 'slimePink', anim: { idle: 'Idle', walk: 'Walk', attack: 'Bite_Front' } },
-  goblin: { hp: 50,  speed: 3.0, dmg: 8,  range: 1.4, gold: 5,  xp: 9,  color: 0x8fb04a, minLevel: 2, weight: 4, height: 1.5, model: 'goblin',    anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
-  wolf:   { hp: 70,  speed: 4.0, dmg: 10, range: 1.6, gold: 7,  xp: 12, color: 0x9aa0b4, minLevel: 3, weight: 3, height: 1.6, model: 'wolf',      anim: { idle: 'Walk', walk: 'Walk', attack: 'Swipe' } },
-  bear:   { hp: 240, speed: 1.7, dmg: 20, range: 2.2, gold: 20, xp: 35, color: 0xb9895a, minLevel: 6, weight: 1, height: 2.4, model: 'bear',      anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
-};
+// Враги описаны в src/monsters.js: там же модели, анимации и материал с дропом.
+const ENEMY_TYPES = MONSTERS;
 
 // ---------- пролог: оружие в камне ----------
 const INTRO_TIME = 3.8;      // сколько длится вступление
@@ -131,6 +126,9 @@ export class Game {
     this.dead = false;
     this.deathLeft = 0;
     this.intro = null; // пролог «оружие в камне» (см. playIntro)
+    // биом и монстры: кого слизень выбрал, того и зовёт биом
+    this.biome = BIOMES[state.biome] ? state.biome : BIOME_IDS[0];
+    this.killLog = [];   // времена убийств за последнюю минуту
     this.slashes = [];
     this.delayed = [];
     this.bolts = [];
@@ -139,6 +137,30 @@ export class Game {
   setTarget(p) {
     if (this.intro) return; // во время пролога слизень занят камнем
     this.target = p.clone();
+  }
+
+  // Сменить биом: старые враги расходятся, новые приходят из нового набора
+  setBiome(id) {
+    const biome = BIOMES[id];
+    if (!biome) return false;
+    this.biome = id;
+    this.state.biome = id;
+    // выбранные монстры должны водиться в новом биоме
+    const slots = monsterSlots(this.state);
+    const keep = (this.state.monsters || []).filter((m) => biome.monsters.includes(m)).slice(0, slots);
+    this.state.monsters = (keep.length ? keep : biome.monsters.slice(0, slots)).slice(0, slots);
+    for (const e of [...this.enemies]) this.removeEnemy(e);
+    this.spawnTimer = 0.9;
+    return true;
+  }
+
+  // Каких монстров брать в бой (не больше слотов)
+  setMonsters(ids) {
+    const biome = getBiome(this.biome);
+    const slots = monsterSlots(this.state);
+    const list = [...new Set((ids || []).filter((m) => biome.monsters.includes(m)))].slice(0, slots);
+    this.state.monsters = list.length ? list : biome.monsters.slice(0, slots);
+    return this.state.monsters;
   }
 
   // Рывок: короткий бросок вперёд, который бьёт врагов по пути.
@@ -268,21 +290,29 @@ export class Game {
 
   // ---------- враги ----------
 
+  // Кого зовёт биом: выбранные игроком виды (не больше слотов), иначе весь набор биома
+  spawnPool() {
+    const biome = getBiome(this.biome);
+    const chosen = (this.state.monsters || []).filter((m) => ENEMY_TYPES[m] && biome.monsters.includes(m));
+    const slots = monsterSlots(this.state);
+    const pool = (chosen.length ? chosen : biome.monsters).filter((m) => ENEMY_TYPES[m]).slice(0, slots);
+    return pool.length ? pool : ['frog'];
+  }
+
   updateSpawn(dt) {
     if (this.dead) return;
     this.spawnTimer -= dt;
     const maxAlive = 3 + this.state.level;
     if (this.spawnTimer <= 0 && this.enemies.length < maxAlive) {
       this.spawnEnemy();
+      // иногда монстры приходят вдвоём
+      if (Math.random() < 0.3 && this.enemies.length < maxAlive) this.spawnEnemy();
       this.spawnTimer = 1.0;
     }
   }
 
   spawnEnemy() {
-    const pool = [];
-    for (const [kind, t] of Object.entries(ENEMY_TYPES)) {
-      if (this.state.level >= t.minLevel) for (let i = 0; i < t.weight; i++) pool.push(kind);
-    }
+    const pool = this.spawnPool();
     const kind = pool[Math.floor(Math.random() * pool.length)];
     const t = ENEMY_TYPES[kind];
     const tpl = enemyTemplate(kind);
@@ -300,11 +330,15 @@ export class Game {
     group.position.set(sp.x + Math.cos(a) * r, 0, sp.z + Math.sin(a) * r);
     group.rotation.y = Math.random() * Math.PI * 2;
 
-    const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15));
+    // враги крепнут и от обычного уровня, и от уровня монстров
+    const mLvl = this.state.monsterLevel || 1;
+    const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15) * monsterHpScale(mLvl));
+    const dmg = t.dmg * monsterDmgScale(mLvl);
     const enemy = {
       kind, t, group, bar, fg: bar.children[1],
       pos: group.position,
       hp: maxHp, maxHp,
+      dmg,
       cd: 0.6,
       hitT: 0,
       phase: Math.random() * 6,
@@ -361,7 +395,7 @@ export class Game {
       if (d <= e.t.range && e.cd <= 0 && this.slimeHp > 0) {
         e.cd = 1.2;
         e.atkT = 0.7;
-        this.damageSlime(e.t.dmg);
+        this.damageSlime(e.dmg ?? e.t.dmg);
         e.hitT = 0.15;
         this.playEnemyAnim(e, e.t.anim.attack, true);
       }
@@ -397,10 +431,37 @@ export class Game {
     if (e.hp <= 0) this.killEnemy(e);
   }
 
+  // Темп убийств за последнюю минуту — от него растёт уровень монстров
+  killsPerMinute() {
+    const now = this.time;
+    this.killLog = this.killLog.filter((t) => now - t <= 60);
+    return this.killLog.length;
+  }
+
+  // Опыт уровня монстров: чем чаще убиваешь, тем быстрее он растёт
+  addMonsterXp(rate) {
+    const st = this.state;
+    st.monsterXp = (st.monsterXp || 0) + 1 + Math.min(3, rate / 30);
+    while (st.monsterXp >= monsterXpNeeded(st.monsterLevel || 1)) {
+      st.monsterXp -= monsterXpNeeded(st.monsterLevel || 1);
+      st.monsterLevel = (st.monsterLevel || 1) + 1;
+      this.popup(this.slime.root.position.clone().setY(2.8), `Монстры ${st.monsterLevel}`, 'levelup');
+      this.ui.toast(`Уровень монстров ${st.monsterLevel}: враги стали крепче`);
+      slimeMood(this.slime, 'angry');
+    }
+  }
+
   killEnemy(e) {
     this.removeEnemy(e);
     this.state.kills++;
     this.state.xp += e.t.xp;
+    // материал с монстра — задел под будущие предметы и их улучшение
+    this.state.materials = this.state.materials || {};
+    if (e.t.mat) this.state.materials[e.t.mat] = (this.state.materials[e.t.mat] || 0) + 1;
+    this.killLog.push(this.time);
+    const rate = this.killsPerMinute();
+    this.state.bestRate = Math.max(this.state.bestRate || 0, rate);
+    this.addMonsterXp(rate);
     const count = Math.max(1, Math.min(5, Math.round(e.t.gold / 4)));
     for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, e.t.gold / count);
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 14, 6);

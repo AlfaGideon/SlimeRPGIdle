@@ -6,6 +6,7 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { createWorld } from './world.js';
+import { getBiome } from './biomes.js';
 import { loadAssets } from './assets.js';
 import { createPodium } from './podium.js';
 import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
@@ -70,6 +71,20 @@ const ui = createUI({
     location.reload();
   },
   onDash: () => game && game.dash(),
+  // биом меняет и погоду вокруг, и набор монстров
+  onBiome: (id) => {
+    if (!game) return;
+    game.setBiome(id);
+    world.setBiome(id);
+    saveState(state);
+    ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+    ui.toast(`Биом: ${getBiome(id).title}`);
+  },
+  onMonsters: (ids) => {
+    if (!game) return;
+    game.setMonsters(ids);
+    saveState(state);
+  },
   onSettings: (patch) => {
     const qualityChanged = patch.quality !== undefined && patch.quality !== settings.quality;
     const bodyChanged = patch.body !== undefined && patch.body !== settings.body;
@@ -156,6 +171,7 @@ async function startGame({ intro = false } = {}) {
   }
   game = new Game({ scene, camera, state, ui, settings });
   if (location.search.includes("debug")) window.__game = game; // для тестов
+  world.setBiome(state.biome || 'meadow');
   if (intro) game.playIntro();
   ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
 }
@@ -211,7 +227,7 @@ function frame(now) {
   if (game) {
     game.update(dt);
     const sp = game.slime.root.position;
-    world.update(sp);
+    world.update(sp, dt);
 
     focus.lerp(sp, 1 - Math.exp(-dt * 6));
     const jitter = game.shake * 0.6;
@@ -222,7 +238,7 @@ function frame(now) {
     );
     camera.lookAt(focus.x, focus.y + 1, focus.z);
   } else {
-    world.update(focus);
+    world.update(focus, dt);
   }
 
   if (composer) composer.render();
