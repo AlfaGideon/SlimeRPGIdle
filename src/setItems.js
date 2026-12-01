@@ -594,8 +594,8 @@ const sstep = (a, b, x) => {
 export function beltShell({
   geometry,
   profile,
-  bottom = 0.34,       // низ пояса (доля высоты) — уже выше выступов
-  top = 0.48,          // верх пояса
+  bottom = 0.38,       // низ пояса (доля высоты) — уже выше выступов
+  top = 0.52,          // верх пояса
   thickness = 0.06,
   fade = 0.04,
   drips = [0.4, 2.0, 3.4, 4.9],
@@ -639,8 +639,8 @@ export function beltShell({
 // вращения по тому же профилю (желе почти сфера, пояс садится плотно).
 export function beltRing({
   profile,
-  bottom = 0.34,
-  top = 0.48,
+  bottom = 0.38,
+  top = 0.52,
   gap = 0.008,
   thickness = 0.035,
   segT = 150,
@@ -822,6 +822,88 @@ export function glazeMaterial(kind, extra = {}) {
   return mat;
 }
 
+// ---------- темы сета ----------
+// Один и тот же набор слотов собирается в разных материалах. Геометрия отличается только
+// у шлема (у неона плоский визор и антенны), остальное держится на треугольниках тела —
+// там меняются материал и подсветка.
+const NEON = {
+  cap: { color: 0x46586d, rough: 0.48, metal: 0.4 },
+  rim: { color: 0x4a5c70, rough: 0.32, metal: 0.8 },
+  lens: { color: 0x2b5f74, rough: 0.06, metal: 0.25, transparent: true, opacity: 0.72 },
+  cuff: { color: 0x40556b, rough: 0.3, metal: 0.85 },
+  skirt: { color: 0x3d5169, rough: 0.4, metal: 0.65 },
+  drop: { color: 0x3a4d63, rough: 0.45, metal: 0.5 },
+  salt: { color: 0xa8fbff, rough: 0.2, metal: 0.0, emissive: 0x35f0ff, emissiveIntensity: 1.2 },
+  glow: { color: 0x08262c, rough: 0.2, metal: 0.1, emissive: 0x2ff2ff, emissiveIntensity: 2.2 },
+};
+
+export const SET_THEMES = ['chocolate', 'neon'];
+
+export function themeMaterial(theme, kind, extra = {}) {
+  if (theme !== 'neon') return glazeMaterial(kind, extra);
+  const cfg = NEON[kind] || NEON.cap;
+  const mat = new THREE.MeshStandardMaterial({
+    color: cfg.color,
+    roughness: cfg.rough,
+    metalness: cfg.metal,
+    transparent: !!cfg.transparent,
+    opacity: cfg.transparent ? cfg.opacity : 1,
+    side: THREE.FrontSide,
+    ...extra,
+  });
+  if (cfg.emissive) {
+    mat.emissive = new THREE.Color(cfg.emissive);
+    mat.emissiveIntensity = cfg.emissiveIntensity;
+  }
+  if (cfg.transparent) mat.depthWrite = false;
+  mat.userData.kind = kind;
+  mat.userData.theme = theme;
+  return mat;
+}
+
+// Лента вдоль кромки шлема — неоновая подсветка по краю.
+function rimRibbon(cap, profile, { above = 0.01, height = 0.016, out = 1.01, segT = 128 } = {}) {
+  const { cx, cz, h } = profile;
+  const pos = []; const idx = [];
+  for (let i = 0; i <= segT; i += 1) {
+    const a = (i / segT) * TAU;
+    const y0 = cap.rimAt(a) + h * above;
+    const y1 = y0 + h * height;
+    const r0 = cap.radiusAt(y0, a) * out;
+    const r1 = cap.radiusAt(y1, a) * out;
+    pos.push(cx + r0 * Math.sin(a), y0, cz + r0 * Math.cos(a));
+    pos.push(cx + r1 * Math.sin(a), y1, cz + r1 * Math.cos(a));
+  }
+  for (let i = 0; i < segT; i += 1) {
+    const a0 = i * 2; const b0 = a0 + 2;
+    idx.push(a0, b0, b0 + 1, a0, b0 + 1, a0 + 1);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g;
+}
+
+// Антенны на затылке неонового шлема.
+function antennaFins(cap, profile, material, h) {
+  const { cx, cz } = profile;
+  const group = new THREE.Group();
+  const geo = new THREE.BoxGeometry(h * 0.022, h * 0.15, h * 0.055);
+  for (const side of [-1, 1]) {
+    const a = Math.PI + side * 0.42;
+    const y = cap.rimAt(a) + h * 0.34;
+    const r = cap.radiusAt(y, a) * 0.99;
+    const fin = new THREE.Mesh(geo, material);
+    fin.position.set(cx + r * Math.sin(a), y, cz + r * Math.cos(a));
+    fin.rotation.y = a;
+    fin.rotation.x = -side * 0.28;
+    fin.rotation.z = side * 0.22;
+    group.add(fin);
+  }
+  return group;
+}
+
 const skinCache = new Map();
 function loadSkin(url) {
   if (!skinCache.has(url)) {
@@ -925,15 +1007,21 @@ export function loadoutKey(loadout = {}) {
 }
 
 // Собрать сет на слизне. loadout: { cap, eyes, hand, skirt } — что надето ('' или false — снять).
-export function setSlimeSet(sl, loadout = {}) {
+export function setSlimeSet(sl, loadout = {}, options = {}) {
   if (!sl) return null;
-  const key = loadoutKey(loadout);
+  const theme = options.theme === 'neon' ? 'neon' : 'chocolate';
+  const key = `${loadoutKey(loadout)}#${theme}`;
+  if (SET_SLOTS.every((slot) => !loadout[slot])) {
+    // всё снято — сета нет совсем
+    disposeSlimeSet(sl);
+    return null;
+  }
   if (sl.setItems && sl.setItems.key === key) return sl.setItems;
 
   disposeSlimeSet(sl);
-  if (!key.replace(/\|/g, '')) return null;   // всё снято — сета нет совсем
   const set = emptySet();
   set.key = key;
+  set.theme = theme;
   set.loadout = { ...loadout };
   sl.setItems = set;
 
@@ -968,31 +1056,51 @@ export function setSlimeSet(sl, loadout = {}) {
   const eyeTop = dirs.length ? Math.max(...dirs.map((d) => fit.surfaceY(d))) : profile.yMin + h * 0.55;
   // спереди купол поднят над очками, с боков и на затылке опускается на голову
   // край уходит выше линз: шлем не наползает на очки
-  const capRim = clamp(eyeTop + h * 0.21, profile.yMin + h * 0.58, profile.yMax - h * 0.08);
+  const capRim = clamp(eyeTop + h * (theme === 'neon' ? 0.25 : 0.21), profile.yMin + h * 0.58, profile.yMax - h * 0.08);
   const capBack = clamp(profile.yMin + h * 0.48, profile.yMin + h * 0.3, capRim - h * 0.1);
 
   // 1. Шлем-купол
   if (loadout.cap) {
-    const cap = capSolid({ profile, rimY: capRim, rimBack: capBack });
+    const cap = capSolid(theme === 'neon'
+      ? {
+        profile,
+        rimY: capRim,
+        rimBack: capBack,
+        thickness: 0.015,
+        lip: 0.008,
+        visor: 0.14,
+        drips: [],
+        dripDrop: 0,
+        topPad: 0.014,
+        segRows: [24, 5, 10],
+      }
+      : { profile, rimY: capRim, rimBack: capBack });
     const holder = new THREE.Group();
     holder.name = 'set_cap';
-    const shell = new THREE.Mesh(cap.geo, glazeMaterial('cap'));
+    const shell = new THREE.Mesh(cap.geo, themeMaterial(theme, 'cap'));
     shell.name = 'set_cap_shell';
     holder.add(shell);
+    if (theme === 'neon') {
+      // подсветка по кромке и две антенны на затылке — вместо потёков и крошки
+      const strip = new THREE.Mesh(rimRibbon(cap, profile), themeMaterial(theme, 'glow'));
+      strip.renderOrder = 4;
+      holder.add(strip);
+      holder.add(antennaFins(cap, profile, themeMaterial(theme, 'rim'), h));
+    }
     // капли на потёках
-    const dropMat = glazeMaterial('drop');
+    const dropMat = themeMaterial(theme, 'drop');
     const dropGeo = new THREE.SphereGeometry(1, 14, 10);
-    for (const d of cap.drops) {
+    for (const d of (theme === 'neon' ? [] : cap.drops)) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.position.set(d.pos[0], d.pos[1], d.pos[2]);
       m.scale.set(d.size[0], d.size[1], d.size[2]);
       holder.add(m);
     }
     // крошка соли
-    const saltMat = glazeMaterial('salt');
+    const saltMat = themeMaterial(theme, 'salt');
     const saltGeo = new THREE.BoxGeometry(1, 0.28, 0.55);
     const up = new THREE.Vector3();
-    for (const f of cap.flakes) {
+    for (const f of (theme === 'neon' ? [] : cap.flakes)) {
       const m = new THREE.Mesh(saltGeo, saltMat);
       m.position.set(f.pos[0], f.pos[1], f.pos[2]);
       up.set(f.normal[0], f.normal[1], f.normal[2]);
@@ -1012,10 +1120,24 @@ export function setSlimeSet(sl, loadout = {}) {
     const gl = glassesSolid({ fit, dirs });
     const holder = new THREE.Group();
     holder.name = 'set_eyes';
-    const rimMat = glazeMaterial('rim');
-    for (const g of gl.lens) holder.add(new THREE.Mesh(g, glazeMaterial('lens')));
+    const rimMat = themeMaterial(theme, 'rim');
+    for (const g of gl.lens) holder.add(new THREE.Mesh(g, themeMaterial(theme, 'lens')));
     for (const g of gl.rim) holder.add(new THREE.Mesh(g, rimMat));
     if (gl.bridge) holder.add(new THREE.Mesh(gl.bridge, rimMat));
+    if (theme === 'neon') {
+      // светящееся кольцо внутри каждой линзы
+      const glowMat = themeMaterial(theme, 'glow');
+      gl.centers.forEach((c, i) => {
+        const ring = new THREE.Mesh(
+          new THREE.RingGeometry(gl.radius * 0.5, gl.radius * 0.68, 40),
+          glowMat,
+        );
+        ring.position.copy(c).addScaledVector(dirs[i], gl.radius * 0.56);
+        ring.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirs[i]);
+        ring.renderOrder = 4;
+        holder.add(ring);
+      });
+    }
     holder.traverse((o) => { if (o.isMesh && o.material.userData.kind === 'lens') o.renderOrder = 3; });
     group.add(holder);
     set.parts.eyes = holder;
@@ -1035,18 +1157,30 @@ export function setSlimeSet(sl, loadout = {}) {
       }
     }
     if (geo) {
-      const mat = glazeMaterial('cuff');
+      const mat = themeMaterial(theme, 'cuff');
       if (shader) shader(mat);
       const sleeve = new THREE.Mesh(geo, mat);
       sleeve.name = 'set_hand';
       sleeve.frustumCulled = false;
+      if (theme === 'neon' && shoulder) {
+        // светящийся шов посередине манжеты — той же коркой по телу, едет с рукой
+        const seamGeo = sleeveShell({ geometry: surface, profile, shoulder, from: 0.2, to: 0.245, thickness: 0.07 });
+        if (seamGeo) {
+          const seamMat = themeMaterial(theme, 'glow');
+          if (shader) shader(seamMat);
+          const seam = new THREE.Mesh(seamGeo, seamMat);
+          seam.name = 'set_hand_glow';
+          seam.frustumCulled = false;
+          group.add(seam);
+        }
+      }
       group.add(sleeve);
       set.parts.hand = sleeve;
       set.sleeve = { shoulder };
       applySkin(mat, loadout.hand);
     } else {
       // желе тянет руку трубками: там рукав — кольцо на кисти, обновляется каждый кадр
-      const ring = new THREE.Mesh(cuffSolid({ radius: h * 0.17, tube: h * 0.05 }), glazeMaterial('cuff'));
+      const ring = new THREE.Mesh(cuffSolid({ radius: h * 0.17, tube: h * 0.05 }), themeMaterial(theme, 'cuff'));
       ring.name = 'set_hand';
       ring.frustumCulled = false;
       group.add(ring);
@@ -1063,15 +1197,28 @@ export function setSlimeSet(sl, loadout = {}) {
     if (!belt) belt = beltRing({ profile });
     const holder = new THREE.Group();
     holder.name = 'set_skirt';
-    const mat = glazeMaterial('skirt');
+    const mat = themeMaterial(theme, 'skirt');
     if (shader && surface) shader(mat);
     const shell = new THREE.Mesh(belt.geo, mat);
     shell.frustumCulled = false;
     holder.add(shell);
-    const dropMat = glazeMaterial('drop');
+    const dropMat = themeMaterial(theme, 'drop');
     const dropGeo = new THREE.SphereGeometry(1, 12, 8);
     if (shader && surface) shader(dropMat);
-    for (const d of belt.drops || []) {
+    if (theme === 'neon') {
+      const yCore = profile.yMin + h * 0.45;
+      const rCore = profile.rAt(yCore) + h * 0.055;
+      const core = new THREE.Group();
+      const plate = new THREE.Mesh(new THREE.BoxGeometry(h * 0.17, h * 0.1, h * 0.035), themeMaterial(theme, 'rim'));
+      core.add(plate);
+      const diode = new THREE.Mesh(new THREE.CylinderGeometry(h * 0.045, h * 0.045, h * 0.05, 22), themeMaterial(theme, 'glow'));
+      diode.rotation.x = Math.PI / 2;
+      diode.position.z = h * 0.022;
+      core.add(diode);
+      core.position.set(profile.cx, yCore, profile.cz + rCore);
+      holder.add(core);
+    }
+    for (const d of (theme === 'neon' ? [] : belt.drops || [])) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.position.set(d.pos[0], d.pos[1], d.pos[2]);
       m.scale.set(d.size[0], d.size[1], d.size[2]);
