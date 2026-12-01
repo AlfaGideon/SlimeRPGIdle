@@ -14,31 +14,31 @@ export const SLOT_MAX = 20;   // 4 тира по 5 уровней
 export const SLOTS = [
   {
     id: 'cap', title: 'Шапка', stat: 'Броня', icon: '⛨',
-    item: 'Кора-шлем', itemDesc: 'Кора с самого старого дерева в лугах',
+    item: 'Кора-шлем', art: 'items/cap.png', itemDesc: 'Кора с самого старого дерева в лугах',
     perLevel: '+2.5% брони', x: 50, y: 14, unlock: 1,
     goldBase: 30, growth: 1.5,
   },
   {
     id: 'eyes', title: 'Взгляд', stat: 'Крит', icon: '✶',
-    item: 'Хрустальный глаз', itemDesc: 'Осколок, в котором видно удар раньше удара',
+    item: 'Хрустальный глаз', art: 'items/eyes.png', itemDesc: 'Осколок, в котором видно удар раньше удара',
     perLevel: '+1.5% шанс крита', x: 50, y: 39, unlock: 2,
     goldBase: 45, growth: 1.55,
   },
   {
     id: 'core', title: 'Ядро', stat: 'Здоровье', icon: '♥',
-    item: 'Плотное ядро', itemDesc: 'Слизь, которая держит форму и не вытекает',
+    item: 'Плотное ядро', art: 'items/core.png', itemDesc: 'Слизь, которая держит форму и не вытекает',
     perLevel: '+18 HP', x: 21, y: 55, unlock: 4,
     goldBase: 40, growth: 1.5,
   },
   {
     id: 'hand', title: 'Хватка', stat: 'Урон', icon: '⚔',
-    item: 'Каменный кастет', itemDesc: 'Тяжёлый и липкий: не выронить',
+    item: 'Каменный кастет', art: 'items/hand.png', itemDesc: 'Тяжёлый и липкий: не выронить',
     perLevel: '+4.5 урона', x: 79, y: 55, unlock: 6,
     goldBase: 55, growth: 1.55,
   },
   {
     id: 'skirt', title: 'Подол', stat: 'Скорость', icon: '»',
-    item: 'Смоляной подол', itemDesc: 'Скользит по земле, не цепляясь за траву',
+    item: 'Смоляной подол', art: 'items/skirt.png', itemDesc: 'Скользит по земле, не цепляясь за траву',
     perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
     goldBase: 50, growth: 1.45,
   },
@@ -122,6 +122,11 @@ export function canAfford(state, slot) {
   if (state.gold < cost.gold) return false;
   const mats = state.materials || {};
   return cost.mats.every((r) => (mats[r.id] || 0) >= r.need);
+}
+
+// Картинка предмета: лежит в public/items, путь относительный — игра работает и в подпапке
+export function itemArt(slot) {
+  return slot && slot.art ? `./${slot.art}` : '';
 }
 
 // Подпись прибавки: «+7.5% брони», «+54 HP» и так далее

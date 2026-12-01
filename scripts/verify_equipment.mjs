@@ -1,10 +1,11 @@
 // Проверка снаряжения: качается ячейка, цена = золото + материалы биома-тира.
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync, statSync } from 'node:fs';
 import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
   SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
+  itemArt,
 } from '../src/equipment.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot } from '../src/state.js';
 
@@ -197,6 +198,33 @@ check('фигура с ячейками встроена в страницу у�
   for (const s of SLOTS) assert.ok(new RegExp(`\\.slot\\b`).test(css), 'ячейки стилизованы');
   assert.ok(/\.sc-mat\.short/.test(css), 'нехватка материала подсвечена');
   assert.equal((css.match(/^\.upgrade \{/gm) || []).length, 1, 'у карточек умений один набор стилей');
+});
+
+// 11. У каждого предмета есть своя картинка: PNG с прозрачностью, чтобы надевать на слизня
+check('картинки предметов на месте и с прозрачным фоном', () => {
+  const root = new URL('../', import.meta.url);
+  for (const slot of SLOTS) {
+    const art = itemArt(slot);
+    assert.ok(art, `${slot.id}: путь к картинке задан`);
+    assert.ok(art.startsWith('./items/'), `${slot.id}: картинка лежит в public/items`);
+    const file = new URL(`../public/${art.slice(2)}`, import.meta.url);
+    assert.ok(existsSync(file), `${slot.id}: файл ${file.pathname} есть`);
+    const buf = readFileSync(file);
+    assert.equal(buf.subarray(0, 8).toString('hex'), '89504e470d0a1a0a', `${slot.id}: это PNG`);
+    assert.equal(buf.subarray(12, 16).toString(), 'IHDR', `${slot.id}: заголовок IHDR`);
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    const colorType = buf[25];
+    assert.ok(width >= 256 && height >= 256, `${slot.id}: картинка ${width}×${height} — хватает для текстуры`);
+    assert.equal(width, height, `${slot.id}: квадратная`);
+    assert.equal(colorType, 6, `${slot.id}: RGBA — фон прозрачный, можно накладывать на модель`);
+    assert.ok(statSync(file).size > 8000, `${slot.id}: картинка не пустая`);
+  }
+  // картинки разные, а не одна на всех
+  const uniq = new Set(SLOTS.map((s) => readFileSync(new URL(`../public/${itemArt(s).slice(2)}`, import.meta.url)).subarray(0, 2048).toString('hex')));
+  assert.equal(uniq.size, SLOTS.length, 'у каждой ячейки своя картинка');
+  assert.ok(existsSync(new URL('../docs/items-sheet.png', import.meta.url)), 'есть общий лист предметов для README');
+  void root;
 });
 
 // SDK-совместимая сводка
