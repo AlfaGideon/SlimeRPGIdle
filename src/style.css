@@ -738,3 +738,29 @@ button { font-family: var(--font); }
 .swipe-hint { margin: 6px 0 0; text-align: center; font-size: 11px; color: #6b4a1c; letter-spacing: 0.3px; }
 
 #create .btn-main { min-width: 240px; }
+
+/* Закрепление интерфейса к видимой области телефона (адресная строка не съедает низ) */
+html, body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  touch-action: none;
+  overscroll-behavior: none;
+}
+#scene {
+  height: 100vh;
+  height: 100dvh;
+}
+#hud,
+#create,
+#death {
+  position: fixed;
+  inset: 0;
+  height: 100vh;
+  height: 100dvh;
+}
+#hud { pointer-events: none; }
+#hud > * { pointer-events: auto; }

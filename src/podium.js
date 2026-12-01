@@ -115,7 +115,8 @@ export function createPodium(canvas, renderer) {
     // на подиуме без прозрачного преломления: иначе тёмный фон окрашивает слизня в коричневый
     podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green' });
     setWeapon(podium.sl, podium.look.weapon);
-    podium.sl.root.position.y = 1.02;
+    // слизень чуть парит над рунами: оружие не уходит в пол
+    podium.sl.root.position.y = 1.55;
     podium.sl.pivot.rotation.y = yaw;
     scene.add(podium.sl.root);
     podium.builtCls = podium.look.cls;
