@@ -1,4 +1,6 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded } from './state.js';
+import { deathLines, pickTipSet, tipNumber } from './tips.js';
+import { createDeathJelly } from './deathJelly.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
@@ -119,24 +121,89 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     upgradesEl.appendChild(grid);
   }
 
-  // ----- экран смерти -----
+  // ----- экран смерти: тянущаяся надпись + строки из книги советов -----
   const deathEl = $('death');
   const deathTitle = $('deathTitle');
+  const deathSub = $('deathSub');
   const DEATH_TEXT = 'Вы погибли';
-  deathTitle.innerHTML = [...DEATH_TEXT].map((ch, i) => {
-    const delay = (i * 0.09).toFixed(2);
-    const len = (0.6 + ((i * 37) % 7) / 10).toFixed(2);
-    return `<span class="drip" style="animation-delay:${delay}s;--len:${len}"></span><span class="ch" style="animation-delay:${delay}s">${ch === ' ' ? '&nbsp;' : ch}</span>`;
-  }).join('');
+  const DEATH_INTRO = 'Слизь медленно стекает по телу…';
   let deathTotal = 1;
+  let deathOn = false;
+  let jelly = null;
+  let subTimer = 0;
+  let subSwap = 0;
+
+  // надпись собирается заново на каждую смерть: буквы снова падают и снова тянутся
+  function buildDeathTitle() {
+    deathTitle.innerHTML = [...DEATH_TEXT].map((ch, i) => {
+      const delay = (i * 0.09).toFixed(2);
+      const len = (0.6 + ((i * 37) % 7) / 10).toFixed(2);
+      return `<span class="cw"><span class="drip" style="animation-delay:${delay}s;--len:${len}"></span>`
+        + `<span class="ch" style="animation-delay:${delay}s">${ch === ' ' ? '&nbsp;' : ch}</span></span>`;
+    }).join('');
+    jelly = createDeathJelly(deathTitle);
+  }
+
+  // подпись под надписью: первая строка своя, дальше — советы из книги
+  function paintDeathSub(lines, i) {
+    const line = lines[i];
+    if (i === 0) {
+      deathSub.textContent = line;
+      return;
+    }
+    const [head, ...rest] = line.split(' · ');
+    deathSub.innerHTML = `<span class="tip-n">${head}</span> · ${rest.join(' · ')}`;
+  }
+
+  function startDeathSub() {
+    const lines = deathLines(3);
+    let i = 0;
+    paintDeathSub(lines, i);
+    clearInterval(subTimer);
+    clearTimeout(subSwap);
+    subTimer = setInterval(() => {
+      if (!deathOn) return;
+      deathSub.classList.add('swap');
+      subSwap = setTimeout(() => {
+        if (!deathOn) return;
+        i = (i + 1) % lines.length;
+        paintDeathSub(lines, i);
+        deathSub.classList.remove('swap');
+      }, 200);
+    }, 1700);
+  }
+
   function showDeath(on, total) {
     if (total) deathTotal = total;
+    deathOn = on;
     deathEl.classList.toggle('hidden', !on);
+    if (on) {
+      buildDeathTitle();
+      jelly?.start();
+      startDeathSub();
+    } else {
+      jelly?.stop();
+      clearInterval(subTimer);
+      clearTimeout(subSwap);
+      deathSub.classList.remove('swap');
+      deathSub.textContent = DEATH_INTRO;
+    }
   }
+
   function setDeathLeft(left) {
     $('deathSec').textContent = Math.max(0, Math.ceil(left));
     $('deathFill').style.width = `${Math.max(0, Math.min(100, (1 - left / deathTotal) * 100))}%`;
   }
+
+  // ----- книга советов в «Помощи»: из неё же берутся строки на экране смерти -----
+  const tipBook = $('tipBook');
+  function fillTipBook() {
+    if (!tipBook) return;
+    tipBook.innerHTML = pickTipSet(4)
+      .map((t) => `<li><span class="tip-n">№${tipNumber(t)}</span>${t.text}</li>`)
+      .join('');
+  }
+  fillTipBook();
 
   // ----- вкладки и лист -----
   const sheet = $('sheet');
@@ -155,6 +222,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       sheet.classList.remove('hidden');
       sheet.classList.add('page');
       $('pageTitle').textContent = titles[tab] || '';
+      if (tab === 'help') fillTipBook();
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {

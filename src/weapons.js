@@ -280,6 +280,37 @@ const IDLE_POSE = {
   bow: [-0.95, -0.25, 0.35, 0, 0, 0],
 };
 
+// Позы покоя: оружие не висит в одном положении. Слизень его покачивает,
+// перекладывает и время от времени перехватывает другой рукой.
+// Отрицательный x — оружие в левой руке: псевдоподия растёт с другого бока.
+// Перехват из руки в руку разрешён только мечу: у копья и посоха длинное древко,
+// и по дороге через центр оно режет собственное тело.
+const IDLE_VARIANTS = {
+  sword: [
+    [0.95, -0.2, 0.35, 0, 0, -0.08],    // у бока, лезвие вверх
+    [0.9, 0.22, 0.12, 0.8, 0, -0.28],   // перед собой, остриём вперёд
+    [0.74, -0.55, 0.48, -0.5, 0, 0.3],  // опущен к земле
+    [-0.95, -0.2, 0.35, 0, 0, 0.08],    // переложил в другую руку
+    [-0.88, 0.2, 0.16, 0.7, 0, 0.26],   // другая рука, остриём вперёд
+  ],
+  spear: [
+    [0.9, -0.35, 0.3, 1.25, 0, 0],      // древко под наклоном, остриё вперёд
+    [0.84, 0.05, 0.16, 1.45, 0, -0.18], // взял выше, копьё ровнее
+    [0.8, -0.45, 0.6, 1.1, 0, 0.14],    // опустил к земле и вынес вперёд
+  ],
+  staff: [
+    [0.95, -0.4, 0.3, 0.12, 0, 0],      // посох вертикально
+    [0.95, -0.1, 0.42, -0.1, 0, 0.1],   // поднял и наклонил, орб ближе к лицу
+    [0.92, -0.55, 0.36, -0.05, 0, 0.08],// опёрся о землю
+  ],
+  // лук всегда в левой руке: тетиву тянет поза, второй псевдоподии у модели нет
+  bow: [
+    [-0.95, -0.25, 0.35, 0, 0, 0],
+    [-0.9, -0.05, 0.45, 0.15, 0, 0.06],
+    [-0.92, -0.45, 0.4, -0.15, 0, -0.06],
+  ],
+};
+
 // Момент удара/выстрела внутри каждой комбинации (сек от начала атаки)
 const IMPACT = {
   sword: [0.2, 0.3, 0.34],
@@ -359,6 +390,11 @@ export function setWeapon(sl, kind) {
   else if (kind === 'bow') buildBow(sl.weapon, sl);
   else if (kind === 'staff') buildStaff(sl.weapon, sl);
   sl.s.pose = [...(IDLE_POSE[kind] || IDLE_POSE.sword)];
+  // с новым оружием — с чистого листа: первая поза покоя без перехвата
+  sl.s.idleIdx = 0;
+  sl.s.idleWait = 1.2 + Math.random() * 2;
+  sl.s.idleMove = 0;
+  sl.s.side = sl.s.pose[0] >= 0 ? 1 : -1;
 }
 
 // Интерполяция по ключевым кадрам (плавная, без рывков)
@@ -376,6 +412,8 @@ function samplePose(keys, t) {
   return keys[keys.length - 1].slice(1);
 }
 
+const _vHandTarget = new THREE.Vector3();
+
 export function updateWeaponRig(sl, dt, t) {
   if (!sl.rig) return;
   const s = sl.s;
@@ -384,17 +422,49 @@ export function updateWeaponRig(sl, dt, t) {
   const combo = COMBOS[kind][s.combo % COMBOS[kind].length];
   const elapsed = attacking ? combo.dur - s.attackT : 0;
 
-  // цель позы: в покое — рука у бока с лёгким дыханием, в атаке — ключевые кадры
+  // выбор позы покоя: раз в несколько секунд слизень меняет хватку
+  if (s.idleIdx === undefined) {
+    s.idleIdx = 0;
+    s.idleWait = 1.4 + Math.random() * 2.2;
+    s.idleMove = 0;
+    s.side = s.pose[0] >= 0 ? 1 : -1;
+  }
+
+  // цель позы: в покое — своя поза с покачиванием, в атаке — ключевые кадры
   let target;
   if (attacking) {
     target = samplePose(combo.keys, elapsed);
+    s.idleWait = Math.max(s.idleWait, 0.7); // сразу после удара рука не перехватывает оружие
   } else {
-    const base = IDLE_POSE[kind] || IDLE_POSE.sword;
-    target = [...base];
-    target[1] += Math.sin(t * 2.2) * 0.03;
+    const variants = IDLE_VARIANTS[kind] || [IDLE_POSE[kind] || IDLE_POSE.sword];
+    s.idleWait -= dt;
+    if (s.idleWait <= 0) {
+      let next = s.idleIdx;
+      if (variants.length > 1) {
+        do { next = Math.floor(Math.random() * variants.length); } while (next === s.idleIdx);
+      }
+      s.idleIdx = next;
+      s.idleWait = 2.6 + Math.random() * 3.2;
+      s.idleMove = 0.9; // секунды, за которые рука переводит оружие в новую позу
+    }
+    target = [...(variants[s.idleIdx % variants.length] || variants[0])];
+    target[1] += Math.sin(t * 2.2) * 0.03;                 // дыхание
+    target[3] += Math.sin(t * 1.9) * 0.05;                 // оружие покачивается
+    target[4] += Math.sin(t * 1.35 + 1) * 0.07;            // и слегка гуляет в сторону
+    // перехват: пока кисть идёт через центр, ведём клинок вертикально вверх,
+    // иначе лезвие по дороге проходит сквозь собственное тело
+    const swapNow = 1 - Math.abs(THREE.MathUtils.clamp(s.pose[0] / 0.5, -1, 1));
+    if (swapNow > 0.01) {
+      const upright = swapNow * 0.92;
+      target[3] += (0 - target[3]) * upright;
+      target[4] += (0 - target[4]) * upright;
+      target[5] += (0 - target[5]) * upright;
+    }
   }
-  // сглаживание перехода между позами
-  const k = 1 - Math.exp(-dt * 18);
+  // сглаживание перехода между позами: в атаке быстро, при смене позы — нарочито медленно
+  if (s.idleMove > 0) s.idleMove = Math.max(0, s.idleMove - dt);
+  const tau = attacking ? 0.055 : (s.idleMove > 0 ? 0.3 : 0.14);
+  const k = 1 - Math.exp(-dt / tau);
   for (let i = 0; i < 6; i++) s.pose[i] += (target[i] - s.pose[i]) * k;
 
   // поворот всего оружия к цели; в покое слизень смотрит вперёд
@@ -407,11 +477,21 @@ export function updateWeaponRig(sl, dt, t) {
   const hx = px * (sc ? sc.x : 1);
   const hy = py * (sc ? sc.y : 1) + sl.handYOffset;
   const hz = pz * (sc ? sc.z : 1);
-  // кисть вынесена от тела: рука видна целиком
-  const reach = (px >= 0 ? 1 : -1) * sl.handReach;
-  const handPos = new THREE.Vector3(hx + reach, hy, hz);
+  // кисть вынесена от тела: рука видна целиком.
+  // При перехвате другой рукой кисть плавно переезжает через центр и чуть приподнимается,
+  // чтобы оружие обошло тело, а не прошло сквозь него.
+  // бок считаем прямо из позы: она уже сглажена, поэтому кисть и рука переезжают синхронно
+  s.side = THREE.MathUtils.clamp(px / 0.5, -1, 1);
+  const swap = 1 - Math.abs(s.side); // 1 — оружие ровно посередине перехвата
+  const handPos = new THREE.Vector3(hx + s.side * sl.handReach, hy + swap * 0.6, hz + swap * 1.2);
   sl.hand.position.copy(handPos);
   sl.hand.rotation.set(rx, ry, rz);
+  // пролог «оружие в камне»: игра сама ведёт кисть к рукояти
+  if (sl.handTarget) {
+    sl.root.updateMatrixWorld(true);
+    sl.hand.position.copy(sl.rig.worldToLocal(_vHandTarget.copy(sl.handTarget)));
+    if (sl.handTargetRot) sl.hand.rotation.set(sl.handTargetRot.x, sl.handTargetRot.y, sl.handTargetRot.z);
+  }
 
   const A = sl.anchors;
   // рука: трубка от плеча внутри тела до кисти, середина провисает

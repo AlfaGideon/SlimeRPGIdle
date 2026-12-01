@@ -23,6 +23,37 @@ const ENEMY_TYPES = {
   bear:   { hp: 240, speed: 1.7, dmg: 20, range: 2.2, gold: 20, xp: 35, color: 0xb9895a, minLevel: 6, weight: 1, height: 2.4, model: 'bear',      anim: { idle: 'Idle', walk: 'Walk', attack: 'Punch' } },
 };
 
+// ---------- пролог: оружие в камне ----------
+const INTRO_TIME = 3.8;      // сколько длится вступление
+const INTRO_STONE_R = 0.62;  // радиус валуна
+const STONE_X = 1.7;         // валун стоит справа-спереди от слизня
+const STONE_Z = 0.8;
+const STONE_Y = 0.42;        // центр валуна на земле
+const HILT_Y = STONE_Y + 0.55; // рукоять торчит над камнем
+let stoneGeoShared = null;
+const stoneMatShared = new THREE.MeshStandardMaterial({
+  color: 0x6f7480, roughness: 0.95, metalness: 0.08, flatShading: true,
+});
+
+// Валун: икосаэдр, у которого вершины сдвинуты по гладкой функции от координаты.
+// Функция зависит только от позиции, поэтому совпадающие вершины едут одинаково
+// и грани не расходятся (геометрия у икосаэдра неиндексированная).
+function stoneGeometry() {
+  if (stoneGeoShared) return stoneGeoShared;
+  const g = new THREE.IcosahedronGeometry(INTRO_STONE_R, 1);
+  const pos = g.attributes.position;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const n = 1 + (Math.sin(v.x * 7.3 + v.z * 3.1) * 0.5 + Math.sin(v.y * 5.7 + 1.3) * 0.5) * 0.16;
+    v.multiplyScalar(n);
+    pos.setXYZ(i, v.x, v.y * 0.82, v.z);
+  }
+  g.computeVertexNormals();
+  stoneGeoShared = g;
+  return g;
+}
+
 const coinGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.08, 20);
 const coinMat = new THREE.MeshStandardMaterial({
   color: 0xffd23f, metalness: 0.8, roughness: 0.25, emissive: 0xffa800, emissiveIntensity: 0.45,
@@ -99,18 +130,20 @@ export class Game {
     this.dropTimer = 0;
     this.dead = false;
     this.deathLeft = 0;
+    this.intro = null; // пролог «оружие в камне» (см. playIntro)
     this.slashes = [];
     this.delayed = [];
     this.bolts = [];
   }
 
   setTarget(p) {
+    if (this.intro) return; // во время пролога слизень занят камнем
     this.target = p.clone();
   }
 
   // Рывок: короткий бросок вперёд, который бьёт врагов по пути.
   dash() {
-    if (this.dashCd > 0 || this.dead) return false;
+    if (this.dashCd > 0 || this.dead || this.intro) return false;
     const sp = this.slime.root.position;
     if (this.slimeMoving) {
       this.dashDir.copy(this.dir);
@@ -153,6 +186,14 @@ export class Game {
 
   update(dt) {
     this.time += dt;
+    if (this.intro) {
+      // пролог: враги ещё не вышли, слизень вытягивает оружие из камня
+      this.updateIntro(dt);
+      this.updateSlimeVisual(dt);
+      this.updateEffects(dt);
+      this.shake = Math.max(0, this.shake - dt * 2);
+      return;
+    }
     if (this.dead) {
       this.deathLeft -= dt;
       if (this.deathLeft <= 0) this.revive();
@@ -380,6 +421,135 @@ export class Game {
     if (this.settings.shake) this.shake = 0.35;
     this.popup(this.slime.root.position.clone().setY(2.4), `-${Math.round(dmg)}`, 'hurt');
     if (this.slimeHp <= 0) this.die();
+  }
+
+  // ---------- пролог: оружие в камне ----------
+
+  // Рядом с местом старта вырастает валун, оружие торчит из него клинком вниз.
+  // Слизень упирается и выдёргивает его, а камень уходит обратно в землю.
+  playIntro() {
+    if (this.intro || this.introDone) return false;
+    const sl = this.slime;
+    if (!sl || !sl.weapon || !sl.hand) return false;
+
+    const stone = new THREE.Group();
+    const rock = new THREE.Mesh(stoneGeometry(), stoneMatShared);
+    rock.castShadow = true;
+    rock.receiveShadow = true;
+    stone.add(rock);
+    stone.position.set(STONE_X, -1.3, STONE_Z); // лежит под землёй, поднимается по ходу пролога
+    stone.rotation.y = 0.6;
+    this.scene.add(stone);
+
+    // оружие переезжает в камень: рукоять сверху, клинок в породе
+    sl.weapon.removeFromParent();
+    stone.add(sl.weapon);
+    sl.weapon.position.set(0, 0.55, 0);
+    sl.weapon.rotation.set(0, 0, Math.PI);
+
+    // слизень поворачивается к камню и тянется к рукояти
+    sl.pivot.rotation.y = 1.1;
+    this.hilt = new THREE.Vector3(STONE_X, HILT_Y, STONE_Z);
+    sl.handTarget = this.hilt.clone();
+    sl.handTargetRot = null;
+
+    this.intro = {
+      t: 0,
+      stone,
+      rock,
+      rise: 0,        // насколько оружие уже вышло из камня
+      jerk: 0,        // номер рывка
+      next: 0.6,      // время следующего рывка
+      popped: false,
+      fetch: 0,       // короткий перелёт оружия из камня в кисть
+    };
+    slimeMood(sl, 'pull');
+    return true;
+  }
+
+  updateIntro(dt) {
+    const I = this.intro;
+    const sl = this.slime;
+    I.t += dt;
+    const t = I.t;
+
+    // 1) камень выбирается из земли
+    if (t < 0.55) {
+      const u = t / 0.55;
+      const e = 1 - Math.pow(1 - u, 3);
+      I.stone.position.y = -1.3 + (STONE_Y + 1.3) * e;
+      if (u > 0.25 && u < 0.3) this.spawnBurst(new THREE.Vector3(STONE_X, 0.15, STONE_Z), 0x6f7480, 8, 3);
+    } else if (!I.popped) {
+      // 2) натуга: рывки через равные промежутки, камень дрожит, оружие поддаётся
+      if (t >= I.next) {
+        I.jerk++;
+        I.next = t + 0.62;
+        I.rise = Math.min(0.4, I.rise + 0.11);
+        slimeMood(sl, I.jerk % 2 ? 'pull' : 'angry');
+        if (this.settings.shake) this.shake = 0.18;
+        this.spawnBurst(new THREE.Vector3(STONE_X, 0.55, STONE_Z), 0x9aa0b4, 3, 2.2);
+        if (I.jerk >= 4) {
+          // 3) оружие вырвано: кисть возвращается к риге, камень уходит в землю
+          I.popped = true;
+          I.popT = t;
+          // оружие не телепортируется: цепляем к кисти, но с прежним смещением
+          // и за пару кадров подтягиваем в ладонь
+          const fromWorld = sl.weapon.getWorldPosition(new THREE.Vector3());
+          sl.weapon.removeFromParent();
+          sl.hand.add(sl.weapon);
+          sl.hand.updateWorldMatrix(true, false);
+          I.fetchFrom = sl.hand.worldToLocal(fromWorld);
+          I.fetch = 0.2;
+          sl.weapon.position.copy(I.fetchFrom);
+          sl.weapon.rotation.set(0, 0, Math.PI);
+          sl.handTarget = null;
+          sl.handTargetRot = null;
+          slimeMood(sl, 'happy');
+          if (this.settings.shake) this.shake = 0.5;
+          const at = new THREE.Vector3(STONE_X, 0.9, STONE_Z);
+          this.spawnBurst(at, 0xffd23f, 16, 6);
+          this.spawnRing(at, 0xffd23f, 0.6, 3.2, 0.45);
+          this.ui.toast('Оружие вырвано из камня!');
+        }
+      }
+      if (!I.popped) {
+        // рукоять поднимается вместе с рывками, камень подрагивает
+        sl.weapon.position.y = 0.55 + I.rise;
+        this.hilt.y = HILT_Y + I.rise;
+        sl.handTarget.copy(this.hilt);
+        const wob = t > 0.6 ? Math.sin(t * 34) * 0.012 : 0;
+        I.rock.rotation.z = wob;
+        I.stone.position.y = STONE_Y + wob * 0.5;
+      }
+    } else {
+      // оружие догоняет кисть
+      if (I.fetch > 0) {
+        I.fetch = Math.max(0, I.fetch - dt);
+        const k = I.fetch / 0.2;
+        sl.weapon.position.copy(I.fetchFrom).multiplyScalar(k);
+        sl.weapon.rotation.set(0, 0, Math.PI * k);
+      }
+      // 4) валун медленно уходит в землю
+      const u = Math.min(1, (t - I.popT) / 1.0);
+      I.stone.position.y = STONE_Y - 1.9 * u * u;
+      if (u >= 1) {
+        this.scene.remove(I.stone);
+        this.spawnBurst(new THREE.Vector3(STONE_X, 0.1, STONE_Z), 0x6f7480, 10, 3);
+        this.intro = null;
+        this.introDone = true;
+        this.spawnTimer = 1.2; // враги появляются не сразу, а когда слизень готов
+        return;
+      }
+    }
+    if (t > INTRO_TIME + 1.2) {
+      // страховка: пролог не должен застрять ни при каких обстоятельствах
+      this.scene.remove(I.stone);
+      if (sl.weapon.parent !== sl.hand) { sl.hand.add(sl.weapon); sl.weapon.position.set(0, 0, 0); }
+      sl.handTarget = null;
+      sl.handTargetRot = null;
+      this.intro = null;
+      this.introDone = true;
+    }
   }
 
   // Смерть: слизень исчезает, враги расходятся, начинается отсчёт возрождения
