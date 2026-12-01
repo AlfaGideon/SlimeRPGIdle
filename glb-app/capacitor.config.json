@@ -1,0 +1,9 @@
+{
+  "appId": "ru.slimerpg.glbviewer",
+  "appName": "GLB Viewer",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false,
+    "backgroundColor": "#1d2a22"
+  }
+}

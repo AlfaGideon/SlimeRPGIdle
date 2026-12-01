@@ -53,7 +53,7 @@ const podium = createPodium(canvas, renderer);
 if (location.search.includes('debug')) window.__podium = podium; // для тестов
 
 const ui = createUI({
-  onPick: (p) => podium.setLook(p.cls, p.weapon),
+  onPick: (p) => podium.setLook(p.cls, p.weapon, p.eyes),
   onStart: (character) => {
     state = newState(character);
     saveState(state);
