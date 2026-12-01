@@ -217,6 +217,46 @@ button { font-family: var(--font); }
 }
 .seg button.on { background: var(--wood); color: var(--gold-hi); font-weight: 700; }
 
+/* громкость музыки — ползунок в стиле свитка */
+input[type='range'] {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 130px;
+  height: 18px;
+  background: transparent;
+  cursor: pointer;
+}
+input[type='range']::-webkit-slider-runnable-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(90, 58, 24, 0.35);
+  border: 1px solid var(--wood);
+}
+input[type='range']::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin-top: -6px;
+  border-radius: 50%;
+  background: var(--gold-hi);
+  border: 1px solid var(--wood);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.45);
+}
+input[type='range']::-moz-range-track {
+  height: 6px;
+  border-radius: 3px;
+  background: rgba(90, 58, 24, 0.35);
+  border: 1px solid var(--wood);
+}
+input[type='range']::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--gold-hi);
+  border: 1px solid var(--wood);
+}
+
 /* ---------- нижний лист ---------- */
 .sheet {
   position: absolute;
