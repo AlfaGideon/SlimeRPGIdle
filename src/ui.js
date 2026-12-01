@@ -1,13 +1,15 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
+import { SLOTS, SLOT_MAX, slotCost, slotTier, slotBonusText, canAfford } from './equipment.js';
+import { PALETTE } from './looks.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {} }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {}, onSlotBuy = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -179,6 +181,131 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     $('deathFill').style.width = `${Math.max(0, Math.min(100, (1 - left / deathTotal) * 100))}%`;
   }
 
+  // ----- снаряжение: фигура слизня и ячейки на ней -----
+  // Качается не предмет, а ячейка: чем выше её уровень, тем сильнее предмет внутри.
+  const dollEl = $('doll');
+  const slotCardEl = $('slotCard');
+  let pickedSlot = SLOTS[0].id;
+  let dollSig = '';
+  let cardSig = '';
+  let pressing = false;
+
+  // силуэт слизня: тот же облик, что у героя, цвет берём из палитры класса
+  function dollFigure(color) {
+    return `<svg class="doll-figure" viewBox="0 0 120 120" aria-hidden="true">
+      <defs>
+        <radialGradient id="dollBody" cx="38%" cy="26%" r="78%">
+          <stop offset="0%" stop-color="#ffffff" stop-opacity="0.95" />
+          <stop offset="35%" stop-color="${color}" stop-opacity="0.95" />
+          <stop offset="100%" stop-color="#12233a" stop-opacity="0.95" />
+        </radialGradient>
+      </defs>
+      <path d="M60 12c22 0 40 20 41 44 1 17-8 27-20 31 12 4 21 11 21 19 0 8-14 12-42 12s-42-4-42-12c0-8 9-15 21-19-12-4-21-14-20-31C20 32 38 12 60 12z"
+        fill="url(#dollBody)" stroke="#1d2a3a" stroke-width="2" stroke-opacity="0.6" />
+      <ellipse cx="43" cy="36" rx="13" ry="9" fill="#ffffff" opacity="0.35" transform="rotate(-24 43 36)" />
+      <ellipse cx="51" cy="47" rx="4.2" ry="5.6" fill="#12233a" opacity="0.85" />
+      <ellipse cx="72" cy="47" rx="4.2" ry="5.6" fill="#12233a" opacity="0.85" />
+    </svg>`;
+  }
+
+  function renderDoll() {
+    const st = cur.state;
+    if (!st) return;
+    st.slots = st.slots || {};
+    const lvl = st.level || 1;
+    const pal = PALETTE[(CLASSES[st.character.cls] || {}).color] || PALETTE.blue;
+    const hex = `#${(pal.body & 0xffffff).toString(16).padStart(6, '0')}`;
+    const sig = pickedSlot + '|' + SLOTS.map((s) => `${s.id}:${st.slots[s.id] || 0}:${canAfford(st, s) ? 1 : 0}:${lvl >= s.unlock ? 1 : 0}`).join(',');
+    if (sig === dollSig) return;
+    dollSig = sig;
+    const slots = SLOTS.map((s) => {
+      const level = st.slots[s.id] || 0;
+      const locked = lvl < s.unlock;
+      const ready = !locked && canAfford(st, s);
+      return `<button class="slot${s.id === pickedSlot ? ' on' : ''}${locked ? ' locked' : ''}${ready ? ' ready' : ''}"`
+        + ` data-slot="${s.id}" style="--x:${s.x}%;--y:${s.y}%" aria-label="${s.title}">`
+        + `<span class="slot-ico">${locked ? '🔒' : s.icon}</span>`
+        + `<span class="slot-lvl">${locked ? s.unlock : (level || '—')}</span></button>`;
+    }).join('');
+    dollEl.innerHTML = dollFigure(hex) + slots;
+  }
+
+  function renderSlotCard() {
+    const st = cur.state;
+    if (!st || pressing) return;
+    const slot = SLOTS.find((s) => s.id === pickedSlot) || SLOTS[0];
+    st.slots = st.slots || {};
+    st.materials = st.materials || {};
+    const level = st.slots[slot.id] || 0;
+    const locked = (st.level || 1) < slot.unlock;
+    const maxed = level >= SLOT_MAX;
+    const afford = !locked && !maxed && canAfford(st, slot);
+    const cost = slotCost(slot, level);
+    const sig = [pickedSlot, level, locked ? 1 : 0, maxed ? 1 : 0, afford ? 1 : 0, cost.gold,
+      cost.mats.map((r) => `${r.id}${r.need}:${st.materials[r.id] || 0}`).join(','), st.gold >= cost.gold ? 1 : 0].join('|');
+    if (sig === cardSig) return;
+    cardSig = sig;
+
+    const mats = cost.mats.map((r) => {
+      const have = st.materials[r.id] || 0;
+      const title = MATERIALS[r.id] ? MATERIALS[r.id].title : r.id;
+      return `<span class="sc-mat${have >= r.need ? '' : ' short'}">${title} <b>${have}/${r.need}</b></span>`;
+    }).join('');
+    const biomeTitle = (BIOMES[cost.biome] || {}).title || '';
+    const btn = locked
+      ? `откроется на ${slot.unlock} уровне`
+      : maxed ? 'максимум'
+        : level === 0 ? 'выковать' : 'улучшить';
+
+    slotCardEl.innerHTML = `
+      <div class="sc-head">
+        <span class="sc-ico">${slot.icon}</span>
+        <span class="sc-titles">
+          <b>${slot.title}</b>
+          <span>${level ? `${slot.item} · ур. ${level}` : 'пустая ячейка'}</span>
+        </span>
+        <span class="sc-tier">тир ${slotTier(level)}</span>
+      </div>
+      <div class="sc-desc">${level ? slot.itemDesc : 'Надень первый предмет — дальше качается сама ячейка.'}</div>
+      <div class="sc-bonus">${slot.perLevel} за уровень${level ? ` · сейчас <b>${slotBonusText(slot, level)}</b>` : ''}</div>
+      ${locked || maxed ? '' : `
+        <div class="sc-cost">
+          <span class="sc-mat${st.gold >= cost.gold ? '' : ' short'}">Золото <b>${fmt(st.gold)}/${fmt(cost.gold)}</b></span>
+          ${mats}
+        </div>
+        <div class="sc-from">материалы ${biomeTitle ? `· ${biomeTitle}` : ''}</div>`}
+      <button class="sc-buy" data-slot-buy="${slot.id}" ${afford ? '' : 'disabled'}>${btn}</button>`;
+  }
+
+  dollEl.addEventListener('click', (e) => {
+    const b = e.target.closest('.slot');
+    if (!b) return;
+    pickedSlot = b.dataset.slot;
+    dollSig = '';
+    cardSig = '';
+    renderDoll();
+    renderSlotCard();
+  });
+  // кнопка живёт внутри перерисовываемой карточки, поэтому ловим клик на контейнере
+  slotCardEl.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-slot-buy]');
+    if (!b || b.disabled) return;
+    onSlotBuy(b.dataset.slotBuy);
+    cardSig = '';
+    renderSlotCard();
+  });
+  for (const el of [dollEl, slotCardEl]) {
+    el.addEventListener('pointerdown', () => { pressing = true; });
+  }
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) {
+    window.addEventListener(ev, () => {
+      if (!pressing) return;
+      pressing = false;
+      cardSig = '';
+      renderSlotCard();
+    });
+  }
+
   // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
   const biomeListEl = $('biomeList');
   const monsterPickEl = $('monsterPick');
@@ -329,6 +456,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       if (tab === 'biomes') renderBiomes();
       if (tab === 'diary') renderDiary();
       if (tab === 'profile' && cur.state && cur.stats) renderStats(cur.state, cur.stats);
+      if (tab === 'upgrades') { dollSig = ''; cardSig = ''; renderDoll(); renderSlotCard(); }
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {
@@ -436,6 +564,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     }
 
     if (activeTab === 'profile') renderStats(state, stats);
+    if (activeTab === 'upgrades') { renderDoll(); renderSlotCard(); }
     if (activeTab === 'biomes') renderBiomes();
     if (activeTab === 'diary' && Object.keys(state.diary || {}).length !== diarySeen) renderDiary();
   }
@@ -505,5 +634,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, renderDoll, renderSlotCard };
 }

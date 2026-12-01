@@ -8,7 +8,9 @@
     "build": "vite build",
     "preview": "vite preview --host 0.0.0.0 --port 8000 --strictPort",
     "check:model": "node scripts/verify_blue_slime.mjs",
-    "check:game": "node scripts/verify_game.mjs"
+    "check:game": "node scripts/verify_game.mjs",
+    "check:equip": "node scripts/verify_equipment.mjs",
+    "check": "npm run check:model && npm run check:game && npm run check:equip"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",

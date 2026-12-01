@@ -1,6 +1,7 @@
 // Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
+import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot } from './equipment.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
@@ -79,6 +80,7 @@ export function newState(character = null) {
     bestRate: 0,      // лучший темп убийств, монстров в минуту
     materials: {},    // id материала -> сколько выпало
     diary: {},        // открытые строки дневника: id -> сколько раз попадалась
+    slots: { cap: 0, eyes: 0, core: 0, hand: 0, skirt: 0 }, // уровни ячеек снаряжения
   };
 }
 
@@ -102,21 +104,40 @@ export function derive(s) {
   const L = s.levels;
   const cls = CLASSES[s.character.cls] || CLASSES.guard;
   const wpn = WEAPONS[s.character.weapon] || WEAPONS.sword;
+  const eq = slotStats(s.slots); // снаряжение: ячейки на фигуре слизня
   return {
-    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2) * cls.dmg * wpn.mult,
+    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult,
     attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
     range: wpn.range + L.range * 0.4,
     style: wpn.style,
     critMult: 2 + L.critDmg * 0.25,
     dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
-    armor: Math.min(0.6, L.armor * 0.04),
+    armor: Math.min(0.6, L.armor * 0.04 + eq.armor),
     magnet: 7 + L.magnet * 1.5,
-    speed: (6 + L.speed * 0.6) * cls.speed,
-    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10) * cls.hp,
+    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed,
+    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp,
     regen: 0.015 + L.regen * 0.005,
-    crit: 0.1 + cls.crit + L.crit * 0.03,
+    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit,
     goldMult: 1 + L.gold * 0.2,
   };
+}
+
+// Прокачка ячейки снаряжения: платим золотом и материалами по тиру
+export function buySlot(state, id) {
+  const slot = getSlot(id);
+  if (!slot) return false;
+  if ((state.level || 1) < slot.unlock) return false;
+  state.slots = state.slots || {};
+  const level = state.slots[id] || 0;
+  if (level >= SLOT_MAX) return false;
+  const cost = slotCost(slot, level);
+  if (state.gold < cost.gold) return false;
+  state.materials = state.materials || {};
+  for (const r of cost.mats) if ((state.materials[r.id] || 0) < r.need) return false;
+  state.gold -= cost.gold;
+  for (const r of cost.mats) state.materials[r.id] -= r.need;
+  state.slots[id] = level + 1;
+  return true;
 }
 
 export function buy(state, id) {
@@ -153,6 +174,8 @@ export function loadState() {
     st.monsterXp = Math.max(0, Number(st.monsterXp) || 0);
     st.bestRate = Math.max(0, Number(st.bestRate) || 0);
     st.diary = st.diary && typeof st.diary === 'object' ? st.diary : {};
+    st.slots = st.slots && typeof st.slots === 'object' ? st.slots : {};
+    for (const id of SLOT_IDS) st.slots[id] = Math.max(0, Math.min(SLOT_MAX, Math.floor(st.slots[id]) || 0));
     return st;
   } catch {
     return null;
