@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { makeBlobShadow } from './blob.js';
 import { createWeaponRig, setWeapon, idlePose, startAttack, updateWeaponRig } from './weapons.js';
 import { createModelSlime, updateModelSlime, modelAttack, modelMood, modelPoke } from './slimeModel.js';
+import { setSlimeSet, updateSlimeSet } from './setItems.js';
 import { PALETTE, EYE_STYLES } from './looks.js';
 import { createCoreItem, setCoreArt, updateCoreItem, updateCoreDrift } from './coreItem.js';
 
@@ -340,7 +341,19 @@ export function setSlimeCore(sl, art) {
 
 export function slimeCoreArt(sl) { return sl ? sl.coreArt || '' : ''; }
 
+// Шоколадный сет на теле: купол, очки, хватка, подол. loadout — пути скинов по ячейкам,
+// пустая строка снимает предмет. Сами предметы облегают поверхность тела (src/setItems.js).
+export function setSlimeItems(sl, loadout) {
+  return setSlimeSet(sl, loadout || {});
+}
+
 export function updateSlime(sl, dt, t, vel) {
+  updateSlimeBody(sl, dt, t, vel);
+  // сет обновляем последним: кисть уже в новой позе, и колпак сразу смотрит как надо
+  if (sl.setItems) updateSlimeSet(sl, dt, t);
+}
+
+function updateSlimeBody(sl, dt, t, vel) {
   if (sl.coreItem) updateCoreItem(sl.coreItem, dt, t);
   if (sl.core) updateCoreDrift(sl.core, dt, t, vel || { x: 0, z: 0 });
   if (sl.isModel) {
