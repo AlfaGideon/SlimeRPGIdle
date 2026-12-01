@@ -308,17 +308,25 @@ export function createWeaponRig(sl, root, armMaterial, opts = {}) {
   const weapon = new THREE.Group();
   hand.add(weapon);
 
-  const arm = new THREE.Mesh(new THREE.BufferGeometry(), armMaterial);
-  arm.frustumCulled = false;
-  rig.add(arm);
-  // вторая рука: тянет тетиву у лука, в покое висит у другого бока
-  const arm2 = new THREE.Mesh(new THREE.BufferGeometry(), armMaterial);
-  arm2.frustumCulled = false;
-  rig.add(arm2);
-  const hand2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), armMaterial);
-  rig.add(hand2);
-  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), armMaterial);
-  hand.add(glove);
+  // arms: false — тело само тянет псевдоподии из своих вершин (модель blue_slime),
+  // трубки-руки и шарики-кисти тогда не нужны.
+  let arm = null;
+  let arm2 = null;
+  let hand2 = null;
+  let glove = null;
+  if (opts.arms !== false) {
+    arm = new THREE.Mesh(new THREE.BufferGeometry(), armMaterial);
+    arm.frustumCulled = false;
+    rig.add(arm);
+    // вторая рука: тянет тетиву у лука, в покое висит у другого бока
+    arm2 = new THREE.Mesh(new THREE.BufferGeometry(), armMaterial);
+    arm2.frustumCulled = false;
+    rig.add(arm2);
+    hand2 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), armMaterial);
+    rig.add(hand2);
+    glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), armMaterial);
+    hand.add(glove);
+  }
 
   const a = opts.anchor ?? 0.45;   // насколько плечо вынесено от центра тела
   const ay = opts.anchorY ?? 0.25; // высота плеча в системе rig
@@ -330,6 +338,9 @@ export function createWeaponRig(sl, root, armMaterial, opts = {}) {
   sl.hand2 = hand2;
   sl.glove = glove;
   sl.handReach = opts.reach ?? 0.4;
+  // под модель тело ниже и шире: позы руки можно приплюснуть/поднять
+  sl.poseScale = opts.poseScale ? new THREE.Vector3(...opts.poseScale) : null;
+  sl.handYOffset = opts.handYOffset ?? 0;
   const idle2 = opts.idle2 || [-a * 1.6, ay + 0.17, 0.15];
   sl.anchors = {
     shoulder: new THREE.Vector3(a, ay, opts.anchorZ ?? 0.05),
@@ -392,9 +403,13 @@ export function updateWeaponRig(sl, dt, t) {
   sl.rig.rotation.y = s.yaw;
 
   const [px, py, pz, rx, ry, rz] = s.pose;
+  const sc = sl.poseScale;
+  const hx = px * (sc ? sc.x : 1);
+  const hy = py * (sc ? sc.y : 1) + sl.handYOffset;
+  const hz = pz * (sc ? sc.z : 1);
   // кисть вынесена от тела: рука видна целиком
   const reach = (px >= 0 ? 1 : -1) * sl.handReach;
-  const handPos = new THREE.Vector3(px + reach, py, pz);
+  const handPos = new THREE.Vector3(hx + reach, hy, hz);
   sl.hand.position.copy(handPos);
   sl.hand.rotation.set(rx, ry, rz);
 
@@ -407,22 +422,22 @@ export function updateWeaponRig(sl, dt, t) {
     sl.arm.geometry.dispose();
     sl.arm.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([S, M, handPos]), 14, 0.14, 10, false);
   }
+  // вторая кисть: у лука тянет тетиву, у остального оружия висит у бока
+  const side2 = px >= 0 ? 1 : -1;
+  let H2;
+  if (kind === 'bow') {
+    const draw = s.draw || 0;
+    H2 = new THREE.Vector3(hx * 0.3, hy + 0.12, hz - 0.2 - 0.35 * draw);
+  } else {
+    H2 = new THREE.Vector3(A.idle2.x * side2, A.idle2.y + Math.sin(t * 2.2 + 1) * 0.03, A.idle2.z);
+  }
+  sl.secondHand = H2.clone(); // кисть второй руки в системе rig: ею тянется вторая псевдоподия
   if (sl.arm2) {
-    const side = px >= 0 ? 1 : -1;
-    const S2 = new THREE.Vector3(A.shoulder2.x * side, A.shoulder2.y, A.shoulder2.z);
-    let H2;
-    if (kind === 'bow') {
-      // лук: правая рука тянет тетиву к себе, поднимается с натяжением
-      const draw = s.draw || 0;
-      H2 = new THREE.Vector3(px * 0.3, py + 0.12, pz - 0.2 - 0.35 * draw);
-    } else {
-      // остальное оружие: вторая рука висит у бока и чуть покачивается
-      H2 = new THREE.Vector3(A.idle2.x * side, A.idle2.y + Math.sin(t * 2.2 + 1) * 0.03, A.idle2.z);
-    }
-    const M2 = new THREE.Vector3((S2.x + H2.x) / 2 - side * 0.05, (S2.y + H2.y) / 2 - 0.2, (S2.z + H2.z) / 2);
+    const S2 = new THREE.Vector3(A.shoulder2.x * side2, A.shoulder2.y, A.shoulder2.z);
+    const M2 = new THREE.Vector3((S2.x + H2.x) / 2 - side2 * 0.05, (S2.y + H2.y) / 2 - 0.2, (S2.z + H2.z) / 2);
     sl.arm2.geometry.dispose();
     sl.arm2.geometry = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([S2, M2, H2]), 14, 0.14, 10, false);
-    sl.hand2.position.copy(H2);
+    if (sl.hand2) sl.hand2.position.copy(H2);
   }
 
   // лук: натяжение тетивы и стрела
