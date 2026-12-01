@@ -46,13 +46,30 @@ export async function checkForUpdate() {
   }
 }
 
-// Скачивание новой APK: открываем ссылку в системном браузере, он качает файл
+// Скачивание новой APK внутри игры: нативный плагин ApkUpdater качает файл и открывает установщик.
+// Возвращает текст для статуса в настройках.
 export async function downloadApk() {
+  const plugin = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.ApkUpdater;
+  if (isNative() && plugin) {
+    try {
+      await plugin.install({ url: APK_URL });
+      return 'Установщик открыт. Подтвердите установку.';
+    } catch (e) {
+      const msg = String((e && (e.message || e.errorMessage)) || e);
+      if (msg.includes('NEED_PERMISSION')) {
+        return 'Разрешите установку из этого приложения в открывшемся окне и нажмите кнопку ещё раз.';
+      }
+      return msg;
+    }
+  }
+  // Запасной вариант: веб-версия или старая сборка без плагина
   try {
     const { Browser } = await import('@capacitor/browser');
     await Browser.open({ url: APK_URL });
+    return 'Открыта ссылка на APK.';
   } catch {
     window.open(APK_URL, '_blank');
+    return 'Открыта ссылка на APK.';
   }
 }
 

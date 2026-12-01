@@ -128,7 +128,10 @@ assetsReady.then(() => {
     } else setText('Не удалось проверить. Проверьте интернет.');
   };
   check.addEventListener('click', runCheck);
-  dl.addEventListener('click', downloadApk);
+  dl.addEventListener('click', async () => {
+    setText('Загрузка новой версии…');
+    setText(await downloadApk());
+  });
   document.getElementById('reloadGame').addEventListener('click', reloadGame);
 }
 
