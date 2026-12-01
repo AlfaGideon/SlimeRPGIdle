@@ -87,6 +87,8 @@
         <div id="sheetProfile" class="pane hidden">
           <div class="pane-title">Профиль слизня</div>
           <div id="profileInfo" class="prof-list"></div>
+          <div class="pane-title">Летопись слизня</div>
+          <div id="statsList" class="list"></div>
         </div>
         <div id="sheetUpgrades" class="pane">
           <div class="pane-title">Улучшения</div>
@@ -108,28 +110,29 @@
           <p class="biome-note">Материалы падают с монстров. Когда появятся предметы, из них будут делать и улучшать снаряжение.</p>
           <div id="materials" class="mat-list"></div>
         </div>
-        <div id="sheetStats" class="pane hidden">
-          <div class="pane-title">Летопись слизня</div>
-          <div id="statsList" class="list"></div>
-        </div>
-        <div id="sheetHelp" class="pane hidden">
-          <div class="pane-title">Как играть</div>
-          <ul class="help">
-            <li>Коснись земли — слизень поплывёт туда.</li>
-            <li>Без касаний он сам идёт к ближайшему врагу и сражается.</li>
-            <li><b>Кнопка ⚡</b> — рывок вперёд, бьёт врагов по пути. Перезарядка 4 с.</li>
-            <li>Монеты собираются сами, когда слизень рядом.</li>
-            <li>Улучшения покупаются за золото в вкладке «Улучшения».</li>
-            <li><b>«Биомы»</b> — место охоты: у каждого биома своя погода и свои монстры.</li>
-            <li>В каждом биоме пять видов, в бой берут не больше трёх. «Липкие лапы» дают четвёртый слот.</li>
-            <li>Монстры приходят по одному, иногда вдвоём — только из выбранных видов.</li>
-            <li>Убийства дают опыт монстров: они крепнут, зато падают материалы для будущих предметов.</li>
-          </ul>
-          <div class="pane-title">Книга советов</div>
-          <ul class="help tips" id="tipBook"></ul>
+
+        <div id="sheetDiary" class="pane hidden">
+          <div class="diary-head">
+            <div>
+              <div class="pane-title">Дневник слизи</div>
+              <p class="biome-note">Строки открываются на экране смерти. Пока строку не встретил — вместо неё знак вопроса.</p>
+            </div>
+            <div class="diary-total" id="diaryCount"></div>
+          </div>
+          <div class="diary-bar"><i id="diaryFill"></i></div>
+          <div class="diary-kinds" id="diaryKinds"></div>
+          <div id="diaryList" class="diary-list"></div>
         </div>
         <div id="sheetSettings" class="pane hidden">
-          <div class="pane-title">Настройки</div>
+        <div class="set-title">Как играть</div>
+        <ul class="help compact">
+          <li>Коснись земли — слизень поплывёт туда. Без касаний он сам идёт к ближайшему врагу.</li>
+          <li><b>Рывок</b> в центре дока бьёт всех на пути, перезарядка 4 с.</li>
+          <li>Монеты и материалы подбираются сами. Улучшения — во вкладке «Улучшения».</li>
+          <li><b>«Биомы»</b> — место охоты: своя погода и свои монстры, в бой берут до трёх видов.</li>
+          <li>Убийства дают опыт монстров: враги крепнут, зато падают материалы.</li>
+          <li>Смерть открывает строку дневника — он собирается во вкладке «Дневник».</li>
+        </ul>
         <div class="set-title">Настройки</div>
         <div class="set-row">
           <span>Тело слизня</span>
@@ -167,20 +170,25 @@
         <div class="hud-dock-side">
           <button class="hud-medal tab" data-tab="fight" aria-label="Бой" title="Бой"><img data-icon="fight" alt="" /></button>
           <button class="hud-medal tab" data-tab="upgrades" aria-label="Улучшить" title="Улучшить"><img data-icon="upgrade" alt="" /></button>
-          <button class="hud-medal tab" data-tab="biomes" aria-label="Биомы" title="Биомы">
-            <svg class="dock-svg" viewBox="0 0 24 24" aria-hidden="true">
-              <path d="M2 19.5h20L14.6 6.8l-3.2 5.6-2.1-3.1L2 19.5z" fill="currentColor" />
-              <circle cx="17.6" cy="6.4" r="2.1" fill="currentColor" opacity="0.85" />
-            </svg>
-          </button>
         </div>
         <button id="dashBtn" class="hud-dash dash" aria-label="Рывок" title="Рывок">
           <span class="dash-ring"></span>
           <img class="dash-ico" data-icon="dash" alt="" />
         </button>
         <div class="hud-dock-side">
-          <button class="hud-medal tab" data-tab="stats" aria-label="Летопись" title="Летопись"><img data-icon="stats" alt="" /></button>
-          <button class="hud-medal tab" data-tab="help" aria-label="Помощь" title="Помощь"><img data-icon="help" alt="" /></button>
+          <button class="hud-medal tab" data-tab="biomes" aria-label="Биомы" title="Биомы">
+            <svg class="dock-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2 19.5h20L14.6 6.8l-3.2 5.6-2.1-3.1L2 19.5z" fill="currentColor" />
+              <circle cx="17.6" cy="6.4" r="2.1" fill="currentColor" opacity="0.85" />
+            </svg>
+          </button>
+          <button class="hud-medal tab" data-tab="diary" aria-label="Дневник" title="Дневник">
+            <svg class="dock-svg" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 3.6h11.6a2.4 2.4 0 0 1 2.4 2.4v14.4H6.4A2.4 2.4 0 0 1 4 18V3.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" />
+              <path d="M7.4 7.6h7.2M7.4 11h7.2M7.4 14.4h4.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+              <path d="M18 6.4h1.6a1.2 1.2 0 0 1 1.2 1.2V20" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" fill="none" />
+            </svg>
+          </button>
         </div>
       </nav>
 

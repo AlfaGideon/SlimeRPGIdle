@@ -80,6 +80,7 @@ const ui = createUI({
     ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
     ui.toast(`Биом: ${getBiome(id).title}`);
   },
+  onDiary: () => saveState(state),
   onMonsters: (ids) => {
     if (!game) return;
     game.setMonsters(ids);

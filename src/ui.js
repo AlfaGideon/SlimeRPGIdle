@@ -1,13 +1,13 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
-import { deathLine, bookPage } from './tips.js';
+import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {} }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -145,14 +145,18 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   }
 
   // подпись под надписью: на одну смерть одна строка — совет из книги или фраза
+  // Одна строка на смерть: сразу записываем её в дневник и показываем, что открылось
   function paintDeathSub() {
-    const line = deathLine();
-    if (line.kind === 'tip') {
-      deathSub.innerHTML = `<span class="tip-n">Совет №${line.n}</span> · ${line.text}`;
-    } else {
-      deathSub.textContent = line.text;
-    }
+    const st = cur.state;
+    const store = st ? (st.diary = st.diary || {}) : null;
+    const line = deathLine({ collected: store });
+    const isNew = store ? collect(store, line.id) : line.isNew;
+    onDiary(line, isNew); // сохраняем сразу: дневник не должен теряться при перезагрузке
+    const kind = KINDS[line.kind] || KINDS.phrase;
+    deathSub.innerHTML = `<span class="tip-n">${kind.one}</span> · ${line.text}`
+      + (isNew ? '<span class="d-new">новое</span>' : '');
     deathSub.classList.remove('swap');
+    return line;
   }
 
   function showDeath(on, total) {
@@ -174,16 +178,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     $('deathSec').textContent = Math.max(0, Math.ceil(left));
     $('deathFill').style.width = `${Math.max(0, Math.min(100, (1 - left / deathTotal) * 100))}%`;
   }
-
-  // ----- книга советов в «Помощи»: из неё же берутся строки на экране смерти -----
-  const tipBook = $('tipBook');
-  function fillTipBook() {
-    if (!tipBook) return;
-    tipBook.innerHTML = bookPage(4)
-      .map((t) => `<li><span class="tip-n">№${t.n}</span>${t.text}</li>`)
-      .join('');
-  }
-  fillTipBook();
 
   // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
   const biomeListEl = $('biomeList');
@@ -207,21 +201,26 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       + `<span class="bl-bar"><i style="width:${Math.min(100, (have / need) * 100).toFixed(0)}%"></i></span>`
       + `<span>${have}/${need}</span>`;
 
-    // карточки биомов
+    // карточки биомов: своя картинка, значок локации, замок на закрытых
     biomeListEl.innerHTML = '';
     for (const id of BIOME_IDS) {
       const b = BIOMES[id];
       const locked = (st.level || 1) < b.unlock;
+      const chosen = id === stage;
       const card = document.createElement('button');
-      card.className = `biome-card${id === stage ? ' on' : ''}${locked ? ' locked' : ''}`;
+      card.className = `biome-card art-${id}${chosen ? ' on' : ''}${locked ? ' locked' : ''}`;
       card.innerHTML = `
-        <span class="bc-ico">${b.icon}</span>
+        <span class="bc-badge badge-${id}"></span>
         <span class="bc-body">
           <b class="bc-title">${b.title}</b>
-          <span class="bc-sub">${b.sub}</span>
+          <span class="bc-weather">${b.icon} ${b.weatherTitle}</span>
           <span class="bc-mobs">${b.monsters.map((m) => MONSTERS[m] ? MONSTERS[m].title : m).join(' · ')}</span>
-          ${locked ? `<span class="bc-lock">откроется на ${b.unlock} уровне</span>` : ''}
-        </span>`;
+          ${locked ? `<span class="bc-lock">замок откроется на ${b.unlock} уровне слизня</span>` : ''}
+        </span>
+        <span class="bc-state">${locked
+    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" /><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>'
+    : chosen ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.6 6.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>'
+      : ''}</span>`;
       card.addEventListener('click', () => {
         if (locked) return toast(`Биом откроется на ${b.unlock} уровне слизня`);
         if (id === st.biome) return;
@@ -267,10 +266,53 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       : '<div class="mat-empty">Пока пусто — материалы падают с монстров.</div>';
   }
 
+  // ----- дневник: коллекция строк со экрана смерти -----
+  const diaryListEl = $('diaryList');
+  const diaryKindsEl = $('diaryKinds');
+  const diaryCountEl = $('diaryCount');
+  const diaryFillEl = $('diaryFill');
+  let diaryKind = 'tip';
+  let diarySeen = -1;
+
+  function renderDiary() {
+    const st = cur.state;
+    if (!st) return;
+    const collected = st.diary || {};
+    diarySeen = Object.keys(collected).length;
+    const sum = diarySummary(collected);
+    diaryCountEl.innerHTML = `<b>${sum.found}</b><span>из ${sum.total}</span>`; // две строки, см. .diary-total
+    diaryFillEl.style.width = `${((sum.found / (sum.total || 1)) * 100).toFixed(1)}%`;
+
+    diaryKindsEl.innerHTML = '';
+    for (const kind of KIND_IDS) {
+      const k = sum.byKind[kind];
+      const chip = document.createElement('button');
+      chip.className = `dk-chip${kind === diaryKind ? ' on' : ''}`;
+      chip.innerHTML = `<b>${KINDS[kind].title}</b><span>${k.found}/${k.total}</span>`;
+      chip.addEventListener('click', () => {
+        diaryKind = kind;
+        renderDiary();
+      });
+      diaryKindsEl.appendChild(chip);
+    }
+
+    const rows = diaryEntries(diaryKind).map((e) => {
+      const n = collected[e.id] || 0;
+      if (!n) {
+        const hint = e.rarity === 'legend' ? 'легендарная строка' : e.rarity === 'rare' ? 'редкая строка' : 'ещё не открыто';
+        return `<div class="diary-row locked r-${e.rarity}"><span class="d-mark">?</span><span class="d-text">${hint}</span></div>`;
+      }
+      const mark = e.rarity === 'legend' ? '★' : e.rarity === 'rare' ? '◆' : '·';
+      return `<div class="diary-row r-${e.rarity}"><span class="d-mark">${mark}</span>`
+        + `<span class="d-text">${e.text}</span>${n > 1 ? `<span class="d-n">×${n}</span>` : ''}</div>`;
+    });
+    diaryListEl.innerHTML = rows.join('');
+  }
+
   // ----- вкладки и лист -----
   const sheet = $('sheet');
-  const panes = { profile: $('sheetProfile'), upgrades: $('sheetUpgrades'), biomes: $('sheetBiomes'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
-  const titles = { profile: 'Профиль слизня', upgrades: 'Улучшения', biomes: 'Биомы и монстры', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
+  const panes = { profile: $('sheetProfile'), upgrades: $('sheetUpgrades'), biomes: $('sheetBiomes'), diary: $('sheetDiary'), settings: $('sheetSettings') };
+  const titles = { profile: 'Профиль слизня', upgrades: 'Улучшения', biomes: 'Биомы и монстры', diary: 'Дневник слизи', settings: 'Настройки' };
   let activeTab = 'fight';
 
   // каждый раздел — отдельная страница на весь экран
@@ -284,8 +326,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       sheet.classList.remove('hidden');
       sheet.classList.add('page');
       $('pageTitle').textContent = titles[tab] || '';
-      if (tab === 'help') fillTipBook();
       if (tab === 'biomes') renderBiomes();
+      if (tab === 'diary') renderDiary();
+      if (tab === 'profile' && cur.state && cur.stats) renderStats(cur.state, cur.stats);
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {
@@ -383,8 +426,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       btn.disabled = maxed || state.gold < cost;
     }
 
-    if (activeTab === 'stats') renderStats(state, stats);
+    if (activeTab === 'profile') renderStats(state, stats);
     if (activeTab === 'biomes') renderBiomes();
+    if (activeTab === 'diary' && Object.keys(state.diary || {}).length !== diarySeen) renderDiary();
   }
 
   function renderStats(state, stats) {
@@ -452,5 +496,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary };
 }
