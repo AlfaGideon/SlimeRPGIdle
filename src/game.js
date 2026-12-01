@@ -3,9 +3,9 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
-import { equippedCoreArt, equippedCoreSkin } from './equipment.js';
+import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
@@ -654,10 +654,18 @@ export class Game {
   syncEquipment() {
     if (!this.slime || !this.state) return;
     const art = equippedCoreArt(this.state);
-    if (art === this.coreArt) return;
-    this.coreArt = art;
-    // на шар натягивается непрозрачный скин предмета, а не иконка с прозрачным фоном
-    setSlimeCore(this.slime, equippedCoreSkin(this.state));
+    if (art !== this.coreArt) {
+      this.coreArt = art;
+      // на шар натягивается непрозрачный скин предмета, а не иконка с прозрачным фоном
+      setSlimeCore(this.slime, equippedCoreSkin(this.state));
+    }
+    // остальные предметы сета: купол, очки, хватка, подол
+    const set = equippedSet(this.state);
+    const key = `${set.cap}|${set.eyes}|${set.hand}|${set.skirt}`;
+    if (key !== this.setKey) {
+      this.setKey = key;
+      setSlimeItems(this.slime, set);
+    }
   }
 
   checkLevel() {

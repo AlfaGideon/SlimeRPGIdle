@@ -3,7 +3,7 @@ import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
 import {
   SLOTS, SLOT_MAX, slotCost, slotTier, slotBonusText, canAfford, itemArt, getSlot,
-  slotItems, itemArtOf, equippedItem, equippedCoreSkin,
+  slotItems, itemArtOf, equippedItem, equippedCoreSkin, equippedSet,
 } from './equipment.js';
 import { PALETTE } from './looks.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
@@ -214,7 +214,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   function syncGearLoadout() {
     if (!gearApi || !cur.state) return;
-    gearApi.setLoadout({ coreSkin: equippedCoreSkin(cur.state) });
+    gearApi.setLoadout({ coreSkin: equippedCoreSkin(cur.state), ...equippedSet(cur.state) });
   }
 
   // вкладки страницы «Улучшения»: снаряжение и навыки

@@ -187,6 +187,23 @@ export function equippedCoreSkin(state) {
   return item ? itemSkinOf(item) : '';
 }
 
+// Скин надетого предмета любой ячейки: '' — предмета нет (или ячейка не выкована)
+export function equippedSkinOf(state, slotId) {
+  const item = equippedItem(state, slotId);
+  return item ? itemSkinOf(item) : '';
+}
+
+// Что надето на слизня целиком: пути скинов по ячейкам (без «ядра» — у него свой шар).
+// Именно это уходит в setSlimeSet: пустая строка — предмет снят.
+export function equippedSet(state) {
+  const out = {};
+  for (const slot of SLOTS) {
+    if (slot.id === 'core') continue;
+    out[slot.id] = equippedSkinOf(state, slot.id);
+  }
+  return out;
+}
+
 // Подпись прибавки: «+7.5% брони», «+54 HP» и так далее
 export function slotBonusText(slot, level) {
   const lvl = Math.max(0, level || 0);

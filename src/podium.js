@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease, setSlimeCore } from './slime.js';
+import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease, setSlimeCore, setSlimeItems } from './slime.js';
 
 // Подиум выбора облика: каменный постамент с рунами, на нём слизень, которого можно крутить и тыкать.
 const CLASS_COLOR = { guard: 'blue', hunter: 'amber', mage: 'violet' };
@@ -140,7 +140,7 @@ export function createPodium(canvas, renderer, options = {}) {
     podium.builtWeapon = podium.look.weapon;
     podium.builtEyes = podium.look.eyes;
     // новое тело — сразу надеваем то, что уже выбрано
-    if (podium.loadout) setSlimeCore(podium.sl, podium.loadout.coreSkin || '');
+    if (podium.loadout) applyLoadout(podium.loadout);
   }
   build();
 
@@ -195,11 +195,20 @@ export function createPodium(canvas, renderer, options = {}) {
     return best;
   };
 
-  // Надеть/снять то, что видно на подиуме (пока только ядро внутри тела)
-  podium.setLoadout = (loadout = {}) => {
-    podium.loadout = loadout;
+  // Надеть/снять то, что видно на подиуме: ядро внутри тела и шоколадный сет
+  function applyLoadout(loadout = {}) {
     if (!podium.sl) return;
     setSlimeCore(podium.sl, loadout.coreSkin || '');
+    setSlimeItems(podium.sl, {
+      cap: loadout.cap || '',
+      eyes: loadout.eyes || '',
+      hand: loadout.hand || '',
+      skirt: loadout.skirt || '',
+    });
+  }
+  podium.setLoadout = (loadout = {}) => {
+    podium.loadout = loadout;
+    applyLoadout(loadout);
   };
   function hitSlime(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
