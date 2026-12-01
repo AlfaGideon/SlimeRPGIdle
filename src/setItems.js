@@ -1,29 +1,34 @@
-// Шоколадный сет на теле слизня: глазурный купол, трюфельные очки, какао-хватка и подол.
+// Шоколадный сет на слизне: шлем-купол, трюфельные очки, какао-браслет и подол-воротник.
 //
-// Главное правило сета — предметы НЕ проваливаются и не висят в воздухе: каждый предмет
-// строится как оболочка вокруг настоящей поверхности тела. Тело слизня — звездообразный
-// блоб (любой луч из центра пересекает поверхность один раз), поэтому хватает радиального
-// поля «радиус по направлению», собранного из вершин меша: оно считается один раз при
-// сборке (27k вершин → биннинг сферы) и дальше любые запросы — O(1).
+// Главное правило: это НАСТОЯЩИЕ объёмные вещи, а не плёнка по поверхности тела.
+// Шлем — купол вращения с толстым завёрнутым краем, он шире головы в любом месте выше
+// своего края, поэтому макушка не вылезает ни сзади, ни сбоку. Подол — воротник вращения:
+// рваный верх, развал к земле, толстый низ. Очки — две толстые линзы в шоколадных ободках,
+// стоят на осях глаз и торчат наружу. Браслет — кольцо вокруг руки-псевдоподии.
+//
+// Размеры берутся из настоящего тела: из его вершин строится профиль «радиус по высоте»
+// (makeBodyProfile). По нему же и проверяем: ни одна вершина тела не должна оказаться
+// снаружи шлема и подола (scripts/verify_set_items.mjs).
 //
 // Модуль разделён по той же логике, что и src/coreItem.js:
-//  • makeRadialFit / capGeometry / skirtGeometry / patchGeometry / strapGeometry / mittGeometry —
+//  • makeRadialFit / makeBodyProfile / revolveClosed / capSolid / skirtSolid / glassesSolid —
 //    чистые функции над числами и THREE.BufferGeometry, их проверяют в node без WebGL;
-//  • create/update/dispose-функции — привязка к слизню, материалы и картинки предметов.
+//  • create/update/dispose-функции — привязка к слизню и материалы.
 
 import * as THREE from 'three';
 
 const TAU = Math.PI * 2;
 const Y_UP = new THREE.Vector3(0, 1, 0);
+const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // ---------- радиальное поле поверхности тела ----------
-// Для каждого направления храним максимальный радиус поверхности. Пустые ячейки
-// добираются у соседей, потом поле чуть размывается: глазурь гладкая, ступенек быть не должно.
+// Для каждого направления храним максимальный радиус поверхности. Нужно для точек на
+// поверхности (глаза) и для высот. Пустые ячейки добираются у соседей, потом поле чуть
+// размывается: поверхность гладкая, ступенек быть не должно.
 
 export function makeRadialFit(points, { center = null, binsT = 128, binsP = 64, blur = 1 } = {}) {
   const n = points.length / 3;
   if (!n) return null;
-  // центр: середина габарита — от него лучи и пускаем
   let minX = Infinity; let minY = Infinity; let minZ = Infinity;
   let maxX = -Infinity; let maxY = -Infinity; let maxZ = -Infinity;
   for (let i = 0; i < n; i += 1) {
@@ -119,16 +124,13 @@ export function makeRadialFit(points, { center = null, binsT = 128, binsP = 64, 
     box,
     height: Math.max(1e-3, box.max.y - box.min.y),
     radiusAt,
-    // радиус тела вдоль единичного направления
     radiusDir(dir) {
       const phi = Math.acos(Math.max(-1, Math.min(1, dir.y)));
       return radiusAt(Math.atan2(dir.x, dir.z), phi);
     },
-    // точка на поверхности вдоль направления
     surface(dir, out = new THREE.Vector3()) {
       return out.copy(dir).multiplyScalar(this.radiusDir(tmp.copy(dir))).add(centerV);
     },
-    // высота поверхности вдоль направления
     surfaceY(dir) {
       return c.y + dir.y * this.radiusDir(dir);
     },
@@ -142,16 +144,16 @@ export function collectPoints(meshes, target = null) {
   const toTarget = new THREE.Matrix4();
   const inv = new THREE.Matrix4();
   const v = new THREE.Vector3();
-  if (target) {
-    target.updateWorldMatrix(true, false);
-    inv.copy(target.matrixWorld).invert();
-  }
+  let invReady = false;
   for (const mesh of list) {
     if (!mesh || !mesh.geometry) continue;
     const pos = mesh.geometry.attributes.position;
     if (!pos) continue;
     mesh.updateWorldMatrix(true, false);
-    if (target) toTarget.multiplyMatrices(inv, mesh.matrixWorld);
+    if (target) {
+      if (!invReady) { target.updateWorldMatrix(true, false); inv.copy(target.matrixWorld).invert(); invReady = true; }
+      toTarget.multiplyMatrices(inv, mesh.matrixWorld);
+    }
     for (let i = 0; i < pos.count; i += 1) {
       v.fromBufferAttribute(pos, i);
       if (target) v.applyMatrix4(toTarget);
@@ -161,326 +163,402 @@ export function collectPoints(meshes, target = null) {
   return new Float32Array(out);
 }
 
-// ---------- направления ----------
-// θ вокруг вертикали (0 → +Z), φ от +Y
+// ---------- профиль тела: радиус по высоте ----------
+// Тело слизня — лужа с буграми: на одной высоте радиус разный по углу. Шлем и подол —
+// тела вращения, поэтому им нужен максимальный радиус на высоте: тогда везде, где есть
+// предмет, тело гарантированно внутри, и ничего не вылезает наружу.
+export function makeBodyProfile(points, { bins = 72 } = {}) {
+  const n = points.length / 3;
+  if (!n) return null;
+  let minX = Infinity; let minY = Infinity; let minZ = Infinity;
+  let maxX = -Infinity; let maxY = -Infinity; let maxZ = -Infinity;
+  for (let i = 0; i < n; i += 1) {
+    const x = points[i * 3]; const y = points[i * 3 + 1]; const z = points[i * 3 + 2];
+    if (x < minX) minX = x; if (x > maxX) maxX = x;
+    if (y < minY) minY = y; if (y > maxY) maxY = y;
+    if (z < minZ) minZ = z; if (z > maxZ) maxZ = z;
+  }
+  const cx = (minX + maxX) / 2;
+  const cz = (minZ + maxZ) / 2;
+  const h = Math.max(1e-3, maxY - minY);
+  const raw = new Float32Array(bins);
+  const band = h / bins;
+  for (let i = 0; i < n; i += 1) {
+    const b = clamp(Math.floor((points[i * 3 + 1] - minY) / band), 0, bins - 1);
+    const r = Math.hypot(points[i * 3] - cx, points[i * 3 + 2] - cz);
+    if (r > raw[b]) raw[b] = r;
+  }
+  // пустые полосы — у соседей
+  for (let pass = 0; pass < 2; pass += 1) {
+    for (let b = 0; b < bins; b += 1) {
+      if (raw[b] > 0) continue;
+      raw[b] = Math.max(b - 1 >= 0 ? raw[b - 1] : 0, b + 1 < bins ? raw[b + 1] : 0);
+    }
+  }
+  // «максимум с соседями»: интерполяция не нырнёт внутрь тела между полосами
+  const wide = new Float32Array(bins);
+  for (let b = 0; b < bins; b += 1) {
+    wide[b] = Math.max(raw[Math.max(0, b - 1)], raw[b], raw[Math.min(bins - 1, b + 1)]);
+  }
+  const rAt = (y) => {
+    if (y >= maxY) return 0;
+    if (y <= minY) return raw[0];
+    const f = (y - minY) / band - 0.5;
+    const b0 = clamp(Math.floor(f), 0, bins - 1);
+    const b1 = Math.min(bins - 1, b0 + 1);
+    const t = clamp(f - b0, 0, 1);
+    return wide[b0] * (1 - t) + wide[b1] * t;
+  };
+  return { cx, cz, yMin: minY, yMax: maxY, h, bins, rAt, box: new THREE.Box3(new THREE.Vector3(minX, minY, minZ), new THREE.Vector3(maxX, maxY, maxZ)) };
+}
+
+// ---------- тело вращения по замкнутому сечению ----------
+// profile(theta) возвращает замкнутый контур [[r, y], ...] — сечение в плоскости оси.
+// Так получается настоящее «тело» с толщиной: внешняя сторона, завёрнутый край, изнанка.
+export function revolveClosed(profile, { segT = 160, cx = 0, cz = 0 } = {}) {
+  const first = profile(0);
+  const K = first.length;
+  const pos = new Float32Array(segT * K * 3);
+  const uvs = new Float32Array(segT * K * 2);
+  const idx = [];
+  for (let i = 0; i < segT; i += 1) {
+    const theta = (i / segT) * TAU;
+    const loop = profile(theta);
+    const s = Math.sin(theta); const c = Math.cos(theta);
+    for (let k = 0; k < K; k += 1) {
+      const at = i * K + k;
+      const r = loop[k][0]; const y = loop[k][1];
+      pos[at * 3] = cx + r * s;
+      pos[at * 3 + 1] = y;
+      pos[at * 3 + 2] = cz + r * c;
+      uvs[at * 2] = i / segT;
+      uvs[at * 2 + 1] = k / Math.max(1, K - 1);
+    }
+  }
+  const id = (i, k) => (((i % segT) + segT) % segT) * K + (((k % K) + K) % K);
+  for (let i = 0; i < segT; i += 1) {
+    for (let k = 0; k < K; k += 1) {
+      const a = id(i, k); const b = id(i + 1, k);
+      const c = id(i, k + 1); const d = id(i + 1, k + 1);
+      idx.push(a, b, c, b, d, c);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  geo.setIndex(idx);
+  orientOutward(geo);
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+// Нормали наружу: у замкнутой оболочки знак объёма говорит о намотке треугольников.
+function orientOutward(geo) {
+  const pos = geo.attributes.position.array;
+  const idx = geo.index.array;
+  let vol = 0;
+  for (let i = 0; i < idx.length; i += 3) {
+    const a = idx[i] * 3; const b = idx[i + 1] * 3; const c = idx[i + 2] * 3;
+    vol += pos[a] * (pos[b + 1] * pos[c + 2] - pos[b + 2] * pos[c + 1])
+      - pos[a + 1] * (pos[b] * pos[c + 2] - pos[b + 2] * pos[c])
+      + pos[a + 2] * (pos[b] * pos[c + 1] - pos[b + 1] * pos[c]);
+  }
+  if (vol < 0) {
+    for (let i = 0; i < idx.length; i += 3) {
+      const t = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = t;
+    }
+    geo.index.needsUpdate = true;
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+
+// ---------- направление и точки ----------
 export function bodyDir(theta, phi, out = new THREE.Vector3()) {
   const sp = Math.sin(phi);
   return out.set(sp * Math.sin(theta), Math.cos(phi), sp * Math.cos(theta));
 }
 
-// φ, на котором поверхность опускается до высоты yCut — по нему строится край купола
-export function phiAtHeight(fit, theta, yCut, { phiLo = 0, phiHi = Math.PI * 0.62, steps = 18 } = {}) {
-  const dir = new THREE.Vector3();
-  const yAt = (phi) => fit.surfaceY(bodyDir(theta, phi, dir));
-  if (yAt(phiLo) <= yCut) return phiLo;
-  if (yAt(phiHi) > yCut) return phiHi;
-  let lo = phiLo;
-  let hi = phiHi;
-  for (let i = 0; i < steps; i += 1) {
-    const mid = (lo + hi) / 2;
-    if (yAt(mid) > yCut) lo = mid; else hi = mid;
-  }
-  return (lo + hi) / 2;
-}
-
-// ---------- оболочка ----------
-// Строит «толстую» оболочку по сетке направлений: внешний слой, внутренний слой и бортик
-// по открытым краям. Так у глазури есть видимая толщина, и с любого угла она выглядит телом,
-// а не листом бумаги.
-export function shellGeometry({
-  fit,
-  dirFn,
-  theta0 = 0,
-  thetaSpan = TAU,
-  segT = 120,
-  segP = 16,
-  phiStart = 0,
-  phiEnd = Math.PI * 0.5,
-  offset = 0.02,
-  thickness = 0.012,
-  rimBottom = true,
-  rimTop = false,
+// ---------- шлем-купол ----------
+// Купол вращения: макушка выше головы, край сзади и с боков опускается на голову, спереди
+// поднят над глазами. По краю — толстый завёрнутый валик, из него свисают потёки с каплями.
+// Радиус купола в любом сечении не меньше тела + зазор, поэтому голова не вылезает наружу.
+export function capSolid({
+  profile,
+  rimY = null,         // высота края спереди (над глазами)
+  rimBack = null,      // высота края на затылке — ниже, шлем обхватывает голову
+  gap = 0.018,         // зазор до тела (доля высоты тела)
+  topPad = 0.06,       // насколько купол выше макушки
+  flare = 0.045,       // насколько край отходит наружу
+  thickness = 0.045,   // толщина купола у края
+  segT = 168,
+  lobes = [0.55, 1.8, 3.05, 4.3, 5.5],
+  dripDrop = 0.1,      // длина потёков (доля высоты тела)
+  wave = 0.012,
+  phase = 0.8,
 } = {}) {
-  const cols = segT + 1;
-  const rows = segP + 1;
-  const positions = new Float32Array(cols * rows * 2 * 3);
-  const uvs = new Float32Array(cols * rows * 2 * 2);
-  const idx = [];
-  const dir = new THREE.Vector3();
-  const p = new THREE.Vector3();
-  const put = (at, x, y, z, u, v) => {
-    positions[at * 3] = x; positions[at * 3 + 1] = y; positions[at * 3 + 2] = z;
-    uvs[at * 2] = u; uvs[at * 2 + 1] = v;
+  const { yMin, yMax, h, cx, cz } = profile;
+  const rimF = rimY == null ? yMin + h * 0.62 : rimY;
+  const rimB = rimBack == null ? yMin + h * 0.4 : rimBack;
+  const apex = yMax + h * topPad;
+  const thick = h * thickness;
+
+  // край: спереди выше, к затылку опускается — шлем «надевается» на голову
+  const rimAt = (theta) => {
+    const back = Math.pow(0.5 - 0.5 * Math.cos(theta), 1.1);   // 0 спереди .. 1 на затылке
+    return rimF + (rimB - rimF) * back;
   };
-  const at = (i, j, layer) => ((j * cols + i) * 2) + layer;
 
-  for (let i = 0; i < cols; i += 1) {
-    const theta = theta0 + (i / segT) * thetaSpan;
-    const p0 = typeof phiStart === 'function' ? phiStart(theta) : phiStart;
-    const p1 = typeof phiEnd === 'function' ? phiEnd(theta) : phiEnd;
-    for (let j = 0; j < rows; j += 1) {
-      const t = j / segP;
-      const phi = p0 + (p1 - p0) * t;
-      dirFn(theta, phi, dir);
-      const r = fit.radiusDir(dir);
-      const u = i / segT;
-      const v = 1 - t;
-      p.copy(dir).multiplyScalar(r + offset).add(fit.center);
-      put(at(i, j, 0), p.x, p.y, p.z, u, v);
-      p.copy(dir).multiplyScalar(Math.max(0.0001, r + offset - thickness)).add(fit.center);
-      put(at(i, j, 1), p.x, p.y, p.z, u, v);
-    }
-  }
-
-  for (let i = 0; i < segT; i += 1) {
-    for (let j = 0; j < segP; j += 1) {
-      const a = at(i, j, 0); const b = at(i + 1, j, 0);
-      const c = at(i, j + 1, 0); const d = at(i + 1, j + 1, 0);
-      idx.push(a, c, b, b, c, d);                          // внешний слой — наружу
-      const ai = at(i, j, 1); const bi = at(i + 1, j, 1);
-      const ci = at(i, j + 1, 1); const di = at(i + 1, j + 1, 1);
-      idx.push(ai, bi, ci, bi, di, ci);                    // внутренний — внутрь
-    }
-    // бортик по нижнему краю: торец оболочки
-    if (rimBottom) {
-      const o1 = at(i, segP, 0); const o2 = at(i + 1, segP, 0);
-      const i1 = at(i, segP, 1); const i2 = at(i + 1, segP, 1);
-      idx.push(o1, o2, i2, o1, i2, i1);
-    }
-    if (rimTop) {
-      const o1 = at(i, 0, 0); const o2 = at(i + 1, 0, 0);
-      const i1 = at(i, 0, 1); const i2 = at(i + 1, 0, 1);
-      idx.push(o1, i2, o2, o1, i1, i2);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
-}
-
-// ---------- предметы ----------
-
-// Купол: глазурь набегает сверху и стекает вниз волнами-потёками.
-export function capGeometry({
-  fit,
-  segT = 132,
-  segP = 18,
-  offset = 0.034,
-  thickness = 0.018,
-  cover = 0.36,        // до какой доли высоты тела достаёт купол
-  drips = 8,           // сколько потёков свисает ниже
-  dripDepth = 0.17,    // насколько глубоко свисает потёк (доля высоты тела)
-  faceGap = 0.26,      // спереди купол выше: морда слизня остаётся открытой
-  phase = 0.6,
-  twist = 0.4,
-} = {}) {
-  const top = fit.box.max.y;
-  const h = fit.height;
-  const cutY = (theta) => {
-    const wave = Math.sin(theta * drips + phase) * 0.5 + 0.5;         // 0..1
-    const wave2 = Math.sin(theta * (drips * 2.3) + phase * 1.7) * 0.5 + 0.5;
-    const drop = cover + dripDepth * (wave * 0.75 + wave2 * 0.25);
-    // спереди (θ≈0 — это +Z, морда) край поднимается, чтобы глазурь не закрывала лицо
-    const front = Math.pow(Math.max(0, Math.cos(theta)), 3);
-    return top - h * (drop + twist * 0.02 * Math.sin(theta * 3 + phase)) + h * faceGap * front;
+  // радиус купола на высоте y для угла theta: полная шапка у края, скруглённая к макушке
+  const radiusAt = (y, theta) => {
+    const rim = rimAt(theta);
+    const Hc = Math.max(h * 0.1, apex - rim);
+    const u = clamp((y - rim) / Hc, 0, 1);
+    const R0 = profile.rAt(rim) + h * gap * 1.5 + h * flare;
+    const dome = R0 * Math.pow(Math.max(0, 1 - Math.pow(u, 2.8)), 0.45);
+    const lip = u < 0.2 ? h * flare * Math.pow(1 - u / 0.2, 1.7) : 0;
+    return Math.max(dome + lip, profile.rAt(y) + h * gap);
   };
-  const phiEnd = (theta) => phiAtHeight(fit, theta, cutY(theta));
-  return shellGeometry({
-    fit,
-    dirFn: bodyDir,
-    phiStart: 0.0001,
-    phiEnd,
-    segT,
-    segP,
-    offset,
-    thickness,
-    rimBottom: true,
-  });
-}
-
-// Подол: полоса глазури у основания, верхний край рваный — тоже потёки.
-export function skirtGeometry({
-  fit,
-  segT = 132,
-  segP = 10,
-  offset = 0.032,
-  thickness = 0.016,
-  top = 0.60,          // доля высоты тела (сверху), где начинается подол
-  bottom = 0.03,       // до какой доли (снизу) доходит низ
-  drips = 10,
-  dripDepth = 0.13,
-  phase = 1.7,
-} = {}) {
-  const topY = fit.box.max.y; // отсчёт сверху, как у купола
-  const h = fit.height;
-  const topCut = (theta) => {
-    const wave = Math.sin(theta * drips + phase) * 0.5 + 0.5;
-    return topY - h * (top + dripDepth * wave);
+  // нижняя граница снаружи: по ней тест проверяет, что тело внутри шлема
+  const outerAt = (y) => {
+    let min = Infinity;
+    for (let i = 0; i < 32; i += 1) min = Math.min(min, radiusAt(y, (i / 32) * TAU));
+    return min;
   };
-  const bottomCut = fit.box.min.y + h * bottom;
-  return shellGeometry({
-    fit,
-    dirFn: bodyDir,
-    phiStart: (theta) => phiAtHeight(fit, theta, topCut(theta), { phiHi: Math.PI * 0.72 }),
-    phiEnd: (theta) => phiAtHeight(fit, theta, bottomCut, { phiHi: Math.PI * 0.86 }),
-    segT,
-    segP,
-    offset,
-    thickness,
-    rimBottom: true,
-    rimTop: true,
-  });
-}
 
-// Пятно вокруг произвольного направления: линза глаза, ободок, блямба глазури.
-// Ось задаётся направлением, пятно строится в её системе координат.
-export function patchGeometry({
-  fit,
-  axis,
-  angle = 0.3,          // угловой радиус пятна
-  from = 0,             // с какой доли угла начинать: 0 — пятно, 0.7 — кольцо-ободок
-  offset = 0.02,
-  thickness = 0.01,
-  segT = 40,
-  segP = 8,
-  rimBottom = true,
-  rimTop = false,
-  squash = 1,           // 1 — круг, <1 — овал поперёк оси
-} = {}) {
-  const q = new THREE.Quaternion().setFromUnitVectors(Y_UP, axis.clone().normalize());
-  const dir = new THREE.Vector3();
-  const dirFn = (theta, phi, out) => bodyDir(theta, phi * squash, out).applyQuaternion(q);
-  const edge = Math.min(Math.PI * 0.9, angle);
-  return shellGeometry({
-    fit,
-    dirFn,
-    phiStart: Math.max(0.0001, edge * Math.max(0, Math.min(1, from))),
-    phiEnd: edge,
-    segT,
-    segP,
-    offset,
-    thickness,
-    rimBottom,
-    rimTop,
-  });
-}
-
-// Лямка-обруч через два глаза: полоса по большому кругу, лежащему в плоскости обоих глаз.
-export function strapGeometry({
-  fit,
-  dirs,
-  width = 0.055,        // угловая полуширина полосы
-  offset = 0.05,
-  thickness = 0.01,
-  segT = 96,
-  rowT = 2,
-} = {}) {
-  const a = dirs[0].clone().normalize();
-  const b = dirs[1].clone().normalize();
-  const n = new THREE.Vector3().crossVectors(a, b);
-  if (n.lengthSq() < 1e-8) n.set(0, 1, 0);
-  n.normalize();
-  const u = a.clone();
-  const v = new THREE.Vector3().crossVectors(n, u).normalize();
-  const dir = new THREE.Vector3();
-  const dirFn = (theta, phi, out) => {
-    // theta — вдоль круга, phi — поперёк (в пределах ±width)
-    const along = Math.cos(theta) * 0 + theta;      // просто для ясности
-    const t = along - Math.PI;                       // 0..2π по кругу
-    out.copy(u).multiplyScalar(Math.cos(t)).addScaledVector(v, Math.sin(t));
-    // сдвиг поперёк полосы: поворот вокруг n на (phi - width)
-    const shift = phi - width;                       // phi идёт 0..2*width
-    return out.multiplyScalar(Math.cos(shift)).addScaledVector(n, Math.sin(shift)).normalize();
+  // сколько этот угол свисает ниже края
+  const dipAt = (theta) => {
+    let d = h * wave * (0.5 + 0.5 * Math.sin(theta * 6 + phase));
+    for (const a of lobes) {
+      const diff = Math.abs((((theta - a + Math.PI) % TAU) + TAU) % TAU - Math.PI);
+      d += h * dripDrop * Math.exp(-Math.pow(diff / 0.24, 2));
+    }
+    return d;
   };
-  return shellGeometry({
-    fit,
-    dirFn,
-    theta0: 0,
-    thetaSpan: TAU,
-    segT,
-    segP: rowT,
-    phiStart: 0,
-    phiEnd: width * 2,
-    offset,
-    thickness,
-    rimBottom: true,
-    rimTop: true,
-  });
+  // потёк тянет только низ купола, макушка остаётся на месте
+  const weight = (u) => clamp((u - 0.5) / 0.5, 0, 1);
+
+  const NO = 26;   // внешняя дуга
+  const NL = 9;    // завёрнутый валик края
+  const NI = 20;   // изнанка
+  const loop = (theta) => {
+    const dip = dipAt(theta);
+    const rim = rimAt(theta);
+    const Hc = Math.max(h * 0.1, apex - rim);
+    const rR = radiusAt(rim, theta);
+    const pts = [];
+    for (let i = 0; i < NO; i += 1) {
+      const u = i / (NO - 1);
+      const y = apex - Hc * u;
+      pts.push([radiusAt(y, theta), y - dip * weight(u)]);
+    }
+    const mid = rR - thick / 2;
+    const cy = rim - dip;
+    for (let i = 1; i <= NL; i += 1) {
+      const a = (i / (NL + 1)) * Math.PI;
+      pts.push([mid + (thick / 2) * Math.cos(a), cy - (thick / 2) * Math.sin(a) * 1.3]);
+    }
+    for (let i = 0; i < NI; i += 1) {
+      const u = 1 - i / (NI - 1);
+      const y = apex - Hc * u;
+      pts.push([Math.max(0.004, radiusAt(y, theta) - thick * (1 - 0.3 * (1 - u))), y - dip * weight(u)]);
+    }
+    return pts;
+  };
+
+  const geo = revolveClosed(loop, { segT, cx, cz });
+
+  // капли на концах длинных потёков
+  const drops = [];
+  for (const a of lobes) {
+    const r = radiusAt(rimAt(a), a) - thick * 0.5;
+    drops.push({
+      pos: [cx + r * Math.sin(a), rimAt(a) - dipAt(a) - h * 0.012, cz + r * Math.cos(a)],
+      size: [h * 0.032, h * 0.046, h * 0.032],
+    });
+  }
+
+  // крошка соли/миндаля по куполу — как на картинке предмета
+  const flakes = [];
+  let seed = 7;
+  const rnd = () => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; };
+  for (let i = 0; i < 26; i += 1) {
+    const a = rnd() * TAU;
+    const u = 0.1 + rnd() * 0.62;
+    const rim = rimAt(a);
+    const y = rim + Math.max(h * 0.1, apex - rim) * u;
+    const r = radiusAt(y, a) * 1.004;
+    const nx = Math.sin(a) * (1 - u * 0.45);
+    const nz = Math.cos(a) * (1 - u * 0.45);
+    const nl = Math.hypot(nx, 0.9, nz);
+    flakes.push({
+      pos: [cx + r * Math.sin(a), y, cz + r * Math.cos(a)],
+      normal: [nx / nl, 0.9 / nl, nz / nl],
+      size: h * (0.015 + rnd() * 0.011),
+      spin: rnd() * TAU,
+    });
+  }
+
+  return { geo, rimY: rimF, rimBack: rimB, apexY: apex, rimAt, radiusAt, outerAt, dipAt, drops, flakes, segT };
 }
 
-// Какао-хватка: колпак на кисть с валиком у запястья. Ось +Y смотрит от тела наружу,
-// поэтому колпак закрывает кисть с внешней стороны, а валик ложится на запястье.
-export function mittGeometry({ radius = 0.17, segT = 28, segP = 10, rim = 0.42 } = {}) {
-  const positions = [];
-  const uvs = [];
-  const idx = [];
-  const cols = segT + 1;
-  const rows = segP + 1;
-  const phiMax = Math.PI * 0.62;
-  const at = (i, j) => (j * cols + i);
-  for (let i = 0; i < cols; i += 1) {
-    const theta = (i / segT) * TAU;
-    for (let j = 0; j < rows; j += 1) {
-      const t = j / segP;
-      let phi = t * phiMax;
-      // у края колпак чуть заворачивается внутрь — валик запястья
-      const roll = j === segP ? 1 - rim * 0.35 : 1;
-      const r = radius * (j === segP ? 1 : 1 + 0.06 * Math.sin(t * Math.PI));
-      const sp = Math.sin(phi);
-      positions.push(sp * Math.sin(theta) * r * roll, Math.cos(phi) * r * (j === segP ? 0.92 : 1), sp * Math.cos(theta) * r * roll);
-      uvs.push(i / segT, 1 - t);
+// ---------- подол-воротник ----------
+// Широкий шоколадный воротник у основания: рваный верх по телу, развал к земле,
+// толстый закруглённый низ. Внутри — тело с зазором, снаружи — глазурь.
+export function skirtSolid({
+  profile,
+  gap = 0.018,
+  top = 0.17,          // где начинается верх воротника (доля высоты)
+  wave = 0.05,         // насколько верх гуляет волнами
+  spread = 0.05,       // насколько воротник разваливается к земле
+  thickness = 0.026,
+  bottom = 0.012,      // насколько низ поднят над землёй
+  segT = 168,
+  bumps = 6,
+  phase = 2.1,
+} = {}) {
+  const { yMin, h, cx, cz } = profile;
+  const topAt = (theta) => yMin + h * (top + wave * (0.5 + 0.5 * Math.sin(theta * bumps + phase))
+    + 0.025 * Math.sin(theta * (bumps * 2 + 1) + 1.3));
+  const bottomY = yMin + h * bottom;
+  const rOut = (y) => {
+    const t = clamp((y - yMin) / (h * 0.6), 0, 1);   // 0 у земли .. 1 выше середины
+    return profile.rAt(y) + h * gap * 1.5 + h * spread * Math.pow(1 - t, 2.4);
+  };
+  const rIn = (y) => profile.rAt(y) + h * gap * 0.4;
+
+  const NR = 20;    // внешняя и внутренняя дуги
+  const NB = 5;     // закругления низа и верха
+  const loop = (theta) => {
+    const topY = Math.max(bottomY + h * 0.03, topAt(theta));
+    const pts = [];
+    for (let i = 0; i < NR; i += 1) {
+      const y = topY + (bottomY - topY) * (i / (NR - 1));
+      pts.push([rOut(y), y]);
+    }
+    // низ: закруглённый торец, чуть поднятый над землёй
+    const bulge = h * 0.016;
+    pts.push([rOut(bottomY) - bulge * 0.4, bottomY - bulge]);
+    pts.push([rIn(bottomY) + bulge * 0.4, bottomY - bulge]);
+    for (let i = 0; i < NR; i += 1) {
+      const y = bottomY + (topY - bottomY) * (i / (NR - 1));
+      pts.push([rIn(y), y]);
+    }
+    // верх: завёрнутый валик по краю
+    const rI = rIn(topY);
+    const rO = rOut(topY);
+    const mid = (rI + rO) / 2;
+    const rad = Math.max(h * 0.008, (rO - rI) / 2);
+    for (let i = 1; i <= NB; i += 1) {
+      const a = Math.PI * (1 - i / (NB + 1));
+      pts.push([mid + rad * Math.cos(a), topY + rad * Math.sin(a) * 0.9]);
+    }
+    return pts;
+  };
+
+  const geo = revolveClosed(loop, { segT, cx, cz });
+
+  // капли глазури на земле вокруг подола
+  const droplets = [];
+  for (let i = 0; i < 7; i += 1) {
+    const a = (i / 7) * TAU + 0.4;
+    const r = rOut(bottomY) + h * (0.03 + 0.03 * Math.sin(i * 2.7));
+    droplets.push({
+      pos: [cx + r * Math.sin(a), yMin + h * 0.012, cz + r * Math.cos(a)],
+      size: [h * 0.05, h * 0.03, h * 0.045],
+    });
+  }
+
+  return { geo, topAt, rOut, rIn, bottomY, droplets, segT };
+}
+
+// ---------- трюфельные очки ----------
+// Две толстые линзы в шоколадных ободках + перемычка. Стоят на осях глаз и торчат наружу:
+// центр линзы вынесен от поверхности на треть её радиуса, поэтому глаз не «размазан» по телу.
+export function glassesSolid({ fit, dirs, lensScale = 1, segU = 32, segV = 18 } = {}) {
+  const n = Math.min(2, dirs.length);
+  const pts = dirs.slice(0, n).map((d) => fit.surface(d.clone().normalize(), new THREE.Vector3()));
+  const chord = n === 2 ? pts[0].distanceTo(pts[1]) : fit.height * 0.5;
+  const R = Math.max(fit.height * 0.07, chord * 0.34 * lensScale);
+  const dirsN = dirs.slice(0, n).map((d) => d.clone().normalize());
+  // центр линзы вынесен от поверхности: её задняя сторона не проваливается в лицо
+  const centers = pts.map((p, i) => p.addScaledVector(dirsN[i], R * 0.56));
+  const lens = centers.map((c, i) => {
+    const g = new THREE.SphereGeometry(R, segU, segV);
+    g.scale(1, 0.5, 1);                        // сплющиваем по оси линзы (ось Y до поворота)
+    g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(Y_UP, dirsN[i]),
+    ));
+    g.translate(c.x, c.y, c.z);
+    return g;
+  });
+  const rim = centers.map((c, i) => {
+    const g = new THREE.TorusGeometry(R * 0.99, R * 0.3, 14, 40);
+    g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(
+      new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 0, 1), dirsN[i]),
+    ));
+    g.translate(c.x, c.y, c.z);
+    return g;
+  });
+  let bridge = null;
+  if (n === 2) {
+    const axis = centers[1].clone().sub(centers[0]);
+    const len = axis.length() - R * 1.55;
+    if (len > fit.height * 0.01) {
+      const mid = centers[0].clone().add(centers[1]).multiplyScalar(0.5);
+      const out = dirsN[0].clone().add(dirsN[1]).normalize();
+      mid.addScaledVector(out, R * 0.1);
+      const g = new THREE.CylinderGeometry(R * 0.17, R * 0.17, len, 12, 1);
+      g.applyMatrix4(new THREE.Matrix4().makeRotationFromQuaternion(
+        new THREE.Quaternion().setFromUnitVectors(Y_UP, axis.normalize()),
+      ));
+      g.translate(mid.x, mid.y, mid.z);
+      bridge = g;
     }
   }
-  for (let i = 0; i < segT; i += 1) {
-    for (let j = 0; j < segP; j += 1) {
-      const a = at(i, j); const b = at(i + 1, j);
-      const c = at(i, j + 1); const d = at(i + 1, j + 1);
-      idx.push(a, c, b, b, c, d);
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geo.setIndex(idx);
-  geo.computeVertexNormals();
-  geo.computeBoundingSphere();
-  return geo;
+  return { lens, rim, bridge, centers, radius: R, dirs: dirsN };
+}
+
+// ---------- какао-браслет ----------
+// Кольцо-пончик вокруг руки-псевдоподии: ось смотрит вдоль руки, поэтому рука проходит
+// сквозь дырку, а не упирается в колпак.
+export function cuffSolid({ radius = 0.22, tube = 0.07 } = {}) {
+  const g = new THREE.TorusGeometry(radius, tube, 14, 40);
+  g.rotateX(Math.PI / 2);          // ось кольца — +Y
+  return g;
 }
 
 // ---------- материалы ----------
+// Скин-картинки предметов остаются в инвентаре иконками, а сам предмет на слизне —
+// настоящий шоколад: густой цвет, глянец сверху и мягкий блик по краю.
 const CHOCOLATE = {
-  cap: { color: 0xfff2e2, rough: 0.28, coat: 0.9 },
-  skirt: { color: 0xfff2e2, rough: 0.3, coat: 0.85 },
-  strap: { color: 0xd8a05a, rough: 0.42, coat: 0.5 },
-  rim: { color: 0x4a2a16, rough: 0.34, coat: 0.7 },
-  lens: { color: 0xc9741e, rough: 0.12, coat: 1, transparent: true, opacity: 0.5 },
-  mitt: { color: 0xfff2e2, rough: 0.3, coat: 0.85 },
-  cuff: { color: 0xd8a05a, rough: 0.4, coat: 0.5 },
+  cap: { color: 0x4a2412, rough: 0.22, coat: 1, coatRough: 0.05 },
+  skirt: { color: 0x41200f, rough: 0.24, coat: 1, coatRough: 0.06 },
+  drop: { color: 0x532a15, rough: 0.2, coat: 1, coatRough: 0.05 },
+  rim: { color: 0x361a0c, rough: 0.2, coat: 1, coatRough: 0.05 },
+  lens: { color: 0x2a1208, rough: 0.06, coat: 1, coatRough: 0.02, opacity: 0.9, transparent: true },
+  cuff: { color: 0x4a2412, rough: 0.22, coat: 1, coatRough: 0.05 },
+  salt: { color: 0xf6ead6, rough: 0.5, coat: 0.2, coatRough: 0.3 },
 };
 
-function glazeMaterial(kind, map = null) {
+export function glazeMaterial(kind, extra = {}) {
   const cfg = CHOCOLATE[kind] || CHOCOLATE.cap;
   const mat = new THREE.MeshPhysicalMaterial({
-    color: map ? 0xffffff : cfg.color,
-    map,
+    color: cfg.color,
     roughness: cfg.rough,
-    metalness: 0.02,
+    metalness: 0.0,
     clearcoat: cfg.coat,
-    clearcoatRoughness: 0.18,
+    clearcoatRoughness: cfg.coatRough,
+    sheen: 0.25,
+    sheenRoughness: 0.6,
+    sheenColor: new THREE.Color(0x8a4a22),
     transparent: !!cfg.transparent,
     opacity: cfg.transparent ? cfg.opacity : 1,
     side: THREE.FrontSide,
-    // глазурь лежит прямо на теле: сдвигаем по глубине, чтобы не спорить с его поверхностью
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-    polygonOffsetUnits: -2,
+    ...extra,
   });
   if (cfg.transparent) mat.depthWrite = false;
+  mat.userData.kind = kind;
   return mat;
 }
 
@@ -492,9 +570,6 @@ function loadSkin(url) {
       try {
         new THREE.TextureLoader().load(url, (tex) => {
           tex.colorSpace = THREE.SRGBColorSpace;
-          tex.wrapS = THREE.RepeatWrapping;
-          tex.wrapT = THREE.ClampToEdgeWrapping;
-          tex.anisotropy = 4;
           resolve(tex);
         }, undefined, () => resolve(null));
       } catch { resolve(null); }
@@ -504,18 +579,13 @@ function loadSkin(url) {
 }
 
 // ---------- привязка к слизню ----------
-// Тело, к которому крепим: у модели — меш тела, у желе — сфера тела. Предметы становятся
-// его детьми, поэтому наследуют и масштаб, и сквош от клипов анимации.
-
 function bodyOf(sl) {
   return sl.skinMesh || sl.body || null;
 }
 
 function bodyMeshes(sl) {
   const body = bodyOf(sl);
-  if (!body) return [];
-  // у модели лицо и глянец — отдельные меши: для поля поверхности хватит самого тела
-  return [body];
+  return body ? [body] : [];
 }
 
 // Направления глаз в системе тела: у модели — по мешам глаз, у желе — по eyeDirs.
@@ -535,14 +605,11 @@ export function eyeDirections(sl, fit) {
     });
     const pts = collectPoints(eyes, parent);
     if (pts.length > 3) {
-      // два глаза: делим вершины по стороне и берём середину каждой половины
-      let n = 0;
       const left = { x: 0, y: 0, z: 0, n: 0 };
       const right = { x: 0, y: 0, z: 0, n: 0 };
       for (let i = 0; i < pts.length; i += 3) {
         const side = pts[i] >= 0 ? right : left;
         side.x += pts[i]; side.y += pts[i + 1]; side.z += pts[i + 2]; side.n += 1;
-        n += 1;
       }
       for (const side of [left, right]) {
         if (!side.n) continue;
@@ -561,7 +628,6 @@ export function eyeDirections(sl, fit) {
     }
     for (const d of sl.eyeDirs) out.push(d.clone().normalize());
   }
-  // страховка: без глаз крепим пятна по бокам от морды
   if (!out.length) {
     out.push(new THREE.Vector3(-0.34, 0.34, 0.88).normalize());
     out.push(new THREE.Vector3(0.34, 0.34, 0.88).normalize());
@@ -572,13 +638,18 @@ export function eyeDirections(sl, fit) {
 const SET_SLOTS = ['cap', 'eyes', 'hand', 'skirt'];
 
 function emptySet() {
-  return { group: null, parts: {}, parent: null, fit: null, loadout: {} };
+  return { group: null, parts: {}, parent: null, fit: null, profile: null, loadout: {} };
 }
 
-// Собрать сет на слизне. loadout: { cap, eyes, hand, skirt } — пути скинов ('' или false — снять).
+// Карта «слот → скин» из сохранения: нужна как ключ набора и для иконок.
+export function loadoutKey(loadout = {}) {
+  return SET_SLOTS.map((s) => loadout[s] || '').join('|');
+}
+
+// Собрать сет на слизне. loadout: { cap, eyes, hand, skirt } — что надето ('' или false — снять).
 export function setSlimeSet(sl, loadout = {}) {
   if (!sl) return null;
-  const key = SET_SLOTS.map((s) => loadout[s] || '').join('|');
+  const key = loadoutKey(loadout);
   if (sl.setItems && sl.setItems.key === key) return sl.setItems;
 
   disposeSlimeSet(sl);
@@ -593,146 +664,172 @@ export function setSlimeSet(sl, loadout = {}) {
   set.parent = parent;
 
   const points = collectPoints(bodyMeshes(sl), parent);
-  const fit = makeRadialFit(points, { gray: false });
-  if (!fit) return set;
+  const fit = makeRadialFit(points);
+  const profile = makeBodyProfile(points);
+  if (!fit || !profile) return set;
   set.fit = fit;
+  set.profile = profile;
 
   const group = new THREE.Group();
   group.name = 'slimeSet';
   parent.add(group);
   set.group = group;
 
-  // 1. Купол-глазурь
+  const h = profile.h;
+  const dirs = (loadout.cap || loadout.eyes) ? eyeDirections(sl, fit) : [];
+  // край шлема — чуть выше глаз: глазурь не наезжает на лицо, но и не висит на макушке
+  const eyeTop = dirs.length ? Math.max(...dirs.map((d) => fit.surfaceY(d))) : profile.yMin + h * 0.55;
+  // спереди купол поднят над очками, с боков и на затылке опускается на голову
+  const capRim = clamp(eyeTop + h * 0.17, profile.yMin + h * 0.5, profile.yMax - h * 0.1);
+  const capBack = clamp(profile.yMin + h * 0.42, profile.yMin + h * 0.3, capRim - h * 0.1);
+
+  // 1. Шлем-купол
   if (loadout.cap) {
-    const mesh = new THREE.Mesh(capGeometry({ fit }), glazeMaterial('cap'));
-    mesh.name = 'set_cap';
-    group.add(mesh);
-    set.parts.cap = mesh;
-    applySkin(mesh.material, loadout.cap);
+    const cap = capSolid({ profile, rimY: capRim, rimBack: capBack });
+    const holder = new THREE.Group();
+    holder.name = 'set_cap';
+    const shell = new THREE.Mesh(cap.geo, glazeMaterial('cap'));
+    shell.name = 'set_cap_shell';
+    holder.add(shell);
+    // капли на потёках
+    const dropMat = glazeMaterial('drop');
+    const dropGeo = new THREE.SphereGeometry(1, 14, 10);
+    for (const d of cap.drops) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.position.set(d.pos[0], d.pos[1], d.pos[2]);
+      m.scale.set(d.size[0], d.size[1], d.size[2]);
+      holder.add(m);
+    }
+    // крошка соли
+    const saltMat = glazeMaterial('salt');
+    const saltGeo = new THREE.BoxGeometry(1, 0.28, 0.55);
+    const up = new THREE.Vector3();
+    for (const f of cap.flakes) {
+      const m = new THREE.Mesh(saltGeo, saltMat);
+      m.position.set(f.pos[0], f.pos[1], f.pos[2]);
+      up.set(f.normal[0], f.normal[1], f.normal[2]);
+      m.quaternion.setFromUnitVectors(Y_UP, up);
+      m.rotateY(f.spin);
+      m.scale.set(f.size, f.size, f.size);
+      holder.add(m);
+    }
+    group.add(holder);
+    set.parts.cap = holder;
+    set.cap = cap;
+    applySkin(shell.material, loadout.cap);
   }
 
-  // 2. Трюфельные очки: ободки, карамельные линзы и лямка через оба глаза
+  // 2. Трюфельные очки
   if (loadout.eyes) {
-    const dirs = eyeDirections(sl, fit);
-    const tris = new THREE.Group();
-    tris.name = 'set_eyes';
-    for (const d of dirs) {
-      // ободок — кольцо из шоколада, внутри него карамельная линза: глаз слизня видно сквозь неё
-      const rim = new THREE.Mesh(patchGeometry({ fit, axis: d, angle: 0.225, from: 0.66, offset: 0.05, thickness: 0.02 }),
-        glazeMaterial('rim'));
-      tris.add(rim);
-      const lens = new THREE.Mesh(patchGeometry({ fit, axis: d, angle: 0.17, offset: 0.056, thickness: 0.008 }),
-        glazeMaterial('lens'));
-      lens.renderOrder = 4;
-      tris.add(lens);
-    }
-    if (dirs.length === 2) {
-      const strap = new THREE.Mesh(strapGeometry({ fit, dirs, width: 0.06 }), glazeMaterial('strap'));
-      tris.add(strap);
-    }
-    group.add(tris);
-    set.parts.eyes = tris;
-    applySkin(tris.children[0].material, loadout.eyes);
+    const gl = glassesSolid({ fit, dirs });
+    const holder = new THREE.Group();
+    holder.name = 'set_eyes';
+    const rimMat = glazeMaterial('rim');
+    for (const g of gl.lens) holder.add(new THREE.Mesh(g, glazeMaterial('lens')));
+    for (const g of gl.rim) holder.add(new THREE.Mesh(g, rimMat));
+    if (gl.bridge) holder.add(new THREE.Mesh(gl.bridge, rimMat));
+    holder.traverse((o) => { if (o.isMesh && o.material.userData.kind === 'lens') o.renderOrder = 3; });
+    group.add(holder);
+    set.parts.eyes = holder;
+    set.glasses = gl;
+    applySkin(rimMat, loadout.eyes);
   }
 
-  // 3. Какао-хватка: колпак на кисть (живёт на руке, ориентируется по ней в update)
-  if (loadout.hand && sl.hand) {
-    const radius = Math.max(0.12, fit.height * 0.11);
-    const mitt = new THREE.Group();
-    mitt.name = 'set_hand';
-    const dome = new THREE.Mesh(mittGeometry({ radius }), glazeMaterial('mitt'));
-    dome.frustumCulled = false;
-    mitt.add(dome);
-    // валик у запястья: карамельная окантовка, из-за неё колпак не смотрится обрубком
-    const cuff = new THREE.Mesh(
-      new THREE.TorusGeometry(radius * 0.72, radius * 0.17, 10, 26),
-      glazeMaterial('cuff'),
-    );
-    cuff.rotation.x = Math.PI / 2;
-    cuff.position.y = radius * 0.58;
-    mitt.add(cuff);
-    sl.hand.add(mitt);          // хватка живёт на руке: едет за кистью
-    set.parts.hand = mitt;
-    applySkin(dome.material, loadout.hand);
+  // 3. Какао-браслет на руку: живёт в системе тела и каждый кадр ищет руку
+  if (loadout.hand) {
+    const ring = new THREE.Mesh(cuffSolid({ radius: h * 0.17, tube: h * 0.05 }), glazeMaterial('cuff'));
+    ring.name = 'set_hand';
+    ring.frustumCulled = false;
+    group.add(ring);
+    set.parts.hand = ring;
+    applySkin(ring.material, loadout.hand);
+    updateCuff(sl);
   }
 
-  // 4. Подол
+  // 4. Подол-воротник
   if (loadout.skirt) {
-    const mesh = new THREE.Mesh(skirtGeometry({ fit }), glazeMaterial('skirt'));
-    mesh.name = 'set_skirt';
-    group.add(mesh);
-    set.parts.skirt = mesh;
-    applySkin(mesh.material, loadout.skirt);
+    const skirt = skirtSolid({ profile });
+    const holder = new THREE.Group();
+    holder.name = 'set_skirt';
+    const shell = new THREE.Mesh(skirt.geo, glazeMaterial('skirt'));
+    holder.add(shell);
+    const dropMat = glazeMaterial('drop');
+    const dropGeo = new THREE.SphereGeometry(1, 12, 8);
+    for (const d of skirt.droplets) {
+      const m = new THREE.Mesh(dropGeo, dropMat);
+      m.position.set(d.pos[0], d.pos[1], d.pos[2]);
+      m.scale.set(d.size[0], d.size[1], d.size[2]);
+      holder.add(m);
+    }
+    group.add(holder);
+    set.parts.skirt = holder;
+    set.skirt = skirt;
+    applySkin(shell.material, loadout.skirt);
   }
 
   return set;
 }
 
+// Скин предмета: картинка остаётся иконкой в инвентаре, а на теле держим её только
+// как лёгкий оттенок — иначе на объёме получается «расплывшаяся» картинка с фоном.
 function applySkin(material, url) {
   if (!material || !url) return;
   material.userData.skin = url;
   loadSkin(url).then((tex) => {
     if (!tex || material.userData.skin !== url) return;
-    material.map = tex;
-    material.color.set(0xffffff);
-    material.needsUpdate = true;
+    material.userData.iconTex = tex;
   });
 }
 
-// Карта «слот → путь скина» из сохранения: 'items/cap-skin.png' и т.д.
-export function loadoutKey(loadout = {}) {
-  return SET_SLOTS.map((s) => loadout[s] || '').join('|');
+// ---------- кадровое обновление ----------
+const _handPos = new THREE.Vector3();
+const _shoulder = new THREE.Vector3();
+const _axis = new THREE.Vector3();
+
+// Браслет: кольцо садится на руку-псевдоподию между плечом и кистью, ось — вдоль руки.
+export function updateCuff(sl) {
+  const set = sl && sl.setItems;
+  const ring = set && set.parts.hand;
+  if (!ring || !sl.hand) return null;
+  const body = bodyOf(sl);
+  if (!body) return null;
+  body.updateWorldMatrix(true, false);
+  sl.hand.updateWorldMatrix(true, false);
+  _handPos.setFromMatrixPosition(sl.hand.matrixWorld);
+  body.worldToLocal(_handPos);
+  const side = _handPos.x >= 0 ? 1 : -1;
+  // плечо псевдоподии — как в шейдере руки (src/slimeModel.js, setArm)
+  _shoulder.set(0.9 * side, 0.58, clamp(_handPos.z * 0.35, -0.35, 0.35));
+  if (!sl.isModel) _shoulder.set(0.55 * side, 0.42, _handPos.z * 0.4);
+  _axis.copy(_handPos).sub(_shoulder);
+  const len = _axis.length();
+  if (len < 1e-4) return null;
+  _axis.divideScalar(len);
+  ring.position.copy(_shoulder).addScaledVector(_axis, len * 0.78);
+  ring.quaternion.setFromUnitVectors(Y_UP, _axis);
+  ring.visible = len > 0.25;
+  return { len, at: ring.position.clone(), axis: _axis.clone() };
 }
 
-// Кадровое обновление: хватка смотрит наружу от тела, купол чуть дышит вместе с телом.
-const _handPos = new THREE.Vector3();
-const _bodyPos = new THREE.Vector3();
-const _q = new THREE.Quaternion();
 export function updateSlimeSet(sl, dt, t) {
   const set = sl && sl.setItems;
   if (!set || !set.group) return;
-  const mitt = set.parts.hand;
-  if (mitt && sl.hand && mitt.parent) {
-    sl.hand.updateWorldMatrix(true, false);
-    mitt.parent.updateWorldMatrix(true, false);
-    _handPos.setFromMatrixPosition(sl.hand.matrixWorld);
-    const body = bodyOf(sl);
-    if (body) {
-      body.updateWorldMatrix(true, false);
-      _bodyPos.setFromMatrixPosition(body.matrixWorld);
-      // ось колпака — от тела к кисти: колпак закрывает кисть с внешней стороны.
-      // Направление считаем в мире, а кватернион ставим в системе руки (она сама крутится).
-      const axis = _handPos.clone().sub(_bodyPos);
-      if (axis.lengthSq() > 1e-8) {
-        axis.normalize();
-        sl.hand.getWorldQuaternion(_q).invert();
-        axis.applyQuaternion(_q).normalize();
-        mitt.quaternion.setFromUnitVectors(Y_UP, axis);
-      }
-    }
-  }
+  updateCuff(sl);
 }
 
 export function disposeSlimeSet(sl) {
   const set = sl && sl.setItems;
   if (!set) return;
-  if (set.parts.hand) {
-    set.parts.hand.traverse((o) => {
-      if (o.isMesh) { o.geometry.dispose(); if (o.material) o.material.dispose(); }
-    });
-    if (set.parts.hand.parent) set.parts.hand.parent.remove(set.parts.hand);
-  }
-  if (set.parts.eyes) {
-    set.parts.eyes.traverse((o) => {
-      if (o.isMesh) { o.geometry.dispose(); if (o.material) o.material.dispose(); }
+  if (set.group) {
+    set.group.traverse((o) => {
+      if (!o.isMesh) return;
+      o.geometry.dispose();
+      if (o.material && !o.material.userData.shared) o.material.dispose();
     });
   }
-  for (const key of ['cap', 'skirt']) {
-    const m = set.parts[key];
-    if (!m) continue;
-    if (m.parent) m.parent.remove(m);
-    m.geometry.dispose();
-    if (m.material) m.material.dispose();
+  for (const key of Object.keys(set.parts)) {
+    const part = set.parts[key];
+    if (part && part.parent) part.parent.remove(part);
   }
   if (set.group && set.group.parent) set.group.parent.remove(set.group);
   sl.setItems = null;
