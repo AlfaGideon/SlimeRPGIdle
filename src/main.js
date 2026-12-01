@@ -96,6 +96,18 @@ assetsReady.then(() => {
   setTimeout(() => boot.remove(), 1000);
 });
 
+// play/pause вращения подиума
+{
+  const spinBtn = document.getElementById('spinBtn');
+  spinBtn.addEventListener('click', () => {
+    const on = !podium.spin;
+    podium.setSpin(on);
+    spinBtn.textContent = on ? '⏸' : '▶';
+    spinBtn.setAttribute('aria-label', on ? 'Пауза вращения' : 'Запустить вращение');
+    spinBtn.title = spinBtn.getAttribute('aria-label');
+  });
+}
+
 // кнопки обновлений в настройках
 {
   const state = document.getElementById('updState');

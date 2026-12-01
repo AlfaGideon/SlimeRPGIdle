@@ -115,10 +115,15 @@ export function createPodium(canvas, renderer) {
     // на подиуме без прозрачного преломления: иначе тёмный фон окрашивает слизня в коричневый
     podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green' });
     setWeapon(podium.sl, podium.look.weapon);
-    // слизень чуть парит над рунами: оружие не уходит в пол
-    podium.sl.root.position.y = 1.55;
     podium.sl.pivot.rotation.y = yaw;
     scene.add(podium.sl.root);
+    // ставим слизня на поверхность подиума: нижняя точка тела строго на уровне верха
+    // (раньше фиксированная высота давала провал тела под поверхность)
+    const PODIUM_TOP = 1.04;
+    podium.sl.root.position.y = 0;
+    podium.sl.root.updateMatrixWorld(true);
+    const body = new THREE.Box3().setFromObject(podium.sl.body);
+    podium.sl.root.position.y = PODIUM_TOP - body.min.y;
     podium.builtCls = podium.look.cls;
     podium.builtWeapon = podium.look.weapon;
   }
@@ -209,13 +214,17 @@ export function createPodium(canvas, renderer) {
       // инерция после вращения, затем медленное авто-вращение
       podium.sl.pivot.rotation.y += podium.yawVel * dt;
       podium.yawVel *= Math.exp(-dt * 3);
-      if (Math.abs(podium.yawVel) < 0.05) podium.sl.pivot.rotation.y += dt * 0.35;
+      if (Math.abs(podium.yawVel) < 0.05 && podium.spin) podium.sl.pivot.rotation.y += dt * 0.35;
     }
     runes.rotation.z += dt * 0.18;
     updateSlime(sl, dt, podium.t, ZERO);
   };
 
   podium.render = () => renderer.render(scene, camera);
+
+  // авто-вращение: play/pause (по умолчанию включено)
+  podium.spin = true;
+  podium.setSpin = (on) => { podium.spin = on; };
 
   podium.setActive = (on) => {
     podium.active = on;

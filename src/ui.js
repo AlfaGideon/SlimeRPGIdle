@@ -136,16 +136,21 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // ----- вкладки и лист -----
   const sheet = $('sheet');
-  const panes = { upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp') };
+  const panes = { upgrades: $('sheetUpgrades'), stats: $('sheetStats'), help: $('sheetHelp'), settings: $('sheetSettings') };
+  const titles = { upgrades: 'Улучшения', stats: 'Летопись слизня', help: 'Помощь', settings: 'Настройки' };
   let activeTab = 'fight';
 
+  // каждый раздел — отдельная страница на весь экран
   function setTab(tab) {
     if (tab === 'fight' || tab === activeTab) {
       activeTab = 'fight';
       sheet.classList.add('hidden');
+      sheet.classList.remove('page');
     } else {
       activeTab = tab;
       sheet.classList.remove('hidden');
+      sheet.classList.add('page');
+      $('pageTitle').textContent = titles[tab] || '';
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
     }
     for (const b of document.querySelectorAll('.tab')) {
@@ -155,6 +160,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   for (const b of document.querySelectorAll('.tab')) {
     b.addEventListener('click', () => setTab(b.dataset.tab));
   }
+  $('pageBack').addEventListener('click', () => setTab('fight'));
   setTab('fight');
 
   // ----- рывок -----
@@ -164,16 +170,10 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     onDash();
   });
 
-  // ----- настройки -----
-  const settingsEl = $('settings');
+  // ----- настройки (страница) -----
   $('settingsBtn').addEventListener('click', (e) => {
     e.stopPropagation();
-    settingsEl.classList.toggle('hidden');
-  });
-  document.addEventListener('pointerdown', (e) => {
-    if (!settingsEl.classList.contains('hidden') && !e.target.closest('.settings-wrap')) {
-      settingsEl.classList.add('hidden');
-    }
+    setTab('settings');
   });
   $('reset').addEventListener('click', () => {
     if (confirm('Начать заново? Слизень и прогресс будут потеряны.')) onReset();
