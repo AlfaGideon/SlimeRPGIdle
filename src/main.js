@@ -226,6 +226,7 @@ function frame(now) {
   ui.updatePopups(camera, dt);
 
   if (game) {
+    ui.setDashProgress(game.dashProgress());
     if (game.dead) ui.setDeathLeft(game.deathLeft);
     uiTimer += dt;
     if (uiTimer > 0.2) {
