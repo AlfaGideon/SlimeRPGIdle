@@ -163,6 +163,7 @@
           <li><b>«Биомы»</b> — место охоты: своя погода и свои монстры, в бой берут до трёх видов.</li>
           <li>Убийства дают опыт монстров: враги крепнут, зато падают материалы.</li>
           <li>Смерть открывает строку дневника — он собирается во вкладке «Дневник».</li>
+          <li><b>Музыка</b> — в настройках: три мелодии, громкость и выключатель.</li>
         </ul>
         <div class="set-title">Настройки</div>
         <div class="set-row">
@@ -186,6 +187,23 @@
         <label class="set-row">
           <span>Числа урона</span>
           <input type="checkbox" id="setNumbers" />
+        </label>
+        <div class="set-title">Музыка</div>
+        <div class="set-row">
+          <span>Мелодия</span>
+          <div class="seg" id="setMusic">
+            <button data-v="dawn">Рассвет</button>
+            <button data-v="tavern">Таверна</button>
+            <button data-v="deep">Глубина</button>
+          </div>
+        </div>
+        <label class="set-row">
+          <span>Громкость</span>
+          <input type="range" id="setMusicVol" min="0" max="100" step="5" />
+        </label>
+        <label class="set-row">
+          <span>Музыка включена</span>
+          <input type="checkbox" id="setMusicOn" />
         </label>
         <button id="reset" class="btn-danger">Начать заново</button>
         <div class="set-row app-ver"><span>Версия приложения</span><b id="appVer">…</b></div>

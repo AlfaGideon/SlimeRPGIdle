@@ -12,6 +12,7 @@ import { createPodium } from './podium.js';
 import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
+import { createMusic } from './music.js';
 import {
   SAVE_KEY, buy, buySlot, equipItem, loadState, newState, offlineGold, saveState, loadSettings,
   saveSettings,
@@ -20,6 +21,13 @@ import { getSlot, getItem } from './equipment.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
+
+// музыка: своя тема зацикливается и играет всё время, трек и громкость — из настроек
+const music = createMusic({
+  track: settings.music,
+  volume: settings.musicVolume,
+  enabled: settings.musicOn !== false,
+});
 
 // ---------- рендер ----------
 const canvas = document.getElementById('scene');
@@ -118,6 +126,7 @@ const ui = createUI({
     Object.assign(settings, patch);
     saveSettings(settings);
     ui.syncSettings(settings);
+    music.apply(settings);
     // качество и тело слизня собираются при старте: проще перезапустить страницу
     if (qualityChanged || bodyChanged) location.reload();
   },

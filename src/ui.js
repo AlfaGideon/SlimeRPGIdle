@@ -739,6 +739,17 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   }
   $('setShake').addEventListener('change', (e) => onSettings({ shake: e.target.checked }));
   $('setNumbers').addEventListener('change', (e) => onSettings({ damageNumbers: e.target.checked }));
+  for (const b of document.querySelectorAll('#setMusic button')) {
+    b.addEventListener('click', () => onSettings({ music: b.dataset.v }));
+  }
+  const volEl = $('setMusicVol');
+  if (volEl) {
+    volEl.addEventListener('input', (e) => onSettings({ musicVolume: Number(e.target.value) / 100 }));
+  }
+  const musicOnEl = $('setMusicOn');
+  if (musicOnEl) {
+    musicOnEl.addEventListener('change', (e) => onSettings({ musicOn: e.target.checked }));
+  }
 
   function syncSettings(s) {
     for (const b of document.querySelectorAll('#setQuality button')) {
@@ -749,6 +760,13 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     }
     $('setShake').checked = s.shake;
     $('setNumbers').checked = s.damageNumbers;
+    for (const b of document.querySelectorAll('#setMusic button')) {
+      b.classList.toggle('on', b.dataset.v === (s.music || 'dawn'));
+    }
+    const volEl = $('setMusicVol');
+    if (volEl) volEl.value = String(Math.round((s.musicVolume === undefined ? 0.5 : s.musicVolume) * 100));
+    const musicOnEl = $('setMusicOn');
+    if (musicOnEl) musicOnEl.checked = s.musicOn !== false;
   }
 
   // ----- обновление -----

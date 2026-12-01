@@ -239,7 +239,16 @@ export const SETTINGS_KEY = 'slime3d-idle-settings-v1';
 export function defaultSettings() {
   const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
   // body: 'model' — тело из public/models/blue_slime.glb, 'jelly' — процедурное желе
-  return { quality: weak ? 'low' : 'high', shake: true, damageNumbers: true, body: 'model' };
+  // music — какой из треков играет (public/music), musicVolume 0..1, musicOn — включена ли музыка
+  return {
+    quality: weak ? 'low' : 'high',
+    shake: true,
+    damageNumbers: true,
+    body: 'model',
+    musicOn: true,
+    music: 'dawn',
+    musicVolume: 0.5,
+  };
 }
 
 export function loadSettings() {

@@ -15,3 +15,6 @@ android/local.properties
 # Исходники арта (генерация на мадженте): графика живёт в public/ и src/ui/
 ui-src/
 .arena/
+
+# локальные скрипты проверки
+.tmp/
