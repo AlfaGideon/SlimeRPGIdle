@@ -47,10 +47,11 @@ jobs:
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleRelease -Pvc=${{ github.run_number }} --stacktrace > "$RUNNER_TEMP/gradle.log" 2>&1
+          ./gradlew assembleRelease -Pvc=${{ github.run_number }} > "$RUNNER_TEMP/gradle.log" 2>&1
           rc=$?
           # Хвост лога в аннотацию (base64), чтобы причину падения было видно через API
-          echo "::error::GRADLE_TAIL $(tail -c 20000 "$RUNNER_TEMP/gradle.log" | base64 -w0)"
+          { grep -i -A12 "what went wrong" "$RUNNER_TEMP/gradle.log"; echo ----; tail -n 40 "$RUNNER_TEMP/gradle.log"; } > "$RUNNER_TEMP/err.txt"
+          echo "::error::GRADLE_TAIL $(head -c 6000 "$RUNNER_TEMP/err.txt" | base64 -w0)"
           exit $rc
       - name: Rename APK
         run: cp android/app/build/outputs/apk/release/app-release*.apk SlimeRPG.apk
