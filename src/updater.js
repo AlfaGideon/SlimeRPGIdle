@@ -37,12 +37,18 @@ export async function latestBuild() {
 // Проверка: { status: 'web' | 'current' | 'available' | 'error', installed, latest }
 export async function checkForUpdate() {
   if (!isNative()) return { status: 'web' };
+  let installed = null;
   try {
-    const [installed, latest] = await Promise.all([installedBuild(), latestBuild()]);
-    if (installed == null) return { status: 'error' };
+    installed = await installedBuild();
+  } catch (e) {
+    return { status: 'error', message: 'Версия приложения: ' + String((e && e.message) || e) };
+  }
+  if (installed == null) return { status: 'error', message: 'Не удалось узнать версию установленного приложения' };
+  try {
+    const latest = await latestBuild();
     return { status: latest > installed ? 'available' : 'current', installed, latest };
-  } catch {
-    return { status: 'error' };
+  } catch (e) {
+    return { status: 'error', message: 'Сервер обновлений: ' + String((e && e.message) || e) };
   }
 }
 

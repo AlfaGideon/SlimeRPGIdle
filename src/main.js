@@ -127,7 +127,7 @@ assetsReady.then(() => {
     else if (r.status === 'available') {
       setText(`Доступна новая версия: сборка ${r.latest} (у вас ${r.installed}).`);
       dl.classList.remove('hidden');
-    } else setText('Не удалось проверить. Проверьте интернет.');
+    } else setText('Не удалось проверить: ' + (r.message || 'нет ответа') + '. Нажмите «Проверить обновления» ещё раз.');
   };
   check.addEventListener('click', runCheck);
   dl.addEventListener('click', downloadApk);
