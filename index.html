@@ -28,16 +28,34 @@
 
     <!-- Создание слизня: появляется при первом запуске -->
     <section id="create" class="create hidden">
-      <div class="scroll frame">
+      <header class="create-head">
         <h1 class="title">Рождение слизня</h1>
-        <p class="lore">Выбери облик и оружие. Они определят, как твой слизень сражается в болотах.</p>
+        <p class="lore">Покрути слизня, тыкни его или подержи палец — он отзовётся.</p>
+      </header>
 
-        <h2 class="sub">Облик</h2>
-        <div id="classList" class="choices"></div>
-
-        <h2 class="sub">Оружие</h2>
-        <div id="weaponList" class="choices"></div>
-
+      <div class="create-foot">
+        <div class="podium-card frame" id="podiumCard">
+          <div class="stage-tabs" role="tablist">
+            <button class="stage-tab on" data-stage="0" role="tab">I · Облик</button>
+            <button class="stage-tab" data-stage="1" role="tab">II · Оружие</button>
+          </div>
+          <div class="stage-wrap" id="stageWrap" data-stage="0">
+            <button class="arrow" id="prevItem" aria-label="Назад">
+              <svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>
+            </button>
+            <div class="item">
+              <div class="item-count"><span id="stageLabel"></span><span id="itemCount"></span></div>
+              <b id="itemTitle"></b>
+              <em id="itemSub"></em>
+              <span id="itemDesc" class="item-desc"></span>
+              <div class="dots" id="dots"></div>
+            </div>
+            <button class="arrow" id="nextItem" aria-label="Дальше">
+              <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg>
+            </button>
+          </div>
+          <p class="swipe-hint">← → листай варианты · ↑ ↓ смени этап</p>
+        </div>
         <button id="startBtn" class="btn-main">Отправиться в путь</button>
       </div>
     </section>

@@ -8,23 +8,26 @@ const gltfLoader = new GLTFLoader();
 const fbxLoader = new FBXLoader();
 const cache = {};
 
+// BASE_URL учитывает подпапку (GitHub Pages: /SlimeRPGIdle/)
+const base = import.meta.env.BASE_URL;
+
 function loadGLTF(url) {
-  return gltfLoader.loadAsync(url).then((g) => ({ scene: g.scene, animations: g.animations }));
+  return gltfLoader.loadAsync(base + url).then((g) => ({ scene: g.scene, animations: g.animations }));
 }
 
 function loadFBX(url) {
-  return fbxLoader.loadAsync(url).then((obj) => ({ scene: obj, animations: obj.animations || [] }));
+  return fbxLoader.loadAsync(base + url).then((obj) => ({ scene: obj, animations: obj.animations || [] }));
 }
 
 export async function loadAssets() {
   const [frog, goblin, bear, slime, slimePink, wolfWalk, wolfSwipe] = await Promise.all([
-    loadGLTF('/models/frog.gltf'),
-    loadGLTF('/models/goblin.gltf'),
-    loadGLTF('/models/bear.gltf'),
-    loadGLTF('/models/slime.gltf'),
-    loadGLTF('/models/slime-pink.gltf'),
-    loadFBX('/models/wolf-walk.fbx'),
-    loadFBX('/models/wolf-swipe.fbx'),
+    loadGLTF('models/frog.gltf'),
+    loadGLTF('models/goblin.gltf'),
+    loadGLTF('models/bear.gltf'),
+    loadGLTF('models/slime.gltf'),
+    loadGLTF('models/slime-pink.gltf'),
+    loadFBX('models/wolf-walk.fbx'),
+    loadFBX('models/wolf-swipe.fbx'),
   ]);
   // у волка анимация атаки лежит в отдельном файле с тем же скелетом: переносим клип
   const swipeClip = wolfSwipe.animations[0];

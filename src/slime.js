@@ -605,3 +605,26 @@ export function slimeAttackAnim(sl, aim, style) {
   s.aim = aim;
   s.style = style;
 }
+
+// Тык по телу: вмятина в точке касания, желе пружинит обратно. worldPoint — точка на поверхности.
+export function slimePoke(sl, worldPoint, strength = 1) {
+  if (!sl.sb) buildSoftBody(sl);
+  const lp = sl.pivot.worldToLocal(worldPoint.clone());
+  const { pos, vel, N } = sl.sb;
+  const R = 1.1;
+  for (let i = 0; i < N; i++) {
+    const i3 = i * 3;
+    const dx = lp.x - pos[i3];
+    const dy = lp.y - pos[i3 + 1];
+    const dz = lp.z - pos[i3 + 2];
+    const d = Math.hypot(dx, dy, dz);
+    if (d < R) {
+      const w = (1 - d / R) ** 2;
+      const k = strength * w * 2.5 / Math.max(d, 1e-3);
+      vel[i3] += dx * k;
+      vel[i3 + 1] += dy * k;
+      vel[i3 + 2] += dz * k;
+    }
+  }
+  sl.s.squash = Math.max(sl.s.squash, 0.5 * strength);
+}

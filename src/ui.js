@@ -3,36 +3,88 @@ import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, upgradeCost, xpNeeded } fro
 const COLOR_HEX = { green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
-  // ----- создание слизня -----
+  // ----- создание слизня: два этапа, листание свайпами и стрелками -----
   const createEl = $('create');
-  const classList = $('classList');
-  const weaponList = $('weaponList');
   const pick = { cls: 'guard', weapon: 'sword' };
+  const LOOKS = Object.keys(CLASSES);
+  const WEAPON_IDS = Object.keys(WEAPONS);
+  const COLOR_NAME = { green: 'зелёный облик', amber: 'янтарный облик', violet: 'фиолетовый облик' };
+  const STAGES = ['Облик', 'Оружие'];
+  let stage = 0;
 
-  function renderChoices() {
-    classList.innerHTML = '';
-    for (const [id, c] of Object.entries(CLASSES)) {
-      const b = document.createElement('button');
-      b.className = 'choice' + (pick.cls === id ? ' on' : '');
-      b.innerHTML = `<b><span class="swatch" style="background:${COLOR_HEX[c.color]}"></span>${c.title}</b><small>${c.desc}</small>`;
-      b.addEventListener('click', () => { pick.cls = id; renderChoices(); });
-      classList.appendChild(b);
+  function renderCreate() {
+    const isLook = stage === 0;
+    const ids = isLook ? LOOKS : WEAPON_IDS;
+    const cur = isLook ? pick.cls : pick.weapon;
+    const idx = Math.max(0, ids.indexOf(cur));
+    const id = ids[idx];
+    if (isLook) {
+      const c = CLASSES[id];
+      $('itemTitle').textContent = c.title;
+      $('itemSub').textContent = COLOR_NAME[c.color];
+      $('itemDesc').textContent = c.desc;
+    } else {
+      const w = WEAPONS[id];
+      $('itemTitle').textContent = w.title;
+      $('itemSub').textContent = 'оружие в руке';
+      $('itemDesc').textContent = w.desc;
     }
-    weaponList.innerHTML = '';
-    for (const [id, w] of Object.entries(WEAPONS)) {
-      const b = document.createElement('button');
-      b.className = 'choice' + (pick.weapon === id ? ' on' : '');
-      b.innerHTML = `<b>${w.title}</b><small>${w.desc}</small>`;
-      b.addEventListener('click', () => { pick.weapon = id; renderChoices(); });
-      weaponList.appendChild(b);
-    }
+    $('stageLabel').textContent = `${stage + 1} · ${STAGES[stage]}`;
+    $('itemCount').textContent = `${idx + 1} / ${ids.length}`;
+    $('dots').innerHTML = ids.map((_, i) => `<i class="${i === idx ? 'on' : ''}"></i>`).join('');
+    document.querySelectorAll('.stage-tab').forEach((b) => b.classList.toggle('on', Number(b.dataset.stage) === stage));
+    document.querySelectorAll('.stage-tab').forEach((b) => b.setAttribute('aria-selected', String(Number(b.dataset.stage) === stage)));
+    $('stageWrap').dataset.stage = String(stage);
+    onPick({ ...pick });
   }
-  renderChoices();
+
+  // листание внутри этапа: вправо/влево
+  function step(dir) {
+    const isLook = stage === 0;
+    const ids = isLook ? LOOKS : WEAPON_IDS;
+    const cur = isLook ? pick.cls : pick.weapon;
+    const next = ids[(ids.indexOf(cur) + dir + ids.length) % ids.length];
+    if (isLook) pick.cls = next;
+    else pick.weapon = next;
+    renderCreate();
+  }
+
+  // переход между этапами: вверх/вниз или вкладки
+  function setStage(n) {
+    stage = Math.max(0, Math.min(STAGES.length - 1, n));
+    renderCreate();
+  }
+
+  $('prevItem').addEventListener('click', () => step(-1));
+  $('nextItem').addEventListener('click', () => step(1));
+  document.querySelectorAll('.stage-tab').forEach((b) =>
+    b.addEventListener('click', () => setStage(Number(b.dataset.stage)))
+  );
+
+  // свайп по карточке: горизонталь — вариант, вертикаль — этап
+  const card = $('podiumCard');
+  let sw = null;
+  card.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button')) return;
+    sw = { x: e.clientX, y: e.clientY };
+    card.setPointerCapture(e.pointerId);
+  });
+  card.addEventListener('pointerup', (e) => {
+    if (!sw) return;
+    const dx = e.clientX - sw.x;
+    const dy = e.clientY - sw.y;
+    sw = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy)) step(dx < 0 ? 1 : -1);
+    else if (Math.abs(dy) > 40 && Math.abs(dy) > Math.abs(dx)) setStage(stage + (dy < 0 ? 1 : -1));
+  });
+  card.addEventListener('pointercancel', () => { sw = null; });
+
   $('startBtn').addEventListener('click', () => onStart({ ...pick }));
+  renderCreate();
 
   function showCreate(show) {
     createEl.classList.toggle('hidden', !show);
