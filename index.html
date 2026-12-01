@@ -83,34 +83,14 @@
 
         <div class="settings-wrap">
           <button id="settingsBtn" class="icon-btn" aria-label="Настройки">☰</button>
-          <div id="settings" class="settings frame hidden">
-            <div class="set-title">Настройки</div>
-            <div class="set-row">
-              <span>Графика</span>
-              <div class="seg" id="setQuality">
-                <button data-v="high">Высокая</button>
-                <button data-v="low">Низкая</button>
-              </div>
-            </div>
-            <label class="set-row">
-              <span>Тряска экрана</span>
-              <input type="checkbox" id="setShake" />
-            </label>
-            <label class="set-row">
-              <span>Числа урона</span>
-              <input type="checkbox" id="setNumbers" />
-            </label>
-            <button id="reset" class="btn-danger">Начать заново</button>
-            <div class="set-title set-sub">Обновления</div>
-            <div id="updState" class="upd-state">Нажмите «Проверить обновления», чтобы узнать о новой версии.</div>
-            <button id="checkUpd" class="btn-main">Проверить обновления</button>
-            <button id="reloadGame" class="btn-main">Обновить игру</button>
-            <button id="dlApk" class="btn-main hidden">Скачать новую версию</button>
-          </div>
         </div>
       </header>
 
       <section id="sheet" class="sheet frame hidden">
+        <div class="page-head">
+          <button id="pageBack" class="page-back">‹ Назад</button>
+          <span id="pageTitle" class="page-title"></span>
+        </div>
         <div id="sheetUpgrades" class="pane">
           <div class="pane-title">Улучшения</div>
           <div id="upgrades" class="cards"></div>
@@ -128,6 +108,31 @@
             <li>Монеты собираются сами, когда слизень рядом.</li>
             <li>Улучшения покупаются за золото в вкладке «Улучшения».</li>
           </ul>
+        </div>
+        <div id="sheetSettings" class="pane hidden">
+          <div class="pane-title">Настройки</div>
+        <div class="set-title">Настройки</div>
+        <div class="set-row">
+          <span>Графика</span>
+          <div class="seg" id="setQuality">
+            <button data-v="high">Высокая</button>
+            <button data-v="low">Низкая</button>
+          </div>
+        </div>
+        <label class="set-row">
+          <span>Тряска экрана</span>
+          <input type="checkbox" id="setShake" />
+        </label>
+        <label class="set-row">
+          <span>Числа урона</span>
+          <input type="checkbox" id="setNumbers" />
+        </label>
+        <button id="reset" class="btn-danger">Начать заново</button>
+        <div class="set-title set-sub">Обновления</div>
+        <div id="updState" class="upd-state">Нажмите «Проверить обновления», чтобы узнать о новой версии.</div>
+        <button id="checkUpd" class="btn-main">Проверить обновления</button>
+        <button id="reloadGame" class="btn-main">Обновить игру</button>
+        <button id="dlApk" class="btn-main hidden">Скачать новую версию</button>
         </div>
       </section>
 
