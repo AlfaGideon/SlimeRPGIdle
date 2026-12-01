@@ -95,6 +95,33 @@ for (let i = 0; i < 12 * 60; i++) {
 }
 assert.ok(blinked, 'слизень должен моргать');
 
+// оружие в покое не застывает: позы меняются, меч переходит из руки в руку
+S.setWeapon(sl, 'sword');
+const seenPoses = new Set();
+let swapped = false;
+let handSide = sl.s.pose[0] >= 0 ? 1 : -1;
+for (let i = 0; i < 60 * 45; i++) {
+  S.updateSlime(sl, 1 / 60, (t += 1 / 60), { x: 0, z: 0 });
+  seenPoses.add(sl.s.idleIdx);
+  const px = sl.s.pose[0];
+  if (Math.abs(px) > 0.3) {
+    const side = px >= 0 ? 1 : -1;
+    if (side !== handSide) { swapped = true; handSide = side; }
+  }
+}
+assert.ok(seenPoses.size >= 3, 'слизень должен менять позу покоя оружия');
+assert.ok(swapped, 'меч должен переходить из руки в руку');
+
+// книга советов: постоянные номера и наборы без повторов
+const tips = await import('../src/tips.js');
+assert.ok(tips.TIPS.length >= 12, 'советов должно быть много');
+assert.equal(tips.tipNumber(tips.TIPS[0]), 1, 'нумерация советов начинается с 1');
+for (let i = 0; i < 20; i++) {
+  const set = tips.pickTipSet(3);
+  assert.equal(new Set(set).size, 3, 'в наборе советы не повторяются');
+}
+assert.equal(tips.deathLines(3).length, 4, 'подпись смерти: вступление и три совета');
+
 // все виды оружия дают конечную точку выстрела
 for (const w of ['sword', 'spear', 'bow', 'staff']) {
   S.setWeapon(sl, w);

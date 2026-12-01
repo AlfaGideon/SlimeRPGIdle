@@ -17,9 +17,10 @@
 
     <!-- экран смерти: слизь стекает сверху, отсчёт до возрождения -->
     <section id="death" class="death hidden">
-      <div class="death-title" id="deathTitle"></div>
-      <p class="death-sub">Слизь медленно стекает по телу… Ты соберёшься через</p>
-      <div class="death-count"><b id="deathSec">6</b> с</div>
+      <!-- надпись тянется пальцем, под ней — строки из книги советов -->
+      <div class="death-title" id="deathTitle" title="Потяни — надпись растянется"></div>
+      <p class="death-sub" id="deathSub">Слизь медленно стекает по телу…</p>
+      <div class="death-count">Слизень соберётся через <b id="deathSec">6</b> с</div>
       <div class="death-bar"><div id="deathFill"></div></div>
     </section>
 
@@ -104,6 +105,8 @@
             <li>Монеты собираются сами, когда слизень рядом.</li>
             <li>Улучшения покупаются за золото в вкладке «Улучшения».</li>
           </ul>
+          <div class="pane-title">Книга советов</div>
+          <ul class="help tips" id="tipBook"></ul>
         </div>
         <div id="sheetSettings" class="pane hidden">
           <div class="pane-title">Настройки</div>

@@ -57,7 +57,7 @@ const ui = createUI({
   onStart: (character) => {
     state = newState(character);
     saveState(state);
-    startGame();
+    startGame({ intro: true }); // новый слизень начинает с того, что вытягивает оружие из камня
   },
   onBuy: (id) => {
     if (!game) return;
@@ -141,7 +141,7 @@ assetsReady.then(() => {
   document.getElementById('reloadGame').addEventListener('click', reloadGame);
 }
 
-async function startGame() {
+async function startGame({ intro = false } = {}) {
   await assetsReady;
   podium.setActive(false);
   ui.showCreate(false);
@@ -156,6 +156,7 @@ async function startGame() {
   }
   game = new Game({ scene, camera, state, ui, settings });
   if (location.search.includes("debug")) window.__game = game; // для тестов
+  if (intro) game.playIntro();
   ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
 }
 

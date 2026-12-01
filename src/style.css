@@ -454,6 +454,10 @@ button { font-family: var(--font); }
 .u-lvl { font-size: 12px; color: var(--danger); white-space: nowrap; font-weight: 700; }
 .u-buy { width: auto; min-width: 84px; padding: 5px 8px; margin-top: 0; }
 
+/* книга советов в «Помощи»: те же строки, что мелькают на экране смерти */
+.help.tips li { color: #cfe6d8; }
+.help.tips .tip-n { color: #8ff0b3; font-weight: 700; margin-right: 4px; }
+
 /* ----- экран смерти ----- */
 .death {
   position: fixed;
@@ -484,6 +488,20 @@ button { font-family: var(--font); }
   text-shadow: 0 0 14px rgba(111, 227, 154, 0.55), 0 3px 0 #0b3319;
   filter: drop-shadow(0 0 6px rgba(111, 227, 154, 0.5));
 }
+/* надпись можно оттянуть и растянуть: .cw — пружина, .ch — сама буква с анимацией падения */
+.death-title {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: grab;
+  padding: 6px 2px 10px;
+}
+.death-title.grabbed { cursor: grabbing; }
+.death-title .cw {
+  position: relative;
+  display: inline-block;
+  will-change: transform;
+}
 .death-title .ch {
   display: inline-block;
   transform-origin: top center;
@@ -513,7 +531,21 @@ button { font-family: var(--font); }
   100% { transform: translateY(40px); opacity: 0; }
 }
 
-.death-sub { margin: 0; font-style: italic; color: #bfe9cc; font-size: 16px; text-align: center; padding: 0 20px; }
+.death-sub {
+  margin: 0;
+  max-width: min(92vw, 620px);
+  min-height: 44px;
+  font-style: italic;
+  color: #bfe9cc;
+  font-size: 16px;
+  line-height: 1.35;
+  text-align: center;
+  padding: 0 20px;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+/* смена строки из книги советов */
+.death-sub.swap { opacity: 0; transform: translateY(7px); }
+.death-sub .tip-n { color: #9ff5bd; font-style: normal; font-weight: 700; }
 .death-count { font-size: 30px; color: #e8fff0; text-shadow: 0 2px 0 #0b3319; font-variant-numeric: lining-nums; }
 .death-count b { font-size: 40px; color: #9ff5bd; }
 .death-bar {

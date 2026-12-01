@@ -110,6 +110,21 @@ for (const w of ['spear', 'bow', 'staff']) {
   run(3);
   console.log('оружие', w, 'клип', game.slime.s.clip, 'урона', state.totalDamage);
 }
+// пролог «оружие в камне»: камень вырастает, оружие вырывается, рука возвращается
+{
+  const introSettings = { quality: 'low', shake: true, damageNumbers: true, body: 'model' };
+  const fresh = new Game({ scene: new THREE.Scene(), camera, state: newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' }), ui, settings: introSettings });
+  const started = fresh.playIntro();
+  const inStone = fresh.slime.weapon.parent !== fresh.slime.hand;
+  for (let i = 0; i < 60 * 7; i++) fresh.update(1 / 60);
+  const back = fresh.slime.weapon.parent === fresh.slime.hand;
+  console.log('пролог:', started ? 'запущен' : 'нет', 'оружие в камне', inStone, 'в руке', back, 'кисть свободна', fresh.slime.handTarget === null);
+  if (!started || !inStone) throw new Error('пролог не начался');
+  if (fresh.intro !== null) throw new Error('пролог не завершился');
+  if (!back) throw new Error('после пролога оружие должно вернуться в руку');
+  if (fresh.slime.handTarget) throw new Error('после пролога кисть должна освободиться');
+}
+
 if (!messages.length) throw new Error('возрождение должно сообщать игроку');
 if (!(state.totalDamage > 0)) throw new Error('слизень должен наносить урон');
 console.log('бой: враги', game.enemies.length, 'урона', Math.round(state.totalDamage), 'hp', Math.round(game.slimeHp));
