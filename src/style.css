@@ -1906,9 +1906,9 @@ html, body {
 .hud-profile:active { transform: scale(0.98); }
 .hud-profile:focus-visible { outline: 2px solid #ffd96a; outline-offset: 2px; }
 
-/* ----- UI-кит страницы «Улучшения»: фигура слизня с ячейками снаряжения -----
-   Качается ячейка, а не предмет: на фигуре пять кружков, под ними — карточка выбранной
-   ячейки с ценой в золоте и материалах (тир материалов = биом). */
+/* ----- страница «Улучшения»: две вкладки — «Снаряжение» и «Навыки» -----
+   На слизне нет кружков-ячеек: видны сами надетые предметы. Тап в любую точку детали
+   открывает инвентарь этой категории — он ниже, свернутый. Качается ячейка, а не предмет. */
 #sheetUpgrades { display: flex; flex-direction: column; gap: 6px; }
 .pane-subtitle {
   font-variant: small-caps;
@@ -1920,146 +1920,180 @@ html, body {
   padding-bottom: 3px;
 }
 
-.doll-block {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: stretch;
-  padding: 10px;
-  border-radius: 6px;
-}
-.doll {
-  position: relative;
-  flex: 0 0 124px;
-  width: 124px;
-  aspect-ratio: 1 / 1;
-  border-radius: 8px;
-  background:
-    radial-gradient(circle at 50% 78%, rgba(255, 255, 255, 0.55), transparent 62%),
-    radial-gradient(circle at 50% 40%, #f6ead0, #dcbf8d);
-  box-shadow: inset 0 0 0 1px rgba(138, 106, 46, 0.45), inset 0 6px 14px rgba(43, 26, 12, 0.12);
-}
-/* пунктирный «подиум» под слизнем */
-.doll::after {
-  content: "";
-  position: absolute;
-  left: 12%;
-  right: 12%;
-  bottom: 9%;
-  height: 14px;
-  border-radius: 50%;
-  border: 1px dashed rgba(43, 26, 12, 0.35);
-  pointer-events: none;
-}
-.doll-figure { position: absolute; inset: 0; width: 100%; height: 100%; }
-
-.slot {
-  position: absolute;
-  left: var(--x);
-  top: var(--y);
-  transform: translate(-50%, -50%);
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-radius: 50%;
+/* вкладки сверху */
+.eq-tabs { display: flex; gap: 6px; margin: 2px 0 8px; }
+.eq-tab {
+  flex: 1 1 0;
+  padding: 8px 6px;
   cursor: pointer;
-  display: grid;
-  place-items: center;
-  border: 2px solid #8a6a2e;
-  background: radial-gradient(circle at 34% 28%, #fffaf0, #e3cfa4);
-  color: var(--ink);
-  box-shadow: 0 2px 4px rgba(29, 16, 8, 0.35);
-  transition: transform 0.12s ease, box-shadow 0.12s ease, border-color 0.12s ease;
-  z-index: 2;
+  font-family: var(--font);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant: small-caps;
+  letter-spacing: 0.06em;
+  color: #f3e2bd;
+  border: 2px solid #1d1008;
+  border-radius: 5px;
+  background: linear-gradient(180deg, #6d4a22, #3a2412);
+  box-shadow: 0 2px 0 #1d1008;
 }
-.slot-ico { font-size: 15px; line-height: 1; }
-/* картинка предмета внутри ячейки: у пустой — бледная, чтобы видно было, что сюда встанет */
-.slot-art {
-  width: 26px;
-  height: 26px;
-  object-fit: contain;
-  pointer-events: none;
-  filter: drop-shadow(0 1px 1px rgba(29, 16, 8, 0.35));
+.eq-tab.on {
+  color: #2b1a0c;
+  background: linear-gradient(180deg, #f6ead0, #d9bd8c);
+  box-shadow: inset 0 1px 0 #fff8e6, 0 2px 0 #1d1008;
 }
-.slot-art.ghost { opacity: 0.4; filter: grayscale(0.55) drop-shadow(0 1px 1px rgba(29, 16, 8, 0.2)); }
-.slot-lvl {
+
+/* сцена: слизень на подиуме */
+.eq-gear { display: flex; flex-direction: column; gap: 8px; }
+.eq-stage {
+  position: relative;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 6px;
+  background: #171d26;
+}
+.eq-stage canvas {
+  display: block;
+  width: 100%;
+  height: 44vh;
+  min-height: 200px;
+  max-height: 380px;
+  touch-action: none;
+}
+.eq-hint {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
+  left: 8px;
+  right: 8px;
+  bottom: 8px;
+  padding: 5px 8px;
+  border-radius: 5px;
+  font-size: 11px;
+  line-height: 1.25;
+  color: #f3e2bd;
+  text-align: center;
+  background: rgba(23, 29, 38, 0.74);
+  border: 1px solid rgba(214, 168, 74, 0.45);
+  pointer-events: none;
+}
+
+/* инвентарь: заголовок-переключатель, категории, предметы */
+.eq-inv {
+  border: 2px solid rgba(138, 106, 46, 0.55);
+  border-radius: 6px;
+  background: rgba(255, 250, 238, 0.82);
+  overflow: hidden;
+}
+.eq-inv-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 8px 10px;
+  border: 0;
+  border-bottom: 1px solid rgba(138, 106, 46, 0.35);
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: 12.5px;
+  color: var(--ink);
+  background: linear-gradient(180deg, #f0e0be, #e0c795);
+}
+.eq-inv-title { font-variant: small-caps; font-weight: 700; letter-spacing: 0.06em; }
+.eq-inv-cat { margin-left: auto; font-size: 11.5px; font-weight: 700; color: #6b4426; }
+.eq-chev {
+  width: 9px;
+  height: 9px;
+  margin-right: 3px;
+  border-right: 2px solid #6b4426;
+  border-bottom: 2px solid #6b4426;
+  transform: rotate(45deg);
+  transition: transform 0.15s ease;
+}
+.eq-inv.open .eq-chev { transform: rotate(-135deg); }
+.eq-cats { display: flex; gap: 6px; padding: 8px 8px 8px; overflow-x: auto; }
+.eq-cat {
+  position: relative;
+  flex: 0 0 auto;
+  width: 68px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 6px 4px;
+  cursor: pointer;
+  font-family: var(--font);
+  color: var(--ink);
+  border: 2px solid rgba(138, 106, 46, 0.5);
+  border-radius: 6px;
+  background: radial-gradient(circle at 50% 30%, #fffaf0, #e7d3a8);
+}
+.eq-cat b { font-size: 10.5px; }
+.eq-cat span {
+  font-size: 9.5px;
+  line-height: 1.1;
+  text-align: center;
+  color: rgba(43, 26, 12, 0.65);
+  min-height: 21px;
+}
+.eq-cat.on {
+  border-color: #1d1008;
+  background: radial-gradient(circle at 50% 30%, #fff6dd, #d8b878);
+  box-shadow: 0 0 0 2px rgba(214, 168, 74, 0.55);
+}
+.eq-cat.locked { opacity: 0.55; }
+.eq-cat-ico { width: 34px; height: 34px; object-fit: contain; pointer-events: none; }
+.eq-cat-lvl {
+  position: absolute;
+  right: 3px;
+  top: 3px;
   min-width: 15px;
   height: 15px;
-  padding: 0 3px;
   border-radius: 8px;
-  border: 1px solid #1d1008;
   background: #3a2412;
   color: #f3e2bd;
   font-size: 9px;
-  font-weight: 700;
-  line-height: 14px;
+  font-style: normal;
+  line-height: 15px;
   text-align: center;
 }
-.slot.on {
-  border-color: #f0c25c;
-  box-shadow: 0 0 0 3px rgba(214, 168, 74, 0.45), 0 3px 6px rgba(29, 16, 8, 0.4);
-  transform: translate(-50%, -50%) scale(1.08);
-}
-.slot.ready::before {
-  content: "";
-  position: absolute;
-  inset: -5px;
-  border-radius: 50%;
-  border: 2px solid rgba(240, 194, 92, 0.85);
-  animation: slotPulse 1.6s ease-in-out infinite;
-  pointer-events: none;
-}
-@keyframes slotPulse {
-  0%, 100% { opacity: 0.25; transform: scale(0.94); }
-  50% { opacity: 0.9; transform: scale(1.06); }
-}
-.slot.locked {
-  border-color: #7d7264;
-  background: radial-gradient(circle at 34% 28%, #cfc8bb, #a79c8a);
-  color: #4a4237;
-}
-.slot.locked .slot-lvl { background: #4a4237; color: #ded5c4; }
-.slot:active { transform: translate(-50%, -50%) scale(0.96); }
-
-.slot-card {
-  flex: 1 1 176px;
-  min-width: 176px;
+.eq-items { display: flex; flex-direction: column; gap: 6px; padding: 0 8px 8px; }
+.eq-item {
   display: flex;
-  flex-direction: column;
-  gap: 5px;
-  color: var(--ink);
-  font-size: 12px;
+  align-items: center;
+  gap: 8px;
+  padding: 6px;
+  border-radius: 6px;
+  border: 1px solid rgba(138, 106, 46, 0.45);
+  background: rgba(255, 255, 255, 0.5);
 }
-.sc-head { display: flex; align-items: center; gap: 8px; }
-.sc-art {
-  width: 56px;
-  height: 56px;
-  flex: 0 0 56px;
-  object-fit: contain;
-  filter: drop-shadow(0 2px 3px rgba(29, 16, 8, 0.3));
-}
-.sc-art.ghost { opacity: 0.45; filter: grayscale(0.55) drop-shadow(0 2px 3px rgba(29, 16, 8, 0.18)); }
-.sc-titles { display: flex; flex-direction: column; line-height: 1.2; min-width: 0; }
-.sc-titles b { font-size: 13px; }
-.sc-titles span { font-size: 11px; color: rgba(43, 26, 12, 0.7); }
-.sc-tier {
+.eq-item.worn { border-color: #1d1008; background: rgba(214, 168, 74, 0.28); }
+.eq-item.locked { opacity: 0.55; }
+.eq-item-art { width: 46px; height: 46px; flex: 0 0 46px; object-fit: contain; }
+.eq-item-body { display: flex; flex-direction: column; min-width: 0; font-size: 11px; line-height: 1.25; }
+.eq-item-body b { font-size: 12.5px; }
+.eq-item-body span { color: rgba(43, 26, 12, 0.72); }
+.eq-wear {
   margin-left: auto;
   flex: 0 0 auto;
-  padding: 2px 6px;
-  border-radius: 10px;
-  border: 1px solid var(--bronze);
-  background: rgba(214, 168, 74, 0.22);
-  font-size: 10px;
+  padding: 6px 10px;
+  border-radius: 5px;
+  border: 1px solid #1d1008;
+  cursor: pointer;
+  font-family: var(--font);
+  font-size: 11.5px;
   font-weight: 700;
-  color: #6b4426;
-  align-self: flex-start;
+  color: #fbeccb;
+  background: linear-gradient(180deg, #a8752f, #5a3416);
+  box-shadow: 0 2px 0 #1d1008;
 }
-.sc-desc { font-size: 11px; line-height: 1.35; color: rgba(43, 26, 12, 0.78); }
-.sc-bonus { font-size: 11px; color: #1f6b3d; }
-.sc-bonus b { color: #14492a; }
+.eq-wear:active { transform: translateY(1px); box-shadow: 0 1px 0 #1d1008; }
+.eq-wear.on { color: #2b1a0c; background: linear-gradient(180deg, #f2e3c2, #cbb083); }
+.eq-item-lock { margin-left: auto; font-size: 10.5px; color: rgba(43, 26, 12, 0.6); }
+.eq-cost { display: flex; flex-wrap: wrap; gap: 4px; }
+.eq-buy { width: 100%; margin-top: 0; }
+.eq-note { font-size: 10px; text-align: center; color: rgba(43, 26, 12, 0.55); }
+.eq-skills { display: flex; flex-direction: column; gap: 8px; }
+
+/* цена в золоте и материалах */
 .sc-cost { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .sc-mat {
   display: inline-flex;
@@ -2075,9 +2109,7 @@ html, body {
 .sc-mat b { font-size: 10.5px; color: #1f6b3d; }
 .sc-mat.short { border-color: rgba(140, 47, 34, 0.6); background: rgba(140, 47, 34, 0.1); }
 .sc-mat.short b { color: var(--danger); }
-.sc-from { font-size: 9.5px; letter-spacing: 0.02em; color: rgba(43, 26, 12, 0.5); }
 .sc-buy {
-  margin-top: auto;
   padding: 7px 10px;
   border-radius: 5px;
   border: 1px solid #1d1008;
@@ -2096,4 +2128,5 @@ html, body {
   background: linear-gradient(180deg, #9c8a6a, #7b6c53);
   box-shadow: none;
 }
+
 

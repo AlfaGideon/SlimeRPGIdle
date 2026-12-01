@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease } from './slime.js';
+import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease, setSlimeCore } from './slime.js';
 
 // Подиум выбора облика: каменный постамент с рунами, на нём слизень, которого можно крутить и тыкать.
 const CLASS_COLOR = { guard: 'blue', hunter: 'amber', mage: 'violet' };
@@ -44,6 +44,9 @@ function makeRuneTexture() {
 
 export function createPodium(canvas, renderer, options = {}) {
   const bodyKind = options.body || 'model';
+  // режим «снаряжение»: тап по слизню не машет оружием, а сообщает, какую часть тронули
+  const equipMode = !!options.equip;
+  const onPart = options.onPart || (() => {});
   const scene = new THREE.Scene();
   const BG = 0x171d26;
   scene.background = new THREE.Color(BG);
@@ -136,6 +139,8 @@ export function createPodium(canvas, renderer, options = {}) {
     podium.builtCls = podium.look.cls;
     podium.builtWeapon = podium.look.weapon;
     podium.builtEyes = podium.look.eyes;
+    // новое тело — сразу надеваем то, что уже выбрано
+    if (podium.loadout) setSlimeCore(podium.sl, podium.loadout.coreSkin || '');
   }
   build();
 
@@ -153,6 +158,49 @@ export function createPodium(canvas, renderer, options = {}) {
   };
 
   const GRAB_PLANE = new THREE.Plane(new THREE.Vector3(0, 1, 0), -1.2);
+
+  // Якоря деталей в долях габарита тела: по ним решаем, в какую часть попал палец.
+  // Так работает «ткни в любую точку предмета» — сравниваем расстояние до ближайшего якоря.
+  const PART_ANCHORS = [
+    { part: 'cap', x: 0, y: 0.93, z: 0.1 },
+    { part: 'eyes', x: 0, y: 0.66, z: 0.42 },
+    { part: 'core', x: 0, y: 0.46, z: 0.36 },
+    { part: 'hand', x: -0.55, y: 0.44, z: 0.25 },
+    { part: 'hand', x: 0.55, y: 0.44, z: 0.25 },
+    { part: 'skirt', x: 0, y: 0.1, z: 0.28 },
+  ];
+
+  function bodyBox() {
+    return new THREE.Box3().setFromObject(podium.sl.body);
+  }
+
+  // Куда ткнули: 'cap' | 'eyes' | 'core' | 'hand' | 'skirt' | null
+  podium.partAt = (clientX, clientY) => {
+    const hit = hitSlime(clientX, clientY);
+    if (!hit) return null;
+    const box = bodyBox();
+    const point = hit.point.clone();
+    podium.sl.root.worldToLocal(point);
+    const h = Math.max(0.001, box.max.y - box.min.y);
+    const cx = (box.min.x + box.max.x) / 2;
+    const cz = (box.min.z + box.max.z) / 2;
+    const halfW = Math.max(0.001, (box.max.x - box.min.x) / 2);
+    let best = null;
+    let bestD = Infinity;
+    for (const a of PART_ANCHORS) {
+      const p = new THREE.Vector3(cx + a.x * halfW, box.min.y + a.y * h, cz + a.z * halfW);
+      const d = p.distanceTo(point);
+      if (d < bestD) { bestD = d; best = a.part; }
+    }
+    return best;
+  };
+
+  // Надеть/снять то, что видно на подиуме (пока только ядро внутри тела)
+  podium.setLoadout = (loadout = {}) => {
+    podium.loadout = loadout;
+    if (!podium.sl) return;
+    setSlimeCore(podium.sl, loadout.coreSkin || '');
+  };
   function hitSlime(clientX, clientY) {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
@@ -172,8 +220,8 @@ export function createPodium(canvas, renderer, options = {}) {
     if (hit) {
       slimePoke(podium.sl, hit.point, 1);
       slimeSquash(podium.sl, 0.7);
-      // захват части тела: палец тянет ближайший участок (как в jelly-ghost)
-      podium.drag.grab = slimeGrab(podium.sl, hit.point);
+      // в режиме снаряжения тело не тянем: слизня рассматривают и собирают по частям
+      if (!equipMode) podium.drag.grab = slimeGrab(podium.sl, hit.point);
     }
   });
   canvas.addEventListener('pointermove', (e) => {
@@ -202,10 +250,17 @@ export function createPodium(canvas, renderer, options = {}) {
     if (!podium.active || !podium.drag) return;
     if (podium.drag.grab) slimeRelease(podium.sl);
     const d = podium.drag;
-    // короткое касание без движения — взмах оружием в ответ
     if (d.moved < 8 && d.held < 0.35) {
-      podium.tap += 1;
-      slimeAttackAnim(podium.sl, 0, 'melee');
+      if (equipMode) {
+        // тап по слизню: сообщаем, какую деталь тронули, и открываем её инвентарь
+        const part = podium.partAt(podium.lastPointer.x, podium.lastPointer.y);
+        podium.lastPart = part;
+        onPart(part);
+      } else {
+        // короткое касание без движения — взмах оружием в ответ
+        podium.tap += 1;
+        slimeAttackAnim(podium.sl, 0, 'melee');
+      }
     }
     podium.drag = null;
     void e;
@@ -229,7 +284,7 @@ export function createPodium(canvas, renderer, options = {}) {
     if (d) {
       d.held += dt;
       // удержание без движения — «сверление»: тыкаем в точку под пальцем каждые 0.12 с
-      if (d.moved < 8 && d.held > 0.35) {
+      if (!equipMode && d.moved < 8 && d.held > 0.35) {
         d.drilling -= dt;
         if (d.drilling <= 0) {
           d.drilling = 0.12;

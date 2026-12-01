@@ -13,9 +13,10 @@ import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
 import {
-  SAVE_KEY, buy, buySlot, loadState, newState, offlineGold, saveState, loadSettings, saveSettings,
+  SAVE_KEY, buy, buySlot, equipItem, loadState, newState, offlineGold, saveState, loadSettings,
+  saveSettings,
 } from './state.js';
-import { getSlot } from './equipment.js';
+import { getSlot, getItem } from './equipment.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
@@ -78,6 +79,17 @@ const ui = createUI({
       ui.toast(lock ? `Ячейка откроется на ${slot.unlock} уровне` : 'Не хватает золота или материалов');
     }
     ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+  },
+  // надеть/снять предмет из инвентаря: он тут же появляется на слизне
+  onEquip: (slotId, itemId) => {
+    if (!game) return;
+    if (equipItem(state, slotId, itemId)) {
+      saveState(state);
+      game.syncEquipment?.();
+      const item = itemId ? getItem(slotId, itemId) : null;
+      ui.toast(item ? `Надето: ${item.title}` : 'Предмет снят');
+      ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
+    }
   },
   onReset: () => {
     resetting = true;
@@ -203,6 +215,74 @@ canvas.addEventListener('pointerdown', (e) => {
   if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) game.setTarget(hitPoint);
 });
 
+// ---------- снаряжение: второй подиум под вкладкой «Снаряжение» ----------
+// Создаётся лениво — при первом открытии вкладки. Пока вкладка не видна, он не рендерится.
+const gearCanvas = document.getElementById('gearCanvas');
+let gearPodium = null;
+let gearRenderer = null;
+let gearVisible = false;
+let gearLast = 0;
+let gearLoadout = { coreSkin: '' };
+let gearLook = null;
+
+function gearSize() {
+  if (!gearPodium) return;
+  const r = gearCanvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width));
+  const h = Math.max(1, Math.round(r.height));
+  gearRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  gearRenderer.setSize(w, h, false);
+  gearPodium.resize(w, h);
+}
+
+function gearBuild() {
+  if (gearPodium) return;
+  gearRenderer = new THREE.WebGLRenderer({ canvas: gearCanvas, antialias: highQuality });
+  gearRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+  gearRenderer.toneMappingExposure = 0.95;
+  gearRenderer.shadowMap.enabled = highQuality;
+  gearPodium = createPodium(gearCanvas, gearRenderer, {
+    body: settings.body || 'model',
+    equip: true,
+    onPart: (part) => ui.gearPickPart(part),
+  });
+  if (gearLook) gearPodium.setLook(gearLook.cls, gearLook.weapon, gearLook.eyes);
+  gearPodium.setLoadout(gearLoadout);
+  if (location.search.includes('debug')) window.__gearPodium = gearPodium; // для тестов
+}
+
+function gearLoop(now) {
+  if (!gearVisible) return;
+  const dt = gearLast ? Math.min(0.05, (now - gearLast) / 1000) : 0.016;
+  gearLast = now;
+  if (gearPodium) gearPodium.update(dt);
+  if (gearPodium) gearPodium.render();
+  requestAnimationFrame(gearLoop);
+}
+
+ui.attachGear({
+  setActive(on) {
+    if (on) {
+      if (state && state.character) gearLook = state.character;
+      gearBuild();
+      if (gearLook) gearPodium.setLook(gearLook.cls, gearLook.weapon, gearLook.eyes);
+      gearPodium.setActive(true);
+      gearVisible = true;
+      gearSize();
+      gearLast = performance.now();
+      requestAnimationFrame(gearLoop);
+    } else {
+      gearVisible = false;
+      if (gearPodium) gearPodium.setActive(false);
+    }
+  },
+  resize: gearSize,
+  setLoadout(loadout) {
+    gearLoadout = loadout || { coreSkin: '' };
+    if (gearPodium) gearPodium.setLoadout(gearLoadout);
+  },
+});
+
 // ---------- камера и кадр ----------
 const focus = new THREE.Vector3();
 const camOffset = new THREE.Vector3(0, 16, 11);
@@ -219,7 +299,10 @@ function applyFraming() {
   camera.setViewOffset(w, h, 0, portrait ? h * 0.16 : h * 0.06, w, h);
   podium.resize(w, h);
 }
-window.addEventListener('resize', applyFraming);
+window.addEventListener('resize', () => {
+  applyFraming();
+  if (gearVisible) gearSize();
+});
 applyFraming();
 
 // ---------- цикл ----------

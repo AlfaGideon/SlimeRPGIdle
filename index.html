@@ -91,15 +91,34 @@
           <div id="statsList" class="list"></div>
         </div>
         <div id="sheetUpgrades" class="pane">
-          <div class="pane-title">Улучшения</div>
-          <p class="biome-note">Ячейки на фигуре слизня качаются за золото и материалы: чем выше
-            уровень ячейки, тем сильнее предмет в ней. С каждым тиром нужны материалы следующего биома.</p>
-          <div class="doll-block frame-thin">
-            <div class="doll" id="doll"></div>
-            <div class="slot-card" id="slotCard"></div>
+          <div class="eq-tabs" role="tablist">
+            <button class="eq-tab on" data-eq="gear" role="tab">Снаряжение</button>
+            <button class="eq-tab" data-eq="skills" role="tab">Навыки</button>
           </div>
-          <div class="pane-subtitle">Умения слизня</div>
-          <div id="upgrades" class="cards"></div>
+
+          <!-- Снаряжение: слизень на подиуме, на нём надетые предметы, снизу инвентарь -->
+          <div id="eqGear" class="eq-gear">
+            <div class="eq-stage frame-thin">
+              <canvas id="gearCanvas"></canvas>
+              <span class="eq-hint" id="gearHint">Коснись слизня — откроется инвентарь этой части</span>
+            </div>
+            <div class="eq-inv" id="gearInv">
+              <button class="eq-inv-head" id="gearInvToggle" aria-expanded="false">
+                <span class="eq-inv-title">Инвентарь</span>
+                <b class="eq-inv-cat" id="gearInvCat">Ядро</b>
+                <i class="eq-chev"></i>
+              </button>
+              <div class="eq-cats" id="gearCats"></div>
+              <div class="eq-items hidden" id="gearItems"></div>
+            </div>
+          </div>
+
+          <!-- Навыки: прежние карточки улучшений -->
+          <div id="eqSkills" class="eq-skills hidden">
+            <p class="biome-note">Умения покупаются за золото. Ячейки снаряжения и предметы —
+              на вкладке «Снаряжение».</p>
+            <div id="upgrades" class="cards"></div>
+          </div>
         </div>
         <div id="sheetBiomes" class="pane hidden">
           <div class="biome-head">

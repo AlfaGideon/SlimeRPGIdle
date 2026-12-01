@@ -138,16 +138,53 @@ export function itemSkin(slot) {
   return `./${slot.art.replace(/\.png$/, '-skin.png')}`;
 }
 
-export function equippedCoreSkin(slots) {
-  return equippedCoreArt(slots) ? itemSkin(getSlot('core')) : '';
+// Предметы ячейки. Пока у каждой ячейки один предмет, но список уже настоящий:
+// дальше в него добавятся другие шапки/ядра/подолы, и инвентарь покажет их без переделок.
+export function slotItems(slot) {
+  if (!slot) return [];
+  if (Array.isArray(slot.items) && slot.items.length) return slot.items;
+  return [{
+    id: slot.id,
+    title: slot.item,
+    desc: slot.itemDesc,
+    art: slot.art,
+    icon: slot.icon,
+  }];
 }
 
-// Какой предмет сейчас в ячейке ядра: пусто — светится одна ячейка,
-// есть уровень — внутри слизня плавает объёмный предмет из картинки.
-export function equippedCoreArt(slots) {
-  const level = (slots && slots.core) || 0;
-  const slot = getSlot('core');
-  return level > 0 && slot ? slot.art : '';
+export function getItem(slotId, itemId) {
+  const slot = getSlot(slotId);
+  if (!slot) return null;
+  return slotItems(slot).find((it) => it.id === itemId) || null;
+}
+
+// Надетый предмет ячейки: нужен и уровень (предмет вообще есть), и выбор игрока.
+export function equippedItem(state, slotId) {
+  if (!state) return null;
+  const level = (state.slots && state.slots[slotId]) || 0;
+  if (level < 1) return null;
+  const id = state.equipped ? state.equipped[slotId] : undefined;
+  return id ? getItem(slotId, id) : null;
+}
+
+export function itemArtOf(item) {
+  return item && item.art ? `./${item.art}` : '';
+}
+
+export function itemSkinOf(item) {
+  if (!item || !item.art) return '';
+  return `./${item.art.replace(/\.png$/, '-skin.png')}`;
+}
+
+// Что показывать внутри слизня: пусто — ядро в своём цвете, иначе скин надетого предмета.
+export function equippedCoreArt(state) {
+  const item = equippedItem(state, 'core');
+  return item ? item.art : '';
+}
+
+export function equippedCoreSkin(state) {
+  const item = equippedItem(state, 'core');
+  return item ? itemSkinOf(item) : '';
 }
 
 // Подпись прибавки: «+7.5% брони», «+54 HP» и так далее
