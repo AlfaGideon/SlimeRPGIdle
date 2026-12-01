@@ -1,6 +1,6 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded } from './state.js';
 
-const COLOR_HEX = { green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
+const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
 export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {} }) {
@@ -12,7 +12,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   const pick = { cls: 'guard', weapon: 'sword', eyes: 'forest' };
   const LOOKS = Object.keys(CLASSES);
   const WEAPON_IDS = Object.keys(WEAPONS);
-  const COLOR_NAME = { green: 'зелёный облик', amber: 'янтарный облик', violet: 'фиолетовый облик' };
+  const COLOR_NAME = { blue: 'лазурный облик', green: 'зелёный облик', amber: 'янтарный облик', violet: 'фиолетовый облик' };
   const STAGES = ['Облик', 'Оружие', 'Глаза'];
   const EYE_IDS = Object.keys(EYES);
   let stage = 0;
@@ -189,12 +189,18 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   for (const b of document.querySelectorAll('#setQuality button')) {
     b.addEventListener('click', () => onSettings({ quality: b.dataset.v }));
   }
+  for (const b of document.querySelectorAll('#setBody button')) {
+    b.addEventListener('click', () => onSettings({ body: b.dataset.v }));
+  }
   $('setShake').addEventListener('change', (e) => onSettings({ shake: e.target.checked }));
   $('setNumbers').addEventListener('change', (e) => onSettings({ damageNumbers: e.target.checked }));
 
   function syncSettings(s) {
     for (const b of document.querySelectorAll('#setQuality button')) {
       b.classList.toggle('on', b.dataset.v === s.quality);
+    }
+    for (const b of document.querySelectorAll('#setBody button')) {
+      b.classList.toggle('on', b.dataset.v === (s.body || 'model'));
     }
     $('setShake').checked = s.shake;
     $('setNumbers').checked = s.damageNumbers;

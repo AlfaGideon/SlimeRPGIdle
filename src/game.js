@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES } from './state.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
@@ -68,7 +68,12 @@ export class Game {
 
     this.stats = derive(state);
     const cls = CLASSES[state.character.cls] || CLASSES.guard;
-    this.slime = createSlime({ highQuality: settings.quality === 'high', color: cls.color, eyeStyle: this.state.character.eyes || 'forest' });
+    this.slime = createSlime({
+      highQuality: settings.quality === 'high',
+      color: cls.color,
+      eyeStyle: this.state.character.eyes || 'forest',
+      body: settings.body || 'model',
+    });
     setWeapon(this.slime, state.character.weapon);
     scene.add(this.slime.root);
     this.arrows = [];
@@ -118,6 +123,7 @@ export class Game {
     this.dashT = DASH_TIME;
     this.dashCd = this.stats.dashCooldown;
     slimeSquash(this.slime, 1.2);
+    slimeMood(this.slime, 'fly');
     this.spawnRing(sp, 0xffd23f, 1, DASH_RADIUS + 1, 0.35);
 
     const dmg = Math.round(this.stats.dmg * 2);
@@ -367,6 +373,7 @@ export class Game {
 
   damageSlime(dmg) {
     if (this.dead) return;
+    slimeMood(this.slime, 'angry');
     dmg *= 1 - this.stats.armor;
     this.slimeHp -= dmg;
     slimeFlash(this.slime);
@@ -386,6 +393,7 @@ export class Game {
     for (const b of this.bolts) this.scene.remove(b.mesh);
     this.bolts = [];
     for (const e of [...this.enemies]) this.removeEnemy(e);
+    slimeMood(this.slime, 'sad');
     this.slime.root.visible = false;
     this.ui.showDeath(true, DEATH_TIME);
     this.spawnBurst(this.slime.root.position.clone().setY(0.6), 0x4fae6a, 22, 7);
@@ -397,6 +405,7 @@ export class Game {
     this.slime.root.position.set(0, 0, 0);
     this.prevPos.set(0, 0, 0);
     this.slime.root.visible = true;
+    slimeMood(this.slime, 'happy');
     this.ui.showDeath(false);
     this.ui.toast('Слизень собрался снова. Будь осторожнее!');
   }
@@ -413,6 +422,7 @@ export class Game {
       this.slimeHp = this.stats.hpMax;
       this.spawnRing(this.slime.root.position, 0x7af0ff, 1, 8, 0.6);
       this.popup(this.slime.root.position.clone().setY(3.5), 'LEVEL UP!', 'levelup');
+      slimeMood(this.slime, 'happy');
       this.ui.toast(`Уровень ${this.state.level}! HP восстановлено`);
     }
   }
@@ -635,6 +645,7 @@ export class Game {
     this.coins = this.coins.filter((c) => !c.done);
 
     if (gained > 0) {
+      if (Math.random() < 0.5) slimeMood(this.slime, 'eat');
       const add = gained * this.stats.goldMult;
       this.state.gold += add;
       this.popup(sp.clone().setY(2.6), `+${Math.round(add)}`, 'gold');

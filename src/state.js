@@ -5,7 +5,7 @@ export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считае
 
 // Классы слизня: задают стартовый облик и множители характеристик
 export const CLASSES = {
-  guard: { title: 'Страж', desc: 'Тяжёлое желе. +30% HP, −10% урона.', color: 'green', hp: 1.3, dmg: 0.9, speed: 0.95, crit: 0 },
+  guard: { title: 'Страж', desc: 'Тяжёлое желе. +30% HP, −10% урона.', color: 'blue', hp: 1.3, dmg: 0.9, speed: 0.95, crit: 0 },
   hunter: { title: 'Охотник', desc: 'Проворный. +20% скорости, +6% крита.', color: 'amber', hp: 1, dmg: 1, speed: 1.2, crit: 0.06 },
   mage: { title: 'Чародей', desc: 'Хрупкий, но сильный. +20% урона, −10% HP.', color: 'violet', hp: 0.9, dmg: 1.2, speed: 1, crit: 0 },
 };
@@ -142,7 +142,8 @@ export const SETTINGS_KEY = 'slime3d-idle-settings-v1';
 
 export function defaultSettings() {
   const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
-  return { quality: weak ? 'low' : 'high', shake: true, damageNumbers: true };
+  // body: 'model' — тело из public/models/blue_slime.glb, 'jelly' — процедурное желе
+  return { quality: weak ? 'low' : 'high', shake: true, damageNumbers: true, body: 'model' };
 }
 
 export function loadSettings() {

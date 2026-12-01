@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease } from './slime.js';
 
 // Подиум выбора облика: каменный постамент с рунами, на нём слизень, которого можно крутить и тыкать.
-const CLASS_COLOR = { guard: 'green', hunter: 'amber', mage: 'violet' };
+const CLASS_COLOR = { guard: 'blue', hunter: 'amber', mage: 'violet' };
 const ZERO = new THREE.Vector3();
 
 // Круг рун: кольцо насечек и ромбов без шрифтов (одинаково на любом устройстве)
@@ -42,7 +42,8 @@ function makeRuneTexture() {
   return tex;
 }
 
-export function createPodium(canvas, renderer) {
+export function createPodium(canvas, renderer, options = {}) {
+  const bodyKind = options.body || 'model';
   const scene = new THREE.Scene();
   const BG = 0x171d26;
   scene.background = new THREE.Color(BG);
@@ -110,10 +111,18 @@ export function createPodium(canvas, renderer) {
   const ndc = new THREE.Vector2();
 
   function build() {
-    if (podium.sl) scene.remove(podium.sl.root);
+    if (podium.sl) {
+      scene.remove(podium.sl.root);
+      if (podium.sl.dispose) podium.sl.dispose(); // модель держит свои геометрию и материалы
+    }
     const yaw = podium.sl ? podium.sl.pivot.rotation.y : 0;
     // на подиуме без прозрачного преломления: иначе тёмный фон окрашивает слизня в коричневый
-    podium.sl = createSlime({ highQuality: false, color: CLASS_COLOR[podium.look.cls] || 'green', eyeStyle: podium.look.eyes });
+    podium.sl = createSlime({
+      highQuality: false,
+      color: CLASS_COLOR[podium.look.cls] || 'blue',
+      eyeStyle: podium.look.eyes,
+      body: bodyKind,
+    });
     setWeapon(podium.sl, podium.look.weapon);
     podium.sl.pivot.rotation.y = yaw;
     scene.add(podium.sl.root);
@@ -130,6 +139,9 @@ export function createPodium(canvas, renderer) {
   }
   build();
 
+  // пересобрать тело (например, когда модель догрузилась после старта)
+  podium.rebuild = () => build();
+
   // выбор облика и оружия из интерфейса
   podium.setLook = (cls, weapon, eyes = 'forest') => {
     podium.look = { cls, weapon, eyes };
@@ -145,7 +157,8 @@ export function createPodium(canvas, renderer) {
     const rect = canvas.getBoundingClientRect();
     ndc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
     ray.setFromCamera(ndc, camera);
-    const hits = ray.intersectObject(podium.sl.body, false);
+    // тело-модель — это группа мешей, поэтому обход рекурсивный
+    const hits = ray.intersectObject(podium.sl.body, true);
     return hits[0] || null;
   }
 
@@ -238,7 +251,7 @@ export function createPodium(canvas, renderer) {
     sl.root.updateMatrixWorld(true);
     const low = podium._low || (podium._low = new THREE.Box3());
     low.setFromObject(sl.body);
-    low.expandByObject(sl.skirt);
+    if (sl.skirt) low.expandByObject(sl.skirt);
     sl.root.position.y = 1.04 - low.min.y;
   };
 

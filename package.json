@@ -6,7 +6,9 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0 --port 8000 --strictPort",
     "build": "vite build",
-    "preview": "vite preview --host 0.0.0.0 --port 8000 --strictPort"
+    "preview": "vite preview --host 0.0.0.0 --port 8000 --strictPort",
+    "check:model": "node scripts/verify_blue_slime.mjs",
+    "check:game": "node scripts/verify_game.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
