@@ -3,28 +3,44 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#a7dcff" />
-    <title>Slime RPG Idle 3D</title>
+    <meta name="theme-color" content="#2b1a0c" />
+    <title>Слизень: Хроники Болот</title>
   </head>
   <body>
     <canvas id="scene"></canvas>
 
-    <div id="hud">
+    <!-- Создание слизня: появляется при первом запуске -->
+    <section id="create" class="create hidden">
+      <div class="scroll">
+        <h1 class="title">Рождение слизня</h1>
+        <p class="lore">Выбери облик и оружие. Они определят, как твой слизень сражается в болотах.</p>
+
+        <h2 class="sub">Облик</h2>
+        <div id="classList" class="choices"></div>
+
+        <h2 class="sub">Оружие</h2>
+        <div id="weaponList" class="choices"></div>
+
+        <button id="startBtn" class="btn-main">Отправиться в путь</button>
+      </div>
+    </section>
+
+    <div id="hud" class="hidden">
       <header class="topbar">
         <div class="stats">
-          <div class="chip level">
+          <div class="chip">
             <div class="chip-row"><span>Ур.</span><b id="lvl">1</b></div>
             <div class="bar xp"><div id="xpFill"></div></div>
           </div>
-          <div class="chip hp">
+          <div class="chip">
             <div class="chip-row"><span>HP</span><b id="hpText"></b></div>
             <div class="bar hp"><div id="hpFill"></div></div>
           </div>
-          <div class="chip gold"><span class="coin">🪙</span><b id="gold">0</b></div>
+          <div class="chip gold"><span class="coin">⚜</span><b id="gold">0</b></div>
         </div>
 
         <div class="settings-wrap">
-          <button id="settingsBtn" class="icon-btn" aria-label="Настройки">⚙</button>
+          <button id="settingsBtn" class="icon-btn" aria-label="Настройки">☰</button>
           <div id="settings" class="settings hidden">
             <div class="set-title">Настройки</div>
             <div class="set-row">
@@ -35,14 +51,14 @@
               </div>
             </div>
             <label class="set-row">
-              <span>Тряска камеры</span>
+              <span>Тряска экрана</span>
               <input type="checkbox" id="setShake" />
             </label>
             <label class="set-row">
               <span>Числа урона</span>
               <input type="checkbox" id="setNumbers" />
             </label>
-            <button id="reset" class="danger">Начать заново</button>
+            <button id="reset" class="btn-danger">Начать заново</button>
           </div>
         </div>
       </header>
@@ -53,30 +69,30 @@
           <div id="upgrades" class="cards"></div>
         </div>
         <div id="sheetStats" class="pane hidden">
-          <div class="pane-title">Статистика</div>
+          <div class="pane-title">Летопись слизня</div>
           <div id="statsList" class="list"></div>
         </div>
         <div id="sheetHelp" class="pane hidden">
-          <div class="pane-title">Помощь</div>
+          <div class="pane-title">Как играть</div>
           <ul class="help">
-            <li><b>WASD / стрелки</b> — движение</li>
-            <li><b>Клик по земле</b> — слизень идёт в точку</li>
-            <li><b>Слизень атакует</b> врагов рядом сам</li>
-            <li><b>Рывок</b> (центральная кнопка, Пробел) — бросок вперёд, бьёт врагов по пути</li>
-            <li><b>Монеты</b> собираются автоматически</li>
+            <li>Коснись земли — слизень поплывёт туда.</li>
+            <li>Без касаний он сам идёт к ближайшему врагу и сражается.</li>
+            <li><b>Кнопка ⚡</b> — рывок вперёд, бьёт врагов по пути. Перезарядка 4 с.</li>
+            <li>Монеты собираются сами, когда слизень рядом.</li>
+            <li>Улучшения покупаются за золото в вкладке «Улучшения».</li>
           </ul>
         </div>
       </section>
 
       <nav class="tabbar">
-        <button class="tab" data-tab="fight"><span class="ico">⚔️</span><span>Бой</span></button>
-        <button class="tab" data-tab="upgrades"><span class="ico">⬆️</span><span>Улучш.</span></button>
+        <button class="tab" data-tab="fight"><span class="ico">⚔</span><span>Бой</span></button>
+        <button class="tab" data-tab="upgrades"><span class="ico">⛨</span><span>Улучшить</span></button>
         <button id="dashBtn" class="dash" aria-label="Рывок">
           <span class="dash-ring"></span>
-          <span class="dash-ico">💨</span>
+          <span class="dash-ico">⚡</span>
         </button>
-        <button class="tab" data-tab="stats"><span class="ico">📊</span><span>Стат.</span></button>
-        <button class="tab" data-tab="help"><span class="ico">❔</span><span>Помощь</span></button>
+        <button class="tab" data-tab="stats"><span class="ico">❖</span><span>Летопись</span></button>
+        <button class="tab" data-tab="help"><span class="ico">☙</span><span>Помощь</span></button>
       </nav>
 
       <div id="popups"></div>

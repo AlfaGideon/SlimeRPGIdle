@@ -50,14 +50,14 @@ function grassTexture() {
 }
 
 export function createWorld(scene) {
-  const skyColor = 0xa7dcff;
+  const skyColor = 0x5d6e7a; // сумрачное небо
   scene.background = new THREE.Color(skyColor);
-  scene.fog = new THREE.Fog(skyColor, 60, 150);
+  scene.fog = new THREE.Fog(skyColor, 45, 130);
 
-  const hemi = new THREE.HemisphereLight(0xe6f6ff, 0x4a7a2e, 1.1);
+  const hemi = new THREE.HemisphereLight(0xb5c4d2, 0x2f4a25, 0.75);
   scene.add(hemi);
 
-  const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
+  const sun = new THREE.DirectionalLight(0xf2d9a8, 1.6);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -40, right: 40, top: 40, bottom: -40, near: 1, far: 140 });
@@ -67,7 +67,7 @@ export function createWorld(scene) {
   scene.add(sun.target);
 
   // Земля: большая плоскость, которая перецентровывается кратно размеру тайла
-  const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 });
+  const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), color: 0x8e9c7a, roughness: 0.95 });
   const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
@@ -78,8 +78,8 @@ export function createWorld(scene) {
   trunkGeo.translate(0, 1.1, 0);
   const crownGeo = new THREE.IcosahedronGeometry(1.5, 1);
   crownGeo.translate(0, 2.7, 0);
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x7a5230, roughness: 0.9 });
-  const crownMats = [0x2f9e4f, 0x3fb35c, 0x27843f, 0x58c46b].map(
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x4f3620, roughness: 0.9 });
+  const crownMats = [0x2a5a33, 0x335f3a, 0x23492c, 0x3d6b43].map(
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true })
   );
   const rockGeo = new THREE.DodecahedronGeometry(0.6, 0);
@@ -87,7 +87,7 @@ export function createWorld(scene) {
   const bushGeo = new THREE.IcosahedronGeometry(0.7, 0);
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x2b7d3c, roughness: 0.8, flatShading: true });
   const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0x9aa2a8, roughness: 1, flatShading: true });
 
   // Генерация одного чанка: список мешей, которые потом удаляются вместе с ним
   function buildChunk(cx, cz) {
