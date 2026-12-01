@@ -1355,3 +1355,38 @@ html, body {
 }
 .hud-dash img { width: clamp(36px, 10vw, 46px); height: clamp(36px, 10vw, 46px); }
 .hud-medal img { width: clamp(22px, 6.5vw, 28px); height: clamp(22px, 6.5vw, 28px); }
+
+
+/* ===== UI-кит: отдельные элементы из src/ui/kit (вырезаны из сгенерированных картинок) ===== */
+/* угловые орнаменты на пергаментных панелях: 4 угла, без растяжения */
+.frame,
+.sheet.page #sheetUpgrades,
+.sheet.page #sheetStats,
+.sheet.page #sheetHelp,
+.sheet.page #sheetSettings {
+  background:
+    url("./ui/kit/corner.png") left top / 26px 26px no-repeat,
+    url("./ui/kit/corner_tr.png") right top / 26px 26px no-repeat,
+    url("./ui/kit/corner_bl.png") left bottom / 26px 26px no-repeat,
+    url("./ui/kit/corner_br.png") right bottom / 26px 26px no-repeat,
+    radial-gradient(ellipse at 30% 20%, rgba(255, 245, 210, 0.55), transparent 60%),
+    linear-gradient(180deg, var(--k-parch-1), var(--k-parch-2));
+}
+
+.sheet.page #sheetUpgrades,
+.sheet.page #sheetStats,
+.sheet.page #sheetHelp,
+.sheet.page #sheetSettings,
+.frame { padding: 18px 22px 14px; }
+
+/* медальон вокруг кнопки рывка: отдельный элемент поверх дерева */
+.dash::before {
+  content: "";
+  position: absolute;
+  inset: -12px;
+  background: url("./ui/kit/medallion.png") center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+/* шестерёнка настроек: PNG из кита, без подложки */
+.hud-medal img[src*="gear"] { width: clamp(26px, 7.5vw, 32px); height: clamp(26px, 7.5vw, 32px); object-fit: contain; }
