@@ -539,11 +539,12 @@ export function skinShellGeometry({
   }
 
   const idx = [];
-  // лицо — как у тела (наружу), изнанка — наоборот
+  // У тела обход треугольников «изнутри» (нормали при этом смотрят наружу), поэтому у корки
+  // лицо — обратный обход, иначе в игре его срезает отсечение задних граней и видно изнанку.
   for (let t = 0; t < tri.length; t += 3) {
     const a = map.get(tri[t]); const b = map.get(tri[t + 1]); const c = map.get(tri[t + 2]);
-    idx.push(V + a, V + b, V + c);
     idx.push(a, c, b);
+    idx.push(V + a, V + b, V + c);
   }
   // бортик по краю: рёбра, которые встречаются один раз
   const ek = (a, b) => (a < b ? a * 131072 + b : b * 131072 + a);
@@ -594,12 +595,12 @@ const sstep = (a, b, x) => {
 export function beltShell({
   geometry,
   profile,
-  bottom = 0.19,       // низ пояса (доля высоты) — уже выше выступов
-  top = 0.3,           // верх пояса
+  bottom = 0.28,       // низ пояса (доля высоты) — уже выше выступов
+  top = 0.32,          // верх пояса
   thickness = 0.06,
   fade = 0.04,
   drips = [0.4, 2.0, 3.4, 4.9],
-  dripDrop = 0.10,
+  dripDrop = 0.045,
   lift = 0.004,
 } = {}) {
   const { yMin, h, cx, cz } = profile;
@@ -639,13 +640,13 @@ export function beltShell({
 // вращения по тому же профилю (желе почти сфера, пояс садится плотно).
 export function beltRing({
   profile,
-  bottom = 0.19,
-  top = 0.3,
+  bottom = 0.28,
+  top = 0.36,
   gap = 0.008,
   thickness = 0.035,
   segT = 150,
   drips = [0.4, 2.0, 3.4, 4.9],
-  dripDrop = 0.10,
+  dripDrop = 0.045,
   fade = 0.04,
 } = {}) {
   const { yMin, h, cx, cz } = profile;
@@ -1149,7 +1150,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
 
   // 2. Трюфельные очки
   if (loadout.eyes) {
-    const gl = glassesSolid({ fit, dirs, lensScale: theme === 'neon' ? 0.84 : 1 });
+    const gl = glassesSolid({ fit, dirs, lensScale: theme === 'neon' ? 0.78 : 1 });
     const holder = new THREE.Group();
     holder.name = 'set_eyes';
     const rimMat = themeMaterial(theme, 'rim');
@@ -1238,7 +1239,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     const dropGeo = new THREE.SphereGeometry(1, 12, 8);
     if (shader && surface) shader(dropMat);
     if (theme === 'neon') {
-      const yCore = profile.yMin + h * 0.245;
+      const yCore = profile.yMin + h * 0.315;
       const rCore = profile.rAt(yCore) + h * 0.055;
       const core = new THREE.Group();
       const plate = new THREE.Mesh(new THREE.BoxGeometry(h * 0.17, h * 0.1, h * 0.035), themeMaterial(theme, 'rim'));
