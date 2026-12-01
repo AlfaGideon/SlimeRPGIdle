@@ -115,10 +115,10 @@ export function createSlime({ highQuality, color = 'green' }) {
   hand.add(weapon);
   // рука: кисть в точке хвата и предплечье от плеча (обновляется в updateWeaponPose)
   // стальной наруч и латная перчатка: читаются и на теле, и на тёмном фоне
-  const armMat = new THREE.MeshStandardMaterial({ color: 0xb8c2cc, roughness: 0.35, metalness: 0.7 });
-  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.13, 1, 12), armMat);
+  // рука — отросток самого тела: тот же материал, сужается к кисти (как псевдоподия)
+  const arm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.14, 1, 16), mat);
   rig.add(arm);
-  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.17, 14, 12), armMat);
+  const glove = new THREE.Mesh(new THREE.SphereGeometry(0.15, 16, 12), mat);
   hand.add(glove);
 
   const blob = new THREE.Mesh(
