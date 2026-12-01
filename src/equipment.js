@@ -14,31 +14,31 @@ export const SLOT_MAX = 20;   // 4 тира по 5 уровней
 export const SLOTS = [
   {
     id: 'cap', title: 'Шапка', stat: 'Броня', icon: '⛨',
-    item: 'Кора-шлем', art: 'items/cap.png', itemDesc: 'Кора с самого старого дерева в лугах',
+    item: 'Шоколадная глазурь', art: 'items/cap.png', itemDesc: 'Густая глазурь стекает по своду и застывает коркой',
     perLevel: '+2.5% брони', x: 50, y: 14, unlock: 1,
     goldBase: 30, growth: 1.5,
   },
   {
     id: 'eyes', title: 'Взгляд', stat: 'Крит', icon: '✶',
-    item: 'Хрустальный глаз', art: 'items/eyes.png', itemDesc: 'Осколок, в котором видно удар раньше удара',
+    item: 'Трюфельные глазки', art: 'items/eyes.png', itemDesc: 'Два трюфеля в карамельной оправе: видят удар раньше удара',
     perLevel: '+1.5% шанс крита', x: 50, y: 39, unlock: 2,
     goldBase: 45, growth: 1.55,
   },
   {
     id: 'core', title: 'Ядро', stat: 'Здоровье', icon: '♥',
-    item: 'Плотное ядро', art: 'items/core.png', itemDesc: 'Слизь, которая держит форму и не вытекает',
+    item: 'Пралине-ядро', art: 'items/core.png', itemDesc: 'Плотная начинка из пралине: держит форму и не вытекает',
     perLevel: '+18 HP', x: 21, y: 55, unlock: 4,
     goldBase: 40, growth: 1.5,
   },
   {
     id: 'hand', title: 'Хватка', stat: 'Урон', icon: '⚔',
-    item: 'Каменный кастет', art: 'items/hand.png', itemDesc: 'Тяжёлый и липкий: не выронить',
+    item: 'Какао-хватка', art: 'items/hand.png', itemDesc: 'Молочный шоколад с какао-крошкой: липнет к добыче',
     perLevel: '+4.5 урона', x: 79, y: 55, unlock: 6,
     goldBase: 55, growth: 1.55,
   },
   {
     id: 'skirt', title: 'Подол', stat: 'Скорость', icon: '»',
-    item: 'Смоляной подол', art: 'items/skirt.png', itemDesc: 'Скользит по земле, не цепляясь за траву',
+    item: 'Шоколадный подол', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по основанию и застывает на бегу',
     perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
     goldBase: 50, growth: 1.45,
   },
@@ -127,6 +127,14 @@ export function canAfford(state, slot) {
 // Картинка предмета: лежит в public/items, путь относительный — игра работает и в подпапке
 export function itemArt(slot) {
   return slot && slot.art ? `./${slot.art}` : '';
+}
+
+// Какой предмет сейчас в ячейке ядра: пусто — светится одна ячейка,
+// есть уровень — внутри слизня плавает объёмный предмет из картинки.
+export function equippedCoreArt(slots) {
+  const level = (slots && slots.core) || 0;
+  const slot = getSlot('core');
+  return level > 0 && slot ? slot.art : '';
 }
 
 // Подпись прибавки: «+7.5% брони», «+54 HP» и так далее

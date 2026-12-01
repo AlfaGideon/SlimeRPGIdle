@@ -3,8 +3,9 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
+import { equippedCoreArt } from './equipment.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
 
@@ -101,6 +102,7 @@ export class Game {
       body: settings.body || 'model',
     });
     setWeapon(this.slime, state.character.weapon);
+    this.syncEquipment();
     scene.add(this.slime.root);
     this.arrows = [];
     this.slimeHp = this.stats.hpMax;
@@ -226,6 +228,7 @@ export class Game {
     }
     this.state.playTime += dt;
     this.stats = derive(this.state);
+    this.syncEquipment();
     if (this.slimeHp > this.stats.hpMax) this.slimeHp = this.stats.hpMax;
     this.dashCd = Math.max(0, this.dashCd - dt);
 
@@ -639,6 +642,16 @@ export class Game {
     slimeMood(this.slime, 'happy');
     this.ui.showDeath(false);
     this.ui.toast('Слизень собрался снова. Будь осторожнее!');
+  }
+
+  // Снаряжение на слизне: пока следим только за ячейкой ядра — если в ней есть
+  // предмет, внутри тела плавает его объёмная версия (src/coreItem.js).
+  syncEquipment() {
+    if (!this.slime || !this.state) return;
+    const art = equippedCoreArt(this.state.slots);
+    if (art === this.coreArt) return;
+    this.coreArt = art;
+    setSlimeCore(this.slime, art);
   }
 
   checkLevel() {

@@ -1,13 +1,63 @@
 // Проверка снаряжения: качается ячейка, цена = золото + материалы биома-тира.
 import assert from 'node:assert/strict';
 import { readFileSync, existsSync, statSync } from 'node:fs';
+import { inflateSync } from 'node:zlib';
 import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
   SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
-  itemArt,
+  itemArt, equippedCoreArt,
 } from '../src/equipment.js';
+import { puffGeometry } from '../src/coreItem.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot } from '../src/state.js';
+
+
+// Минимальный разбор PNG: достаточно наших же файлов (8 бит, RGBA, без интерлейса)
+function readPng(buf) {
+  let pos = 8;
+  let width = 0; let height = 0; let bitDepth = 0; let colorType = 0;
+  const idat = [];
+  while (pos < buf.length) {
+    const len = buf.readUInt32BE(pos);
+    const type = buf.subarray(pos + 4, pos + 8).toString('latin1');
+    const data = buf.subarray(pos + 8, pos + 8 + len);
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0); height = data.readUInt32BE(4);
+      bitDepth = data[8]; colorType = data[9];
+    } else if (type === 'IDAT') idat.push(data);
+    else if (type === 'IEND') break;
+    pos += 12 + len;
+  }
+  assert.equal(bitDepth, 8, 'PNG 8 бит на канал');
+  assert.equal(colorType, 6, 'PNG RGBA');
+  const raw = inflateSync(Buffer.concat(idat));
+  const bpp = 4;
+  const stride = width * bpp;
+  const out = Buffer.alloc(height * stride);
+  let rp = 0;
+  for (let y = 0; y < height; y += 1) {
+    const filter = raw[rp]; rp += 1;
+    const line = raw.subarray(rp, rp + stride); rp += stride;
+    const row = out.subarray(y * stride, (y + 1) * stride);
+    const prev = y ? out.subarray((y - 1) * stride, y * stride) : Buffer.alloc(stride);
+    for (let x = 0; x < stride; x += 1) {
+      const a = x >= bpp ? row[x - bpp] : 0;
+      const b = prev[x];
+      const c = x >= bpp ? prev[x - bpp] : 0;
+      let v = line[x];
+      if (filter === 1) v += a;
+      else if (filter === 2) v += b;
+      else if (filter === 3) v += Math.floor((a + b) / 2);
+      else if (filter === 4) {
+        const p = a + b - c;
+        const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c);
+        v += pa <= pb && pa <= pc ? a : (pb <= pc ? b : c);
+      }
+      row[x] = v & 255;
+    }
+  }
+  return { width, height, data: out };
+}
 
 const ok = [];
 const check = (name, fn) => { fn(); ok.push(name); };
@@ -219,12 +269,97 @@ check('картинки предметов на месте и с прозрач�
     assert.equal(width, height, `${slot.id}: квадратная`);
     assert.equal(colorType, 6, `${slot.id}: RGBA — фон прозрачный, можно накладывать на модель`);
     assert.ok(statSync(file).size > 8000, `${slot.id}: картинка не пустая`);
+    // фон именно прозрачный, а не белый/розовый: углы пустые, предмет в центре есть
+    const png = readPng(buf);
+    const alphaAt = (x, y) => png.data[(y * png.width + x) * 4 + 3];
+    for (const [x, y] of [[0, 0], [png.width - 1, 0], [0, png.height - 1], [png.width - 1, png.height - 1]]) {
+      assert.equal(alphaAt(x, y), 0, `${slot.id}: угол (${x},${y}) прозрачный — мадженту вырезали`);
+    }
+    let solid = 0;
+    for (let k = 3; k < png.data.length; k += 4) if (png.data[k] > 200) solid += 1;
+    const share = solid / (png.width * png.height);
+    assert.ok(share > 0.15 && share < 0.8, `${slot.id}: предмет занимает ${(share * 100).toFixed(0)}% кадра`);
   }
   // картинки разные, а не одна на всех
   const uniq = new Set(SLOTS.map((s) => readFileSync(new URL(`../public/${itemArt(s).slice(2)}`, import.meta.url)).subarray(0, 2048).toString('hex')));
   assert.equal(uniq.size, SLOTS.length, 'у каждой ячейки своя картинка');
   assert.ok(existsSync(new URL('../docs/items-sheet.png', import.meta.url)), 'есть общий лист предметов для README');
   void root;
+});
+
+// 12. В ячейку ядра вставляется предмет: пока уровень 0 — пусто
+check('ядро появляется только когда ячейка прокачана', () => {
+  assert.equal(equippedCoreArt({ core: 0 }), '', 'пустая ячейка — без предмета');
+  assert.equal(equippedCoreArt({}), '', 'нет уровня — без предмета');
+  assert.equal(equippedCoreArt({ core: 1 }), 'items/core.png', 'первый уровень — пралине-ядро');
+  assert.equal(equippedCoreArt({ core: 20 }), 'items/core.png', 'предмет тот же на всех уровнях');
+});
+
+// 13. Картинка предмета превращается в объём: у «подушки» есть толщина по Z
+check('предмет из картинки становится объёмным мешем', () => {
+  const seg = 24;
+  const n = seg + 1;
+  const field = new Float32Array(n * n);
+  for (let j = 0; j < n; j += 1) {
+    for (let i = 0; i < n; i += 1) {
+      const x = (i / seg) * 2 - 1;
+      const y = (j / seg) * 2 - 1;
+      field[j * n + i] = x * x + y * y < 0.75 ? 1 : 0;
+    }
+  }
+  const geo = puffGeometry(field, { seg, size: 1, depth: 0.25 });
+  const pos = geo.attributes.position.array;
+  assert.ok(pos.length > 3 * 100, 'сетка не из трёх точек');
+  let zMin = Infinity;
+  let zMax = -Infinity;
+  let edgeZ = 0;
+  for (let k = 0; k < pos.length; k += 3) {
+    zMin = Math.min(zMin, pos[k + 2]);
+    zMax = Math.max(zMax, pos[k + 2]);
+    if (Math.hypot(pos[k], pos[k + 1]) > 0.45) edgeZ = Math.max(edgeZ, Math.abs(pos[k + 2]));
+  }
+  assert.ok(zMax > 0.12, `передняя оболочка выступает (${zMax.toFixed(2)})`);
+  assert.ok(zMin < -0.12, `задняя оболочка тоже есть (${zMin.toFixed(2)})`);
+  assert.ok(edgeZ < zMax, 'на краю силуэта толщина сходит на нет');
+  assert.ok(geo.index.count / 3 > 200, 'треугольников хватает на силуэт');
+  assert.ok(Number.isFinite(geo.boundingSphere.radius), 'габарит считается');
+
+  // и то же самое на настоящей картинке ядра, а не на синтетическом круге
+  const png = readPng(readFileSync(new URL('../public/items/core.png', import.meta.url)));
+  const grid = 32;
+  const n2 = grid + 1;
+  const real = new Float32Array(n2 * n2);
+  for (let j = 0; j < n2; j += 1) {
+    for (let i = 0; i < n2; i += 1) {
+      const px = Math.min(png.width - 1, Math.round((i / grid) * (png.width - 1)));
+      const py = Math.min(png.height - 1, Math.round((j / grid) * (png.height - 1)));
+      real[j * n2 + i] = png.data[(py * png.width + px) * 4 + 3] / 255;
+    }
+  }
+  const coreGeo = puffGeometry(real, { seg: grid, size: 0.66, depth: 0.15 });
+  const cpos = coreGeo.attributes.position.array;
+  let cz = 0;
+  let inside = 0;
+  for (let k = 0; k < cpos.length; k += 3) cz = Math.max(cz, Math.abs(cpos[k + 2]));
+  for (let k = 0; k < real.length; k += 1) if (real[k] > 0.5) inside += 1;
+  const share = inside / real.length;
+  assert.ok(cz > 0.05 && cz < 0.2, `толщина ядра из картинки ${cz.toFixed(3)}`);
+  assert.ok(share > 0.3 && share < 0.85, `силуэт пралине занимает ${(share * 100).toFixed(0)}% кадра`);
+  assert.ok(coreGeo.index.count / 3 > 300, 'у настоящего ядра плотная сетка');
+});
+
+// 14. Ядро подключено ко всем телам и к покупке ячейки
+check('ядро вставлено в оба тела слизня и синхронизируется с сохранением', () => {
+  const slime = readFileSync(new URL('../src/slime.js', import.meta.url), 'utf8');
+  const model = readFileSync(new URL('../src/slimeModel.js', import.meta.url), 'utf8');
+  const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  assert.ok(/createCoreItem\(/.test(slime), 'в желе-теле предмет создаётся');
+  assert.ok(/createCoreItem\(/.test(model), 'в модельном теле предмет создаётся');
+  assert.ok(/export function setSlimeCore/.test(slime), 'есть переключение предмета в ячейке');
+  assert.ok(/coreSocket/.test(slime), 'пустая ячейка светится, пока предмет не надет');
+  assert.ok(/syncEquipment\(\)/.test(game), 'игра надевает предмет из сохранения');
+  assert.ok(/syncEquipment\?\.\(\)/.test(main), 'покупка сразу надевает предмет');
 });
 
 // SDK-совместимая сводка

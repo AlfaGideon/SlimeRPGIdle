@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { createCoreItem, updateCoreItem } from './coreItem.js';
 import { getModel } from './assets.js';
 import { makeBlobShadow } from './blob.js';
 import { PALETTE, EYE_STYLES } from './looks.js';
@@ -358,6 +359,13 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   // ближняя к плечу точка поверхности должна доехать до кисти — с запасом на кончик
   const armBoost = 1.06 / Math.pow(Math.max(0.2, armFalloff(dNear)), ARM_POW);
 
+  // Ядро-предмет: та же «подушка» из картинки, что и в желе, — плавает внутри тела
+  const coreItem = createCoreItem({ art: '', size: 0.46, depth: 0.12 });
+  coreItem.position.set(0, MODEL_HEIGHT * 0.42, 0.02);
+  coreItem.userData.baseY = MODEL_HEIGHT * 0.42;
+  coreItem.visible = false;
+  holder.add(coreItem);
+
   const blob = makeBlobShadow(3.6);
   root.add(blob);
 
@@ -382,6 +390,9 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
     model,
     body: model,     // по нему подиум считает высоту и ловит касания
     skirt: null,
+    coreItem,
+    coreSocket: null,
+    coreArt: '',
     blob,
     mat: bodyMat || armMat,
     mixer,
