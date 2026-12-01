@@ -570,7 +570,33 @@ button { font-family: var(--font); }
 }
 .mat-row .mat-ico { font-size: 14px; color: #1f6b3d; }
 .mat-row b { margin-left: auto; color: #8a4a12; }
-.mat-empty { font-size: 12px; color: rgba(43, 26, 12, 0.6); }
+.mat-empty { font-size: 12px; color: rgba(43, 26, 12, 0.6); line-height: 1.4; }
+
+/* ----- склад по тирам: трофеи одного вида, но из разных биомов — разные штабеля ----- */
+.mat-tier {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 8px;
+  padding-bottom: 4px;
+  border-bottom: 1px dashed rgba(107, 68, 38, 0.45);
+}
+.mat-tier:first-child { margin-top: 0; }
+.mat-tier .mt-num {
+  width: 22px;
+  height: 22px;
+  flex: 0 0 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid #8a6a2e;
+  background: radial-gradient(circle at 34% 28%, #fff6e2, #dcc08a);
+  font-size: 10px;
+  font-weight: 700;
+  color: #5a3c1c;
+}
+.mat-tier .mt-title { font-size: 12px; font-weight: 700; color: #4a2f14; }
+.mat-tier .mt-sub { margin-left: auto; font-size: 9.5px; color: rgba(43, 26, 12, 0.5); }
 
 /* ----- дневник: коллекция строк со экрана смерти ----- */
 #sheetDiary { color: #2b1a0c; }

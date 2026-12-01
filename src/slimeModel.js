@@ -285,6 +285,11 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
       bodyMat.emissive = new THREE.Color(pal.body);
       bodyMat.emissiveIntensity = highQuality ? 0.07 : 0.04;
       bodyMat.envMapIntensity = 0.8;
+      // ядро внутри видно только сквозь тело: держим лёгкую прозрачность всегда,
+      // иначе оболочка прячет его полностью (лица идут отдельными мешами и не мутнеют)
+      bodyMat.transparent = true;
+      bodyMat.opacity = 0.86;
+      bodyMat.depthWrite = true;
     }
   });
 
@@ -359,12 +364,20 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
   // ближняя к плечу точка поверхности должна доехать до кисти — с запасом на кончик
   const armBoost = 1.06 / Math.pow(Math.max(0.2, armFalloff(dNear)), ARM_POW);
 
-  // Ядро-предмет: та же «подушка» из картинки, что и в желе, — плавает внутри тела
-  const coreItem = createCoreItem({ art: '', size: 0.46, depth: 0.12 });
-  coreItem.position.set(0, MODEL_HEIGHT * 0.42, 0.02);
-  coreItem.userData.baseY = MODEL_HEIGHT * 0.42;
-  coreItem.visible = false;
-  holder.add(coreItem);
+  // Ядро внутри тела: пока ячейка пустая — светящийся шарик, с предметом — его объёмная
+  // версия (та же «подушка» из картинки, что и в желе). Живёт по физике жидкости.
+  const core = new THREE.Group();
+  const coreSocket = new THREE.Mesh(
+    new THREE.IcosahedronGeometry(0.1, 2),
+    new THREE.MeshStandardMaterial({ color: pal.core, emissive: pal.glow, emissiveIntensity: 0.9, roughness: 0.4 })
+  );
+  core.add(coreSocket);
+  const coreItem = createCoreItem({ art: '', size: 0.4, depth: 0.1 });
+  core.add(coreItem);
+  core.position.set(0, MODEL_HEIGHT * 0.42, 0.02);
+  core.userData.basePos = { x: 0, y: MODEL_HEIGHT * 0.42, z: 0.02 };
+  core.userData.driftRadius = 0.13;
+  holder.add(core);
 
   const blob = makeBlobShadow(3.6);
   root.add(blob);
@@ -390,8 +403,9 @@ export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle 
     model,
     body: model,     // по нему подиум считает высоту и ловит касания
     skirt: null,
+    core,
     coreItem,
-    coreSocket: null,
+    coreSocket,
     coreArt: '',
     blob,
     mat: bodyMat || armMat,

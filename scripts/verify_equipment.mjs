@@ -8,8 +8,9 @@ import {
   SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
   itemArt, equippedCoreArt,
 } from '../src/equipment.js';
-import { puffGeometry } from '../src/coreItem.js';
+import { puffGeometry, updateCoreDrift } from '../src/coreItem.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot } from '../src/state.js';
+import { matKey, matTitle, ownedByTier, migrateMaterials, biomeTier, tierNumeral } from '../src/materials.js';
 
 
 // Минимальный разбор PNG: достаточно наших же файлов (8 бит, RGBA, без интерлейса)
@@ -66,7 +67,10 @@ const rich = () => {
   const s = newState();
   s.level = 20;
   s.gold = 10 ** 9;
-  for (const m of ['roe', 'goo', 'pink', 'tooth', 'fang', 'pelt']) s.materials[m] = 9999;
+  // материалы лежат по тирам: забиваем все шесть трофеев во всех четырёх тирах
+  for (const m of ['roe', 'goo', 'pink', 'tooth', 'fang', 'pelt']) {
+    for (let tier = 1; tier <= 4; tier += 1) s.materials[matKey(m, tier)] = 9999;
+  }
   return s;
 };
 
@@ -141,6 +145,51 @@ check('материалов и золота больше с каждым уро�
   }
 });
 
+// 3b. Трофеи одного вида из разных биомов — разного тира и не взаимозаменяемы
+check('материалы разделены по тирам биомов', () => {
+  assert.equal(biomeTier('meadow'), 1);
+  assert.equal(biomeTier('winter'), 2);
+  assert.equal(biomeTier('lava'), 3);
+  assert.equal(biomeTier('swamp'), 4);
+  assert.equal(tierNumeral(1), 'I');
+  assert.equal(tierNumeral(4), 'IV');
+  assert.equal(matKey('roe', 2), 'roe#2');
+  assert.equal(matTitle('roe#2'), 'Лягушачья икра II');
+  assert.notEqual(matTitle('roe#1'), matTitle('roe#2'), 'икра лугов и икра пустошей различаются');
+
+  // тир в цене совпадает с тиром ячейки на этом уровне
+  for (const slot of SLOTS) {
+    for (const level of [0, 5, 10, 15]) {
+      const cost = slotCost(slot, level);
+      for (const m of cost.mats) {
+        assert.equal(m.tier, cost.tier, `${slot.id}@${level}: материал тира ячейки`);
+        assert.equal(m.key, matKey(m.id, cost.tier), 'ключ материала с тиром');
+      }
+    }
+  }
+
+  // ячейка 2-го тира не принимает трофей 1-го тира
+  const s = newState();
+  s.level = 20;
+  s.gold = 10 ** 9;
+  s.slots.cap = 5;
+  const cost = slotCost(SLOTS[0], 5);
+  assert.equal(cost.tier, 2);
+  for (const m of cost.mats) s.materials[matKey(m.id, 1)] = 999;   // только первый тир
+  assert.equal(canAfford(s, SLOTS[0]), false, 'чужим тиром не заплатить');
+  for (const m of cost.mats) s.materials[matKey(m.id, 2)] = 999;    // теперь второй
+  assert.equal(buySlot(s, 'cap'), true);
+  assert.equal(s.slots.cap, 6);
+
+  // старые сохранения: ключи без тира переезжают в первый тир
+  assert.deepEqual(migrateMaterials({ roe: 3, 'pelt#2': 2 }), { 'roe#1': 3, 'pelt#2': 2 });
+  const buckets = ownedByTier({ 'roe#1': 2, 'roe#2': 5, 'pelt#2': 1 });
+  assert.equal(buckets.length, 2, 'склад разложен по двум тирам');
+  assert.equal(buckets[0].tier, 1);
+  assert.equal(buckets[1].tier, 2);
+  assert.equal(buckets[1].rows.length, 2);
+});
+
 // 4. Покупка списывает золото и материалы ровно по цене и поднимает уровень ячейки
 check('buySlot списывает цену и повышает уровень ячейки', () => {
   const s = rich();
@@ -151,7 +200,7 @@ check('buySlot списывает цену и повышает уровень я
   assert.equal(buySlot(s, 'core'), true);
   assert.equal(s.slots.core, 1);
   assert.equal(s.gold, gold0 - cost.gold);
-  for (const m of cost.mats) assert.equal(s.materials[m.id], mat0[m.id] - m.need, m.id);
+  for (const m of cost.mats) assert.equal(s.materials[m.key], mat0[m.key] - m.need, m.key);
   assert.equal(buySlot(s, 'core'), true);
   assert.equal(s.slots.core, 2);
 });
@@ -167,7 +216,7 @@ check('нехватка золота/материала блокирует по�
 
   const dry = rich();
   const cost = slotCost(SLOTS[3], 0);
-  dry.materials = { ...dry.materials, [cost.mats[0].id]: cost.mats[0].need - 1 };
+  dry.materials = { ...dry.materials, [cost.mats[0].key]: cost.mats[0].need - 1 };
   assert.equal(canAfford(dry, SLOTS[3]), false);
   assert.equal(buySlot(dry, 'hand'), false);
   assert.equal(dry.slots.hand, 0);
@@ -348,6 +397,37 @@ check('предмет из картинки становится объёмны�
   assert.ok(coreGeo.index.count / 3 > 300, 'у настоящего ядра плотная сетка');
 });
 
+// 13b. Ядро плавает в жидкости: отстаёт при разгоне и возвращается на место
+check('ядро живёт по физике жидкости, а не висит в точке', () => {
+  const group = {
+    position: { set(x, y, z) { this.x = x; this.y = y; this.z = z; } },
+    rotation: { x: 0, y: 0, z: 0 },
+    userData: { basePos: { x: 0, y: 0.9, z: 0 }, driftRadius: 0.2 },
+  };
+  const dt = 1 / 60;
+  const start = { ...group.position };
+  const resting = () => Math.hypot(group.position.x - 0, group.position.z - 0);
+
+  // разгон вперёд: ядро уходит назад и не вылетает за пределы тела
+  for (let i = 0; i < 120; i += 1) updateCoreDrift(group, dt, i * dt, { x: 6, z: 0 });
+  assert.ok(group.position.x < -0.05, `при разгоне ядро отстаёт (${group.position.x.toFixed(2)})`);
+  assert.ok(Math.hypot(group.position.x, group.position.z) <= 0.201, 'ядро не вылезает из тела');
+  assert.ok(Math.abs(group.position.y - 0.9) < 0.22, 'ядро держится на своей высоте');
+
+  // остановка: возвращается к центру и продолжает покачиваться
+  for (let i = 0; i < 240; i += 1) updateCoreDrift(group, dt, 2 + i * dt, { x: 0, z: 0 });
+  assert.ok(resting() < 0.09, `после остановки ядро возвращается к центру (${resting().toFixed(2)})`);
+
+  // в покое оно всё равно шевелится — это жидкость, а не статичная точка
+  const ys = [];
+  for (let i = 0; i < 120; i += 1) {
+    updateCoreDrift(group, dt, 6 + i * dt, { x: 0, z: 0 });
+    ys.push(group.position.y);
+  }
+  assert.ok(Math.max(...ys) - Math.min(...ys) > 0.01, 'ядро покачивается даже без движения');
+  void start;
+});
+
 // 14. Ядро подключено ко всем телам и к покупке ячейки
 check('ядро вставлено в оба тела слизня и синхронизируется с сохранением', () => {
   const slime = readFileSync(new URL('../src/slime.js', import.meta.url), 'utf8');
@@ -360,6 +440,27 @@ check('ядро вставлено в оба тела слизня и синхр
   assert.ok(/coreSocket/.test(slime), 'пустая ячейка светится, пока предмет не надет');
   assert.ok(/syncEquipment\(\)/.test(game), 'игра надевает предмет из сохранения');
   assert.ok(/syncEquipment\?\.\(\)/.test(main), 'покупка сразу надевает предмет');
+  // ядро есть у обоих тел всегда, а не только с предметом
+  assert.ok(/coreSocket/.test(model), 'у модельного тела тоже есть ядро');
+  assert.ok(/driftRadius/.test(slime) && /driftRadius/.test(model), 'у ядра задан радиус блуждания');
+  assert.ok(/updateCoreDrift\(sl\.core/.test(slime), 'ядро двигается из общего обновления слизня');
+  assert.ok(/opacity = 0\.86/.test(model), 'тело модели чуть просвечивает, иначе ядра не видно');
+});
+
+// 14b. Раздел «Биомы» не пересобирается на каждом тике — иначе картины мерцают
+check('карточки биомов живут в DOM, склад разложен по тирам', () => {
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const from = ui.indexOf('function buildBiomeCards');
+  const to = ui.indexOf('// ----- дневник');
+  assert.ok(from > 0 && to > from, 'нашёл блок биомов');
+  const block = ui.slice(from, to);
+  assert.ok(/biomeCardsBuilt/.test(block), 'карточки строятся один раз');
+  assert.ok(!/biomeListEl\.innerHTML\s*=\s*''/.test(block.slice(block.indexOf('function renderBiomes'))),
+    'renderBiomes не стирает список карточек');
+  assert.ok(/ownedByTier\(/.test(block), 'склад собирается по тирам');
+  assert.ok(/mat-tier/.test(block) && /\.mat-tier/.test(css), 'у тиров склада свой заголовок');
+  assert.ok(/tierNumeral\(tier\)/.test(block), 'в чипах монстров виден тир материала');
 });
 
 // SDK-совместимая сводка

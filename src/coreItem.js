@@ -194,9 +194,60 @@ export function setCoreArt(group, art) {
 export function updateCoreItem(group, dt, t) {
   const item = group && group.userData && group.userData.coreItem;
   if (!item || !group.visible) return;
-  group.rotation.y += dt * 0.55;
-  group.rotation.z = Math.sin(t * 0.9) * 0.08;
-  group.position.y = (group.userData.baseY || 0) + Math.sin(t * 1.6) * 0.045;
+  item.mesh.rotation.y += dt * 0.55;
+  item.mesh.rotation.z = Math.sin(t * 0.9) * 0.08;
+}
+
+// Ядро живёт в жидкости: оно не висит в одной точке, а отстаёт при разгоне,
+// догоняет и покачивается. Движение — пружина с вязким демпфированием,
+// поэтому получается «тяжёлый шарик в желе», а не линейное следование за телом.
+export function updateCoreDrift(group, dt, t, vel) {
+  if (!group) return;
+  const ud = group.userData;
+  if (!ud.drift) {
+    ud.drift = {
+      x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0,
+      ph: Math.random() * Math.PI * 2,
+      base: ud.basePos || { x: 0, y: 0, z: 0 },
+      radius: ud.driftRadius || 0.2,
+    };
+  }
+  const m = ud.drift;
+  const rad = m.radius;
+  const vx = vel ? vel.x : 0;
+  const vz = vel ? vel.z : 0;
+  const speed = Math.hypot(vx, vz);
+
+  // цель: отставание от движения (тело ушло — ядро осталось) + медленное блуждание
+  const lagX = THREE.MathUtils.clamp(-vx * 0.085, -rad, rad);
+  const lagZ = THREE.MathUtils.clamp(-vz * 0.085, -rad, rad);
+  const tx = lagX + Math.sin(t * 0.62 + m.ph) * rad * 0.22;
+  const tz = lagZ + Math.cos(t * 0.51 + m.ph * 1.7) * rad * 0.22;
+  const ty = Math.sin(t * 1.15 + m.ph * 0.7) * rad * 0.34 + Math.min(speed, 8) * rad * 0.02;
+
+  const stiff = 26;   // пружина: чем больше, тем резче возвращается
+  const damp = 7.5;   // вязкость жидкости
+  m.vx += ((tx - m.x) * stiff - m.vx * damp) * dt;
+  m.vy += ((ty - m.y) * stiff - m.vy * damp) * dt;
+  m.vz += ((tz - m.z) * stiff - m.vz * damp) * dt;
+  m.x += m.vx * dt;
+  m.y += m.vy * dt;
+  m.z += m.vz * dt;
+
+  // не вылезаем за пределы тела
+  const flat = Math.hypot(m.x, m.z);
+  if (flat > rad) {
+    m.x = (m.x / flat) * rad;
+    m.z = (m.z / flat) * rad;
+    m.vx *= 0.4;
+    m.vz *= 0.4;
+  }
+  m.y = THREE.MathUtils.clamp(m.y, -rad * 0.8, rad * 0.8);
+
+  group.position.set(m.base.x + m.x, m.base.y + m.y, m.base.z + m.z);
+  // наклон по ходу: при разгоне ядро чуть заваливается назад
+  group.rotation.x = m.vz * 0.09;
+  group.rotation.z = -m.vx * 0.09;
 }
 
 export function disposeCoreItem(group) {

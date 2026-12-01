@@ -7,6 +7,7 @@ import {
 import { PALETTE } from './looks.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
+import { matTitle, ownedByTier, tierNumeral, biomeTier } from './materials.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
@@ -248,14 +249,14 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     const afford = !locked && !maxed && canAfford(st, slot);
     const cost = slotCost(slot, level);
     const sig = [pickedSlot, level, locked ? 1 : 0, maxed ? 1 : 0, afford ? 1 : 0, cost.gold,
-      cost.mats.map((r) => `${r.id}${r.need}:${st.materials[r.id] || 0}`).join(','), st.gold >= cost.gold ? 1 : 0].join('|');
+      cost.mats.map((r) => `${r.key}${r.need}:${st.materials[r.key] || 0}`).join(','), st.gold >= cost.gold ? 1 : 0].join('|');
     if (sig === cardSig) return;
     cardSig = sig;
 
     const mats = cost.mats.map((r) => {
-      const have = st.materials[r.id] || 0;
-      const title = MATERIALS[r.id] ? MATERIALS[r.id].title : r.id;
-      return `<span class="sc-mat${have >= r.need ? '' : ' short'}">${title} <b>${have}/${r.need}</b></span>`;
+      const have = st.materials[r.key] || 0;
+      // тир прямо в названии: «Лягушачья икра II» — из лугов икра не подойдёт под пустоши
+      return `<span class="sc-mat${have >= r.need ? '' : ' short'}">${matTitle(r.key)} <b>${have}/${r.need}</b></span>`;
     }).join('');
     const biomeTitle = (BIOMES[cost.biome] || {}).title || '';
     const btn = locked
@@ -313,11 +314,93 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   }
 
   // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
+  // Разметку строим один раз, дальше только правим классы и тексты: если пересобирать
+  // карточки на каждом refresh, их фоновые картины перезагружаются и раздел мерцает.
   const biomeListEl = $('biomeList');
   const monsterPickEl = $('monsterPick');
   const slotsEl = $('monsterSlots');
   const materialsEl = $('materials');
   const biomeLvlEl = $('biomeLvl');
+
+  const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" /><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>';
+  const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.6 6.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>';
+
+  const biomeCards = new Map();
+  const biomeChips = new Map();
+  let biomeCardsBuilt = false;
+  let chipsStage = '';
+  const biomeSig = new Map();   // id -> последняя сигнатура карточки
+  let lvlSig = '';
+  let slotsSig = '';
+  let chipsSig = '';
+  let matSig = '';
+
+  function buildBiomeCards() {
+    if (biomeCardsBuilt) return;
+    biomeCardsBuilt = true;
+    biomeListEl.innerHTML = '';
+    biomeCards.clear();
+    for (const id of BIOME_IDS) {
+      const b = BIOMES[id];
+      const card = document.createElement('button');
+      card.className = `biome-card art-${id}`;
+      card.innerHTML = `
+        <span class="bc-badge badge-${id}"></span>
+        <span class="bc-body">
+          <b class="bc-title">${b.title}</b>
+          <span class="bc-weather">${b.icon} ${b.weatherTitle}</span>
+          <span class="bc-mobs">${b.monsters.map((m) => (MONSTERS[m] ? MONSTERS[m].title : m)).join(' · ')}</span>
+          <span class="bc-lock" style="display:none"></span>
+        </span>
+        <span class="bc-state"></span>`;
+      const parts = {
+        el: card,
+        lock: card.querySelector('.bc-lock'),
+        state: card.querySelector('.bc-state'),
+      };
+      card.addEventListener('click', () => {
+        const st = cur.state;
+        if (!st) return;
+        if ((st.level || 1) < b.unlock) return toast(`Биом откроется на ${b.unlock} уровне слизня`);
+        if (st.biome === id) return;
+        onBiome(id);
+        renderBiomes();
+      });
+      biomeListEl.appendChild(card);
+      biomeCards.set(id, parts);
+    }
+  }
+
+  function buildMonsterChips(stage) {
+    const biome = BIOMES[stage] || BIOMES[BIOME_IDS[0]];
+    chipsStage = stage;
+    biomeChips.clear();
+    chipsSig = '';
+    monsterPickEl.innerHTML = '';
+    const tier = biomeTier(stage);
+    for (const kind of biome.monsters) {
+      const m = MONSTERS[kind];
+      if (!m) continue;
+      const mat = MATERIALS[m.mat] ? MATERIALS[m.mat].title : 'материал';
+      const chip = document.createElement('button');
+      chip.className = 'mob-chip';
+      chip.innerHTML = `<span class="mc-ico" style="color:#${m.color.toString(16).padStart(6, '0')}">◉</span>`
+        + `<span class="mc-body"><b>${m.title}</b><span>${mat} ${tierNumeral(tier)}</span></span>`;
+      chip.addEventListener('click', () => {
+        const st = cur.state;
+        if (!st) return;
+        const chosen = (st.monsters || []).filter((x) => biome.monsters.includes(x));
+        const on = chosen.includes(kind);
+        const next = on ? chosen.filter((x) => x !== kind) : [...chosen, kind];
+        if (next.length === 0) return toast('Нужен хотя бы один вид — иначе некого бить');
+        if (next.length > monsterSlots(st)) return toast(`Одновременно можно выбрать не больше ${monsterSlots(st)}`);
+        onMonsters(next);
+        renderBiomes();
+      });
+      monsterPickEl.appendChild(chip);
+      biomeChips.set(kind, chip);
+    }
+  }
 
   function renderBiomes() {
     const st = cur.state;
@@ -326,77 +409,69 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     const slots = monsterSlots(st);
     const mLvl = st.monsterLevel || 1;
 
-    // шапка: уровень монстров и сколько до следующего
+    // шапка: уровень монстров и сколько до следующего — только когда цифры меняются
     const need = monsterXpNeeded(mLvl);
     const have = Math.floor(st.monsterXp || 0);
-    biomeLvlEl.innerHTML = `<b>Монстры ${mLvl}</b>`
-      + `<span>крепче ×${monsterHpScale(mLvl).toFixed(2)}</span>`
-      + `<span class="bl-bar"><i style="width:${Math.min(100, (have / need) * 100).toFixed(0)}%"></i></span>`
-      + `<span>${have}/${need}</span>`;
+    const lvl = `${mLvl}|${have}|${need}`;
+    if (lvl !== lvlSig) {
+      lvlSig = lvl;
+      biomeLvlEl.innerHTML = `<b>Монстры ${mLvl}</b>`
+        + `<span>крепче ×${monsterHpScale(mLvl).toFixed(2)}</span>`
+        + `<span class="bl-bar"><i style="width:${Math.min(100, (have / need) * 100).toFixed(0)}%"></i></span>`
+        + `<span>${have}/${need}</span>`;
+    }
 
-    // карточки биомов: своя картинка, значок локации, замок на закрытых
-    biomeListEl.innerHTML = '';
+    // карточки биомов: выбираем классом, содержимое не пересобираем
+    buildBiomeCards();
     for (const id of BIOME_IDS) {
       const b = BIOMES[id];
+      const parts = biomeCards.get(id);
+      if (!parts) continue;
       const locked = (st.level || 1) < b.unlock;
       const chosen = id === stage;
-      const card = document.createElement('button');
-      card.className = `biome-card art-${id}${chosen ? ' on' : ''}${locked ? ' locked' : ''}`;
-      card.innerHTML = `
-        <span class="bc-badge badge-${id}"></span>
-        <span class="bc-body">
-          <b class="bc-title">${b.title}</b>
-          <span class="bc-weather">${b.icon} ${b.weatherTitle}</span>
-          <span class="bc-mobs">${b.monsters.map((m) => MONSTERS[m] ? MONSTERS[m].title : m).join(' · ')}</span>
-          ${locked ? `<span class="bc-lock">замок откроется на ${b.unlock} уровне слизня</span>` : ''}
-        </span>
-        <span class="bc-state">${locked
-    ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" /><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>'
-    : chosen ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.6 6.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>'
-      : ''}</span>`;
-      card.addEventListener('click', () => {
-        if (locked) return toast(`Биом откроется на ${b.unlock} уровне слизня`);
-        if (id === st.biome) return;
-        onBiome(id);
-        renderBiomes();
-      });
-      biomeListEl.appendChild(card);
+      const sig = `${locked ? 1 : 0}${chosen ? 1 : 0}`;
+      if (biomeSig.get(id) === sig) continue;
+      biomeSig.set(id, sig);
+      parts.el.className = `biome-card art-${id}${chosen ? ' on' : ''}${locked ? ' locked' : ''}`;
+      parts.lock.style.display = locked ? '' : 'none';
+      parts.lock.textContent = locked ? `замок откроется на ${b.unlock} уровне слизня` : '';
+      const glyph = locked ? LOCK_SVG : chosen ? CHECK_SVG : '';
+      if (parts.state.dataset.glyph !== glyph) {
+        parts.state.dataset.glyph = glyph;
+        parts.state.innerHTML = glyph;
+      }
     }
 
     // выбранные виды
     const biome = BIOMES[stage] || BIOMES[BIOME_IDS[0]];
     const chosen = (st.monsters || []).filter((m) => biome.monsters.includes(m));
-    slotsEl.innerHTML = `Выбрано <b>${chosen.length}</b> из <b>${slots}</b>`
+    const slotsText = `Выбрано <b>${chosen.length}</b> из <b>${slots}</b>`
       + (slots > MONSTER_SLOTS ? ' · за «Липкие лапы»' : ' · четвёртый слот даёт «Липкие лапы»');
-
-    monsterPickEl.innerHTML = '';
-    for (const kind of biome.monsters) {
-      const m = MONSTERS[kind];
-      if (!m) continue;
-      const on = chosen.includes(kind);
-      const chip = document.createElement('button');
-      chip.className = `mob-chip${on ? ' on' : ''}`;
-      chip.innerHTML = `<span class="mc-ico" style="color:#${m.color.toString(16).padStart(6, '0')}">◉</span>`
-        + `<span class="mc-body"><b>${m.title}</b><span>${MATERIALS[m.mat] ? MATERIALS[m.mat].title : 'материал'}</span></span>`;
-      chip.addEventListener('click', () => {
-        const next = on ? chosen.filter((x) => x !== kind) : [...chosen, kind];
-        if (next.length === 0) return toast('Нужен хотя бы один вид — иначе некого бить');
-        if (next.length > slots) return toast(`Одновременно можно выбрать не больше ${slots}`);
-        onMonsters(next);
-        renderBiomes();
-      });
-      monsterPickEl.appendChild(chip);
+    if (slotsText !== slotsSig) {
+      slotsSig = slotsText;
+      slotsEl.innerHTML = slotsText;
     }
 
-    // склад материалов
-    const mats = st.materials || {};
-    const owned = Object.entries(mats).filter(([, n]) => n > 0);
-    materialsEl.innerHTML = owned.length
-      ? owned.map(([id, n]) => {
-        const m = MATERIALS[id] || { title: id, icon: '◆' };
-        return `<div class="mat-row"><span class="mat-ico">${m.icon}</span><span>${m.title}</span><b>${fmt(n)}</b></div>`;
-      }).join('')
-      : '<div class="mat-empty">Пока пусто — материалы падают с монстров.</div>';
+    if (chipsStage !== stage) buildMonsterChips(stage);
+    const chipsKey = `${stage}|${chosen.join(',')}`;
+    if (chipsKey !== chipsSig) {
+      chipsSig = chipsKey;
+      for (const [kind, chip] of biomeChips) chip.classList.toggle('on', chosen.includes(kind));
+    }
+
+    // склад материалов: разложен по тирам, пересобираем только при изменении содержимого
+    const groups = ownedByTier(st.materials);
+    const matKeySig = groups.map((g) => `${g.tier}:${g.rows.map((r) => `${r.key}=${r.n}`).join(',')}`).join('|');
+    if (matKeySig !== matSig) {
+      matSig = matKeySig;
+      materialsEl.innerHTML = groups.length
+        ? groups.map((g) => `<div class="mat-tier"><span class="mt-num">${g.numeral}</span>`
+          + `<span class="mt-title">${g.title}</span>`
+          + `<span class="mt-sub">материалы тира</span></div>`
+          + g.rows.map((r) => `<div class="mat-row"><span class="mat-ico">${r.icon}</span>`
+            + `<span>${r.title}</span><b>${fmt(r.n)}</b></div>`).join('')).join('')
+        : '<div class="mat-empty">Пока пусто — материалы падают с монстров того биома, где идёт бой.</div>';
+    }
   }
 
   // ----- дневник: коллекция строк со экрана смерти -----
