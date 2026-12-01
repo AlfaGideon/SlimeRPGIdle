@@ -11,7 +11,9 @@ import {
 } from '../src/equipment.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY } from '../src/state.js';
-import { matKey, matTitle, ownedByTier, migrateMaterials, biomeTier, tierNumeral } from '../src/materials.js';
+import {
+  matKey, matTitle, parseMatKey, tierBiome, ownedByTier, migrateMaterials, biomeTier, tierNumeral,
+} from '../src/materials.js';
 
 
 // Минимальный разбор PNG: достаточно наших же файлов (8 бит, RGBA, без интерлейса)
@@ -619,6 +621,53 @@ check('слизень на подиуме отдаёт тронутую дета
   assert.ok(/setLoadout\(/.test(main) && /equippedCoreSkin|coreSkin/.test(main), 'скин надетого ядра идёт на подиум');
   assert.ok(/state\.character/.test(main) && /setLook\(gearLook\.cls/.test(main),
     'слизень в снаряжении — тот же облик, что в игре');
+});
+
+// 22. Материал в цене — ссылка: ведёт в биом своего тира, где его реально роняют
+check('материал из цены ведёт в биом тира и к монстру-источнику', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const biomesPane = html.slice(html.indexOf('id="sheetBiomes"'), html.indexOf('id="sheetDiary"'));
+  assert.ok(/id="matFocus"/.test(biomesPane) && /id="matFocusBody"/.test(biomesPane),
+    'на странице биомов есть подсказка «где добыть»');
+  assert.ok(/id="matFocusBack"/.test(biomesPane), 'из подсказки можно вернуться к снаряжению');
+  assert.ok(/data-mat=/.test(ui), 'материал в цене — кнопка-ссылка');
+  assert.ok(/function openMaterial/.test(ui), 'есть переход к материалу');
+  assert.ok(/setTab\('biomes', true\)/.test(ui), 'биомы открываются принудительно, лист не закрывается');
+  assert.ok(/tierBiome\(/.test(ui) && /parseMatKey\(/.test(ui), 'биом берётся из тира ключа материала');
+  assert.ok(/data-farm/.test(ui), 'в подсказке есть кнопка «ловить»');
+  assert.ok(/dropMonsters\(/.test(ui), 'монстр-источник ищется по material вида');
+  assert.ok(/openMaterial/.test(ui.slice(ui.lastIndexOf('return {'))), 'переход доступен снаружи');
+  assert.ok(/\.sc-mat\.link/.test(css) && /\.mat-focus/.test(css) && /\.mob-chip\.drops/.test(css)
+    && /\.biome-card\.focus/.test(css), 'стили ссылки, подсказки и подсветки');
+
+  // Данные: у каждого материала каждого тира есть вид-источник в биоме этого тира,
+  // а каждый материал из любой цены ведёт именно в свой тир и своего монстра.
+  for (let tier = 1; tier <= BIOME_IDS.length; tier += 1) {
+    const biome = BIOME_IDS[tier - 1];
+    for (const mat of tierMaterials(tier)) {
+      const droppers = BIOMES[biome].monsters.filter((k) => MONSTERS[k] && MONSTERS[k].mat === mat);
+      assert.ok(droppers.length > 0, `тир ${tier}: ${mat} кто-то роняет в «${BIOMES[biome].title}»`);
+      for (const k of droppers) assert.ok(MONSTERS[k].title, `${k}: у монстра есть имя для кнопки`);
+    }
+  }
+  for (const slot of SLOTS) {
+    for (let level = 0; level < SLOT_MAX; level += 1) {
+      const cost = slotCost(slot, level);
+      for (const m of cost.mats) {
+        const { id, tier } = parseMatKey(m.key);
+        assert.equal(tier, cost.tier, `${slot.id}/${level}: ${m.key} — тир из ключа`);
+        assert.equal(tierBiome(tier), cost.biome, `${slot.id}/${level}: ${m.key} ведёт в свой биом`);
+        assert.ok(BIOMES[cost.biome].monsters.some((k) => MONSTERS[k].mat === id),
+          `${slot.id}/${level}: ${m.key} есть с кого взять`);
+      }
+    }
+  }
+  // ключи материалов в цене — ровно те, что умеет разобрать parseMatKey
+  for (const slot of SLOTS) {
+    for (const m of slotCost(slot, 7).mats) assert.equal(matKey(m.id, m.tier), m.key, 'ключ «id#тир» собирается обратно');
+  }
 });
 
 // SDK-совместимая сводка

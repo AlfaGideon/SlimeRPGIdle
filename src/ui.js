@@ -8,7 +8,7 @@ import {
 import { PALETTE } from './looks.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
-import { matTitle, ownedByTier, tierNumeral, biomeTier } from './materials.js';
+import { matTitle, matIcon, matKey, parseMatKey, tierBiome, ownedByTier, tierNumeral, biomeTier } from './materials.js';
 
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
@@ -260,6 +260,11 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       renderGear(true);
       return;
     }
+    const mat = e.target.closest('[data-mat]');
+    if (mat) {
+      openMaterial(mat.dataset.mat);
+      return;
+    }
     const buy = e.target.closest('[data-slot-buy]');
     if (buy && !buy.disabled) {
       onSlotBuy(buy.dataset.slotBuy);
@@ -325,9 +330,13 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     const btn = locked ? `откроется на ${slot.unlock} уровне`
       : maxed ? 'максимум'
         : level === 0 ? 'выковать' : 'улучшить';
+    // материал — ссылка: тап уводит в биом своего тира, к монстру, с которого он падает
     const mats = cost.mats.map((r) => {
       const have = st.materials[r.key] || 0;
-      return `<span class="sc-mat${have >= r.need ? '' : ' short'}">${matTitle(r.key)} <b>${have}/${r.need}</b></span>`;
+      return `<button type="button" class="sc-mat link${have >= r.need ? '' : ' short'}"`
+        + ` data-mat="${r.key}" title="Где добыть: ${matTitle(r.key)}">`
+        + `${matIcon(r.key)} ${matTitle(r.key)} <b>${have}/${r.need}</b>`
+        + '<i class="sc-mat-go" aria-hidden="true">›</i></button>';
     }).join('');
 
     const rows = items.map((item) => {
@@ -356,6 +365,84 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   const slotsEl = $('monsterSlots');
   const materialsEl = $('materials');
   const biomeLvlEl = $('biomeLvl');
+
+  // Материал из инвентаря — ссылка сюда: показываем тир, кто его роняет, и даём «Ловить».
+  const matFocusEl = $('matFocus');
+  const matFocusBody = $('matFocusBody');
+  let matFocus = null;      // ключ материала, к которому пришли тапом по ссылке
+  let focusSig = '';
+  let focusTimer = 0;
+
+  // Кто в этом биоме роняет этот материал: у вида свой трофей, тир — от биома
+  function dropMonsters(biomeId, key) {
+    const { id, tier } = parseMatKey(key);
+    const b = BIOMES[biomeId];
+    if (!b || biomeTier(biomeId) !== tier) return [];
+    return b.monsters.filter((kind) => MONSTERS[kind] && MONSTERS[kind].mat === id);
+  }
+
+  // Подсветить карточку биома и подкрутить к ней список
+  function focusBiomeCard(biomeId) {
+    const parts = biomeCards.get(biomeId);
+    if (!parts) return;
+    parts.el.classList.add('focus');
+    clearTimeout(focusTimer);
+    focusTimer = setTimeout(() => parts.el.classList.remove('focus'), 2600);
+    if (typeof parts.el.scrollIntoView === 'function') {
+      try { parts.el.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+      catch { parts.el.scrollIntoView(); }
+    }
+  }
+
+  // Тап по материалу в инвентаре: уводим в биом его тира, к монстру, с которого он падает
+  function openMaterial(key) {
+    const st = cur.state;
+    if (!st || !key) return;
+    const { tier } = parseMatKey(key);
+    const biomeId = tierBiome(tier);
+    const b = BIOMES[biomeId];
+    if (!b) return;
+    const locked = (st.level || 1) < b.unlock;
+    matFocus = key;
+    focusSig = '';
+    // биом открыт и это не текущее место охоты — сразу переходим туда, откуда трофей
+    if (!locked && st.biome !== biomeId) onBiome(biomeId);
+    setTab('biomes', true);   // уже открытые биомы не закрываем повторным тапом
+    buildBiomeCards();
+    focusBiomeCard(biomeId);
+    const who = dropMonsters(biomeId, key).map((k) => MONSTERS[k].title);
+    if (locked) toast(`${b.title} откроется на ${b.unlock} уровне слизня`);
+    else toast(`${matTitle(key)}: падает с ${who.join(', ') || 'монстров этого биома'}`);
+  }
+
+  matFocusEl.addEventListener('click', (e) => {
+    if (e.target.closest('#matFocusBack')) {
+      setTab('upgrades');
+      setEqTab('gear');
+      return;
+    }
+    if (e.target.closest('[data-focus-clear]')) {
+      matFocus = null;
+      focusSig = '';
+      renderBiomes();
+      return;
+    }
+    const farm = e.target.closest('[data-farm]');
+    if (!farm) return;
+    const st = cur.state;
+    if (!st) return;
+    const stage = st.biome || BIOME_IDS[0];
+    const biome = BIOMES[stage];
+    const chosen = (st.monsters || []).filter((x) => biome.monsters.includes(x));
+    const kind = farm.dataset.farm;
+    if (chosen.includes(kind)) return toast(`Уже ловим: ${MONSTERS[kind] ? MONSTERS[kind].title : kind}`);
+    const next = [...chosen, kind];
+    if (next.length > monsterSlots(st)) {
+      return toast(`Одновременно можно выбрать не больше ${monsterSlots(st)} — снимите кого-то в «Кого бить»`);
+    }
+    onMonsters(next);
+    renderBiomes();
+  });
 
   const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" /><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>';
   const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.6 6.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>';
@@ -488,10 +575,38 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     }
 
     if (chipsStage !== stage) buildMonsterChips(stage);
-    const chipsKey = `${stage}|${chosen.join(',')}`;
+
+    // ссылка «материал → где добыть»: кто его роняет тут и кнопки «ловить»
+    const dropKinds = matFocus ? dropMonsters(stage, matFocus) : [];
+    const chipsKey = `${stage}|${chosen.join(',')}|${dropKinds.join(',')}|${matFocus || ''}`;
     if (chipsKey !== chipsSig) {
       chipsSig = chipsKey;
-      for (const [kind, chip] of biomeChips) chip.classList.toggle('on', chosen.includes(kind));
+      const drops = new Set(dropKinds);
+      for (const [kind, chip] of biomeChips) {
+        chip.classList.toggle('on', chosen.includes(kind));
+        chip.classList.toggle('drops', drops.has(kind));
+      }
+    }
+
+    const fSig = `${matFocus || ''}|${stage}|${chosen.join(',')}`;
+    if (fSig !== focusSig) {
+      focusSig = fSig;
+      matFocusEl.classList.toggle('hidden', !matFocus);
+      if (matFocus) {
+        const tier = parseMatKey(matFocus).tier;
+        const fbId = tierBiome(tier);
+        const fb = BIOMES[fbId] || biome;
+        const locked = (st.level || 1) < fb.unlock;
+        const kinds = dropMonsters(fbId, matFocus);
+        const who = kinds.length ? kinds.map((k) => MONSTERS[k].title).join(', ') : 'монстры этого биома';
+        matFocusBody.innerHTML = `<span class="mf-line"><b>${matTitle(matFocus)}</b>`
+          + `<span>${locked ? `тир ${tierNumeral(tier)} · ${fb.title} (откроется на ${fb.unlock} уровне)` : `падает с ${who} · ${fb.title}`}</span></span>`
+          + `<span class="mf-actions">`
+          + (locked ? '' : kinds.map((k) => `<button class="mf-farm${chosen.includes(k) ? ' on' : ''}" type="button" data-farm="${k}">`
+            + `${chosen.includes(k) ? 'ловится' : 'ловить'} · ${MONSTERS[k].title}</button>`).join(''))
+          + '<button class="mf-clear" type="button" data-focus-clear aria-label="Скрыть подсказку">✕</button>'
+          + '</span>';
+      }
     }
 
     // склад материалов: разложен по тирам, пересобираем только при изменении содержимого
@@ -559,8 +674,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   let activeTab = 'fight';
 
   // каждый раздел — отдельная страница на весь экран
-  function setTab(tab) {
-    if (tab === 'fight' || tab === activeTab) {
+  function setTab(tab, force = false) {
+    if (!force && (tab === 'fight' || tab === activeTab)) {
       activeTab = 'fight';
       sheet.classList.add('hidden');
       sheet.classList.remove('page');
@@ -575,7 +690,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       if (tab === 'profile' && cur.state && cur.stats) renderStats(cur.state, cur.stats);
       if (tab === 'upgrades') { gearSig = ''; setEqTab(eqTab); }
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
-      if (tab === 'upgrades' && gearApi) { gearApi.setActive(eqTab === 'gear'); gearApi.resize(); }
+      if (gearApi) gearApi.setActive(tab === 'upgrades' && eqTab === 'gear');
+      if (tab === 'upgrades') gearApi?.resize();
     }
     for (const b of document.querySelectorAll('.tab')) {
       b.classList.toggle('active', b.dataset.tab === activeTab);
@@ -753,5 +869,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, attachGear, gearPickPart, setEqTab };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, attachGear, gearPickPart, setEqTab, openMaterial };
 }
