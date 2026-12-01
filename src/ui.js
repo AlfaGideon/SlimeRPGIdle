@@ -278,5 +278,10 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft };
+  function setDashProgress(p) {
+    dashBtn.classList.toggle('ready', p <= 0);
+    dashBtn.style.setProperty('--p', String(p));
+  }
+
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress };
 }

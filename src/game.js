@@ -32,7 +32,7 @@ const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
 ringGeo.rotateX(-Math.PI / 2);
 
 const barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
-const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a, depthWrite: false });
+const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
 const barGeo = new THREE.PlaneGeometry(1.2, 0.14);
 
 function lerpAngle(a, b, t) {
@@ -50,7 +50,10 @@ function enemyTemplate(kind) {
   const src = getModel(t.model);
   const scene = normalizeModel(src.scene, t.height);
   const bar = new THREE.Group();
-  bar.add(new THREE.Mesh(barGeo, barBgMat), new THREE.Mesh(barGeo, barFgMat));
+  const barBg = new THREE.Mesh(barGeo, barBgMat);
+  const barFg = new THREE.Mesh(barGeo, barFgMat);
+  barFg.position.z = 0.02; // зелёная часть ближе к камере, тёмный фон не перекрывает её
+  bar.add(barBg, barFg);
   enemyTemplates[kind] = { scene, clips: src.animations, bar };
   return enemyTemplates[kind];
 }
