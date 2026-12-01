@@ -2,37 +2,83 @@
 <html lang="ru">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#a7dcff" />
     <title>Slime RPG Idle 3D</title>
   </head>
   <body>
     <canvas id="scene"></canvas>
 
     <div id="hud">
-      <div class="top">
-        <div class="card">
-          <div class="label">Уровень <b id="lvl">1</b></div>
-          <div class="bar xp"><div id="xpFill"></div></div>
-          <small id="xpText"></small>
+      <header class="topbar">
+        <div class="stats">
+          <div class="chip level">
+            <div class="chip-row"><span>Ур.</span><b id="lvl">1</b></div>
+            <div class="bar xp"><div id="xpFill"></div></div>
+          </div>
+          <div class="chip hp">
+            <div class="chip-row"><span>HP</span><b id="hpText"></b></div>
+            <div class="bar hp"><div id="hpFill"></div></div>
+          </div>
+          <div class="chip gold"><span class="coin">🪙</span><b id="gold">0</b></div>
         </div>
-        <div class="card">
-          <div class="label">HP <b id="hpText"></b></div>
-          <div class="bar hp"><div id="hpFill"></div></div>
-        </div>
-        <div class="card gold">
-          <span class="coin">🪙</span>
-          <b id="gold">0</b>
-          <small id="kills"></small>
-        </div>
-      </div>
 
-      <aside class="panel">
-        <h2>Улучшения</h2>
-        <div id="upgrades"></div>
-        <button id="reset" class="ghost">Начать заново</button>
-      </aside>
+        <div class="settings-wrap">
+          <button id="settingsBtn" class="icon-btn" aria-label="Настройки">⚙</button>
+          <div id="settings" class="settings hidden">
+            <div class="set-title">Настройки</div>
+            <div class="set-row">
+              <span>Графика</span>
+              <div class="seg" id="setQuality">
+                <button data-v="high">Высокая</button>
+                <button data-v="low">Низкая</button>
+              </div>
+            </div>
+            <label class="set-row">
+              <span>Тряска камеры</span>
+              <input type="checkbox" id="setShake" />
+            </label>
+            <label class="set-row">
+              <span>Числа урона</span>
+              <input type="checkbox" id="setNumbers" />
+            </label>
+            <button id="reset" class="danger">Начать заново</button>
+          </div>
+        </div>
+      </header>
 
-      <div class="hint">WASD / стрелки или клик по земле — движение · слизень атакует врагов сам</div>
+      <section id="sheet" class="sheet hidden">
+        <div id="sheetUpgrades" class="pane">
+          <div class="pane-title">Улучшения</div>
+          <div id="upgrades" class="cards"></div>
+        </div>
+        <div id="sheetStats" class="pane hidden">
+          <div class="pane-title">Статистика</div>
+          <div id="statsList" class="list"></div>
+        </div>
+        <div id="sheetHelp" class="pane hidden">
+          <div class="pane-title">Помощь</div>
+          <ul class="help">
+            <li><b>WASD / стрелки</b> — движение</li>
+            <li><b>Клик по земле</b> — слизень идёт в точку</li>
+            <li><b>Слизень атакует</b> врагов рядом сам</li>
+            <li><b>Рывок</b> (центральная кнопка, Пробел) — бросок вперёд, бьёт врагов по пути</li>
+            <li><b>Монеты</b> собираются автоматически</li>
+          </ul>
+        </div>
+      </section>
+
+      <nav class="tabbar">
+        <button class="tab" data-tab="fight"><span class="ico">⚔️</span><span>Бой</span></button>
+        <button class="tab" data-tab="upgrades"><span class="ico">⬆️</span><span>Улучш.</span></button>
+        <button id="dashBtn" class="dash" aria-label="Рывок">
+          <span class="dash-ring"></span>
+          <span class="dash-ico">💨</span>
+        </button>
+        <button class="tab" data-tab="stats"><span class="ico">📊</span><span>Стат.</span></button>
+        <button class="tab" data-tab="help"><span class="ico">❔</span><span>Помощь</span></button>
+      </nav>
+
       <div id="popups"></div>
       <div id="toast"></div>
     </div>

@@ -1,19 +1,22 @@
 import * as THREE from 'three';
 import { derive, xpNeeded } from './state.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash } from './slime.js';
 
-const ARENA_RADIUS = 46;
-const AGGRO_RANGE = 40; // враги замечают слизня по всей арене
+const AGGRO_RANGE = 40;
 const ATTACK_RANGE = 3.4;
 const COIN_MAGNET = 7;
 const MAX_PARTICLES = 260;
+const DESPAWN_RANGE = 80;
+const DASH_COOLDOWN = 4;
+const DASH_TIME = 0.22;
+const DASH_SPEED = 26;
+const DASH_RADIUS = 3.6;
 
 const ENEMY_TYPES = {
   frog:  { hp: 30,  speed: 2.6, dmg: 6,  range: 1.3, gold: 3,  xp: 6,  color: 0x5fd34c, minLevel: 1, weight: 6, height: 1.3 },
   wolf:  { hp: 70,  speed: 4.0, dmg: 10, range: 1.6, gold: 7,  xp: 12, color: 0x9aa0b4, minLevel: 3, weight: 3, height: 1.7 },
   golem: { hp: 240, speed: 1.7, dmg: 20, range: 2.2, gold: 20, xp: 35, color: 0xb9895a, minLevel: 6, weight: 1, height: 2.6 },
 };
-
-// ---------- общие геометрии и материалы ----------
 
 const coinGeo = new THREE.CylinderGeometry(0.35, 0.35, 0.08, 20);
 const coinMat = new THREE.MeshStandardMaterial({
@@ -53,9 +56,7 @@ function enemyTemplate(kind) {
   if (enemyTemplates[kind]) return enemyTemplates[kind];
   const t = ENEMY_TYPES[kind];
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({
-    color: t.color, roughness: 0.55, flatShading: kind === 'golem',
-  });
+  const mat = new THREE.MeshStandardMaterial({ color: t.color, roughness: 0.55, flatShading: kind === 'golem' });
   const add = (geo, x, y, z) => {
     const m = new THREE.Mesh(geo, mat);
     m.position.set(x, y, z);
@@ -93,45 +94,22 @@ function enemyTemplate(kind) {
   return enemyTemplates[kind];
 }
 
-function buildSlime() {
-  const root = new THREE.Group();
-  const pivot = new THREE.Group();
-  root.add(pivot);
-
-  const geo = new THREE.SphereGeometry(1, 40, 28);
-  geo.translate(0, 1, 0); // основание на земле, центр тела в y=1
-  const base = Float32Array.from(geo.attributes.position.array);
-  const mat = new THREE.MeshPhysicalMaterial({
-    color: 0x3ee07f,
-    roughness: 0.18,
-    clearcoat: 1,
-    clearcoatRoughness: 0.1,
-    transparent: true,
-    opacity: 0.93,
-    emissive: 0x1a6b3a,
-    emissiveIntensity: 0.6,
-  });
-  const body = new THREE.Mesh(geo, mat);
-  body.castShadow = true;
-  pivot.add(body);
-  addEyes(pivot, 1.25, 0.9, 0.36, 0.22);
-
-  return { root, pivot, geo, base, mat, squash: 0, flash: 0 };
-}
-
 export class Game {
-  constructor({ scene, camera, state, ui, keys }) {
+  constructor({ scene, camera, state, ui, keys, settings }) {
     this.scene = scene;
     this.camera = camera;
     this.state = state;
     this.ui = ui;
     this.keys = keys;
+    this.settings = settings;
 
     this.stats = derive(state);
-    this.slime = buildSlime();
+    this.slime = createSlime({ highQuality: settings.quality === 'high' });
     scene.add(this.slime.root);
     this.slimeHp = this.stats.hpMax;
     this.slimeMoving = false;
+    this.prevPos = this.slime.root.position.clone();
+    this.vel = new THREE.Vector3();
 
     this.enemies = [];
     this.coins = [];
@@ -144,16 +122,64 @@ export class Game {
     this.spawnTimer = 0.5;
     this.attackTimer = 0;
     this.shake = 0;
+    this.dashCd = 0;
+    this.dashT = 0;
+    this.dashDir = new THREE.Vector3();
+    this.dropTimer = 0;
   }
 
   setTarget(p) {
     this.target = p.clone();
   }
 
+  // Рывок: короткий бросок вперёд, который бьёт врагов по пути.
+  dash() {
+    if (this.dashCd > 0 || this.slimeHp <= 0) return false;
+    const sp = this.slime.root.position;
+    if (this.slimeMoving) {
+      this.dashDir.copy(this.dir);
+    } else {
+      const near = this.nearestEnemy(sp, 12);
+      if (near) this.dashDir.set(near.pos.x - sp.x, 0, near.pos.z - sp.z).normalize();
+      else this.dashDir.set(Math.sin(this.slime.pivot.rotation.y), 0, Math.cos(this.slime.pivot.rotation.y));
+    }
+    this.target = null;
+    this.dashT = DASH_TIME;
+    this.dashCd = DASH_COOLDOWN;
+    slimeSquash(this.slime, 1.2);
+    this.spawnRing(sp, 0xffd23f, 1, DASH_RADIUS + 1, 0.35);
+
+    const dmg = Math.round(this.stats.dmg * 2);
+    for (const e of [...this.enemies]) {
+      const d = Math.hypot(e.pos.x - sp.x, e.pos.z - sp.z);
+      if (d < DASH_RADIUS + 1) this.hitEnemy(e, dmg, true);
+    }
+    return true;
+  }
+
+  dashProgress() {
+    return this.dashCd > 0 ? this.dashCd / DASH_COOLDOWN : 0;
+  }
+
+  nearestEnemy(from, maxD) {
+    let best = null;
+    let bestD = maxD;
+    for (const e of this.enemies) {
+      const d = Math.hypot(e.pos.x - from.x, e.pos.z - from.z);
+      if (d < bestD) {
+        bestD = d;
+        best = e;
+      }
+    }
+    return best;
+  }
+
   update(dt) {
     this.time += dt;
+    this.state.playTime += dt;
     this.stats = derive(this.state);
     if (this.slimeHp > this.stats.hpMax) this.slimeHp = this.stats.hpMax;
+    this.dashCd = Math.max(0, this.dashCd - dt);
 
     this.updateMovement(dt);
     this.regen(dt);
@@ -175,7 +201,10 @@ export class Game {
     const pos = this.slime.root.position;
 
     this.dir.set(0, 0, 0);
-    if (x || z) {
+    if (this.dashT > 0) {
+      this.dashT -= dt;
+      this.dir.copy(this.dashDir);
+    } else if (x || z) {
       this.dir.set(x, 0, z).normalize();
       this.target = null;
     } else if (this.target) {
@@ -186,32 +215,26 @@ export class Game {
       else this.dir.set(dx / d, 0, dz / d);
     } else if (this.enemies.length > 0) {
       // автоохота: без ручного управления слизень идёт к ближайшему врагу
-      let near = null;
-      let nearD = Infinity;
-      for (const e of this.enemies) {
-        const d = Math.hypot(e.pos.x - pos.x, e.pos.z - pos.z);
-        if (d < nearD) {
-          nearD = d;
-          near = e;
-        }
-      }
-      if (near && nearD > ATTACK_RANGE * 0.7) {
-        this.dir.set((near.pos.x - pos.x) / nearD, 0, (near.pos.z - pos.z) / nearD);
+      const near = this.nearestEnemy(pos, Infinity);
+      if (near) {
+        const d = Math.hypot(near.pos.x - pos.x, near.pos.z - pos.z);
+        if (d > ATTACK_RANGE * 0.7) this.dir.set((near.pos.x - pos.x) / d, 0, (near.pos.z - pos.z) / d);
       }
     }
 
     this.slimeMoving = this.dir.lengthSq() > 0;
     if (this.slimeMoving) {
-      pos.addScaledVector(this.dir, this.stats.speed * dt);
-      const r = Math.hypot(pos.x, pos.z);
-      if (r > ARENA_RADIUS) {
-        pos.x *= ARENA_RADIUS / r;
-        pos.z *= ARENA_RADIUS / r;
-      }
+      const speed = this.dashT > 0 ? DASH_SPEED : this.stats.speed;
+      pos.addScaledVector(this.dir, speed * dt);
       this.slime.pivot.rotation.y = lerpAngle(
         this.slime.pivot.rotation.y, Math.atan2(this.dir.x, this.dir.z), Math.min(1, dt * 12)
       );
     }
+
+    // скорость для визуала (сглаженная)
+    const inv = dt > 0 ? 1 / dt : 0;
+    this.vel.set((pos.x - this.prevPos.x) * inv, 0, (pos.z - this.prevPos.z) * inv);
+    this.prevPos.copy(pos);
   }
 
   regen(dt) {
@@ -245,19 +268,12 @@ export class Game {
     const sp = this.slime.root.position;
     const a = Math.random() * Math.PI * 2;
     const r = 18 + Math.random() * 8;
-    let x = sp.x + Math.cos(a) * r;
-    let z = sp.z + Math.sin(a) * r;
-    const len = Math.hypot(x, z);
-    if (len > ARENA_RADIUS - 2) {
-      x *= (ARENA_RADIUS - 2) / len;
-      z *= (ARENA_RADIUS - 2) / len;
-    }
-    group.position.set(x, 0, z);
+    group.position.set(sp.x + Math.cos(a) * r, 0, sp.z + Math.sin(a) * r);
     group.rotation.y = Math.random() * Math.PI * 2;
 
     const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15));
     const enemy = {
-      kind, t, group, bar, fg: bar.children[1], // полоска HP: второй дочерний узел
+      kind, t, group, bar, fg: bar.children[1],
       pos: group.position,
       hp: maxHp, maxHp,
       cd: 0.6,
@@ -270,12 +286,17 @@ export class Game {
 
   updateEnemies(dt) {
     const sp = this.slime.root.position;
-    for (const e of this.enemies) {
+    for (const e of [...this.enemies]) {
       const dx = sp.x - e.pos.x;
       const dz = sp.z - e.pos.z;
       const d = Math.hypot(dx, dz);
 
-      // преследование
+      // далеко ушедших врагов убираем, чтобы мир не копился
+      if (d > DESPAWN_RANGE) {
+        this.removeEnemy(e);
+        continue;
+      }
+
       if (d < AGGRO_RANGE && d > e.t.range * 0.8) {
         const s = e.t.speed * dt;
         e.pos.x += (dx / d) * s;
@@ -285,7 +306,6 @@ export class Game {
         e.group.rotation.y = lerpAngle(e.group.rotation.y, Math.atan2(dx, dz), Math.min(1, dt * 8));
       }
 
-      // атака по слизню
       e.cd -= dt;
       if (d <= e.t.range && e.cd <= 0 && this.slimeHp > 0) {
         e.cd = 1.2;
@@ -293,14 +313,12 @@ export class Game {
         e.hitT = 0.15;
       }
 
-      // анимация: покачивание, отдача при ударе
       e.hitT = Math.max(0, e.hitT - dt);
       const bob = Math.sin(this.time * 6 + e.phase) * 0.06;
       e.group.position.y = bob;
       const squash = e.hitT > 0 ? 1 + e.hitT * 2 : 1;
       e.group.scale.set(1 + (squash - 1) * 0.5, 1 - (squash - 1) * 0.6, 1 + (squash - 1) * 0.5);
 
-      // полоска HP
       const ratio = Math.max(0, e.hp / e.maxHp);
       e.bar.position.set(e.pos.x, e.t.height + 0.5 + bob, e.pos.z);
       e.bar.visible = e.hp < e.maxHp;
@@ -310,10 +328,15 @@ export class Game {
     }
   }
 
+  popup(pos, text, cls) {
+    if (this.settings.damageNumbers || cls === 'levelup' || cls === 'gold') this.ui.popup(pos, text, cls);
+  }
+
   hitEnemy(e, dmg, crit) {
     e.hp -= dmg;
+    this.state.totalDamage += dmg;
     e.hitT = 0.15;
-    this.ui.popup(e.pos.clone().setY(e.t.height + 1), String(dmg), crit ? 'crit' : 'hit');
+    this.popup(e.pos.clone().setY(e.t.height + 1), String(dmg), crit ? 'crit' : 'hit');
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 3, 2.5);
     if (e.hp <= 0) this.killEnemy(e);
   }
@@ -322,11 +345,8 @@ export class Game {
     this.removeEnemy(e);
     this.state.kills++;
     this.state.xp += e.t.xp;
-
     const count = Math.max(1, Math.min(5, Math.round(e.t.gold / 4)));
-    for (let i = 0; i < count; i++) {
-      this.spawnCoin(e.pos.x, e.pos.z, e.t.gold / count);
-    }
+    for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, e.t.gold / count);
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 14, 6);
     this.checkLevel();
   }
@@ -338,9 +358,9 @@ export class Game {
 
   damageSlime(dmg) {
     this.slimeHp -= dmg;
-    this.slime.flash = 1;
-    this.shake = 0.35;
-    this.ui.popup(this.slime.root.position.clone().setY(2.4), `-${Math.round(dmg)}`, 'hurt');
+    slimeFlash(this.slime);
+    if (this.settings.shake) this.shake = 0.35;
+    this.popup(this.slime.root.position.clone().setY(2.4), `-${Math.round(dmg)}`, 'hurt');
     if (this.slimeHp <= 0) this.respawn();
   }
 
@@ -348,7 +368,9 @@ export class Game {
     this.slimeHp = this.stats.hpMax;
     for (const e of [...this.enemies]) this.removeEnemy(e);
     this.slime.root.position.set(0, 0, 0);
+    this.prevPos.set(0, 0, 0);
     this.target = null;
+    this.dashT = 0;
     this.ui.toast('Слизень потерял сознание, но быстро встал на ноги!');
   }
 
@@ -363,7 +385,7 @@ export class Game {
       this.stats = derive(this.state);
       this.slimeHp = this.stats.hpMax;
       this.spawnRing(this.slime.root.position, 0x7af0ff, 1, 8, 0.6);
-      this.ui.popup(this.slime.root.position.clone().setY(3.5), 'LEVEL UP!', 'levelup');
+      this.popup(this.slime.root.position.clone().setY(3.5), 'LEVEL UP!', 'levelup');
       this.ui.toast(`Уровень ${this.state.level}! HP восстановлено`);
     }
   }
@@ -375,19 +397,11 @@ export class Game {
     if (this.attackTimer > 0 || this.slimeHp <= 0) return;
 
     const sp = this.slime.root.position;
-    let best = null;
-    let bestD = ATTACK_RANGE;
-    for (const e of this.enemies) {
-      const d = Math.hypot(e.pos.x - sp.x, e.pos.z - sp.z);
-      if (d < bestD) {
-        bestD = d;
-        best = e;
-      }
-    }
+    const best = this.nearestEnemy(sp, ATTACK_RANGE);
     if (!best) return;
 
     this.attackTimer = this.stats.attackInterval;
-    this.slime.squash = 1;
+    slimeSquash(this.slime, 1);
     this.spawnRing(sp, 0x9dfcff, 0.5, 3.6, 0.22);
     const crit = Math.random() < 0.12;
     this.hitEnemy(best, Math.round(this.stats.dmg * (crit ? 2 : 1)), crit);
@@ -446,7 +460,7 @@ export class Game {
     if (gained > 0) {
       const add = gained * this.stats.goldMult;
       this.state.gold += add;
-      this.ui.popup(sp.clone().setY(2.6), `+${Math.round(add)}`, 'gold');
+      this.popup(sp.clone().setY(2.6), `+${Math.round(add)}`, 'gold');
     }
   }
 
@@ -478,6 +492,14 @@ export class Game {
   }
 
   updateEffects(dt) {
+    // капли с желе при быстром движении
+    this.dropTimer -= dt;
+    if (this.slimeMoving && this.stats && this.vel.lengthSq() > 25 && this.dropTimer <= 0) {
+      this.dropTimer = 0.08;
+      const p = this.slime.root.position;
+      this.spawnBurst(new THREE.Vector3(p.x, 0.15, p.z), 0x3ee58f, 1, 1.2);
+    }
+
     for (const p of this.particles) {
       p.vel.y -= 18 * dt;
       p.mesh.position.addScaledVector(p.vel, dt);
@@ -490,10 +512,11 @@ export class Game {
       p.life -= dt;
       p.mesh.scale.setScalar(Math.max(0.01, p.life / p.max));
     }
-    const deadP = this.particles.filter((p) => p.life <= 0);
-    for (const p of deadP) {
-      this.scene.remove(p.mesh);
-      p.mesh.material.dispose();
+    for (const p of this.particles) {
+      if (p.life <= 0) {
+        this.scene.remove(p.mesh);
+        p.mesh.material.dispose();
+      }
     }
     this.particles = this.particles.filter((p) => p.life > 0);
 
@@ -503,43 +526,16 @@ export class Game {
       r.mesh.scale.setScalar(r.startR + (r.endR - r.startR) * t);
       r.mesh.material.opacity = Math.max(0, r.life / r.max) * 0.9;
     }
-    const deadR = this.rings.filter((r) => r.life <= 0);
-    for (const r of deadR) {
-      this.scene.remove(r.mesh);
-      r.mesh.material.dispose();
+    for (const r of this.rings) {
+      if (r.life <= 0) {
+        this.scene.remove(r.mesh);
+        r.mesh.material.dispose();
+      }
     }
     this.rings = this.rings.filter((r) => r.life > 0);
   }
 
-  // ---------- визуал слизня ----------
-
   updateSlimeVisual(dt) {
-    const s = this.slime;
-    const t = this.time;
-    s.squash *= Math.exp(-dt * 10);
-    s.flash = Math.max(0, s.flash - dt * 3);
-
-    // живое желе: вершины немного колышутся
-    const attr = s.geo.attributes.position;
-    for (let i = 0; i < attr.count; i++) {
-      const i3 = i * 3;
-      const bx = s.base[i3];
-      const by = s.base[i3 + 1];
-      const bz = s.base[i3 + 2];
-      const w = 1 + 0.04 * Math.sin(t * 4.5 + by * 4 + bx * 2.5);
-      attr.setXYZ(i, bx * w, by * (1 + 0.03 * Math.cos(t * 4.5 + bx * 3)), bz * w);
-    }
-    attr.needsUpdate = true;
-    s.geo.computeVertexNormals();
-
-    // дыхание, ходьба и сжатие при ударе
-    const breath = Math.sin(t * 3) * 0.03;
-    const run = this.slimeMoving ? Math.sin(t * 14) * 0.04 : 0;
-    const sy = 1 + breath + run - s.squash * 0.25;
-    const sxz = 1 - breath * 0.5 - run * 0.5 + s.squash * 0.18;
-    s.pivot.scale.set(sxz, sy, sxz);
-
-    // красная вспышка при получении урона
-    s.mat.emissive.setRGB(0.1 + s.flash * 0.8, 0.42 - s.flash * 0.3, 0.22);
+    updateSlime(this.slime, dt, this.time, this.vel);
   }
 }

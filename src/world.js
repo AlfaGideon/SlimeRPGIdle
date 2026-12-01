@@ -1,6 +1,25 @@
 import * as THREE from 'three';
 
-// Процедурная текстура травы: несколько оттенков и цветочки.
+// Бесконечный мир: земля следует за слизнем, декорации генерируются чанками.
+const CHUNK = 40;          // размер чанка по X/Z
+const LOAD_RADIUS = 2;     // сколько чанков вокруг слизня загружено (5x5)
+const UNLOAD_RADIUS = 3;
+const GROUND_SIZE = 600;   // ground-плоскость, ближний туман прячет край
+const GROUND_TILE = 20;    // размер одного тайла текстуры в мире
+
+// Детерминированный генератор по координатам чанка: мир одинаков при каждом заходе.
+function rngFor(cx, cz) {
+  let h = (cx * 374761393 + cz * 668265263) | 0;
+  h = (h ^ (h >>> 13)) * 1274126177;
+  let s = (h ^ (h >>> 16)) >>> 0 || 1;
+  return () => {
+    s ^= s << 13;
+    s ^= s >>> 17;
+    s ^= s << 5;
+    return (s >>> 0) / 4294967296;
+  };
+}
+
 function grassTexture() {
   const size = 512;
   const c = document.createElement('canvas');
@@ -9,12 +28,10 @@ function grassTexture() {
   g.fillStyle = '#5aa846';
   g.fillRect(0, 0, size, size);
   for (let i = 0; i < 1600; i++) {
-    const x = Math.random() * size;
-    const y = Math.random() * size;
     const r = 2 + Math.random() * 12;
     g.fillStyle = Math.random() < 0.5 ? 'rgba(160,226,96,0.20)' : 'rgba(34,104,40,0.20)';
     g.beginPath();
-    g.arc(x, y, r, 0, Math.PI * 2);
+    g.arc(Math.random() * size, Math.random() * size, r, 0, Math.PI * 2);
     g.fill();
   }
   const flowers = ['#ffd6e7', '#fff3a3', '#ffffff', '#c9b6ff'];
@@ -27,18 +44,17 @@ function grassTexture() {
   const tex = new THREE.CanvasTexture(c);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(40, 40);
+  tex.repeat.set(GROUND_SIZE / GROUND_TILE, GROUND_SIZE / GROUND_TILE);
   tex.anisotropy = 8;
   return tex;
 }
 
-// Возвращает объект мира: свет, тени, декорации. update() двигает солнце за слизнем.
 export function createWorld(scene) {
   const skyColor = 0xa7dcff;
   scene.background = new THREE.Color(skyColor);
-  scene.fog = new THREE.Fog(skyColor, 70, 190);
+  scene.fog = new THREE.Fog(skyColor, 60, 150);
 
-  const hemi = new THREE.HemisphereLight(0xe6f6ff, 0x4a7a2e, 1.15);
+  const hemi = new THREE.HemisphereLight(0xe6f6ff, 0x4a7a2e, 1.1);
   scene.add(hemi);
 
   const sun = new THREE.DirectionalLight(0xfff1d6, 2.4);
@@ -50,28 +66,14 @@ export function createWorld(scene) {
   scene.add(sun);
   scene.add(sun.target);
 
-  // Земля
-  const ground = new THREE.Mesh(
-    new THREE.CircleGeometry(160, 72),
-    new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 })
-  );
+  // Земля: большая плоскость, которая перецентровывается кратно размеру тайла
+  const groundMat = new THREE.MeshStandardMaterial({ map: grassTexture(), roughness: 0.95 });
+  const ground = new THREE.Mesh(new THREE.PlaneGeometry(GROUND_SIZE, GROUND_SIZE), groundMat);
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
 
-  // Светящееся кольцо на арене — заметный ориентир, подсвечивается bloom'ом
-  const ringMat = new THREE.MeshStandardMaterial({
-    color: 0x7af0ff,
-    emissive: 0x7af0ff,
-    emissiveIntensity: 1.4,
-    roughness: 0.3,
-  });
-  const arena = new THREE.Mesh(new THREE.TorusGeometry(46, 0.35, 8, 120), ringMat);
-  arena.rotation.x = Math.PI / 2;
-  arena.position.y = 0.2;
-  scene.add(arena);
-
-  // Общие геометрии и материалы для декораций
+  // Общие геометрии и материалы декораций
   const trunkGeo = new THREE.CylinderGeometry(0.25, 0.38, 2.2, 7);
   trunkGeo.translate(0, 1.1, 0);
   const crownGeo = new THREE.IcosahedronGeometry(1.5, 1);
@@ -80,73 +82,106 @@ export function createWorld(scene) {
   const crownMats = [0x2f9e4f, 0x3fb35c, 0x27843f, 0x58c46b].map(
     (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, flatShading: true })
   );
-
   const rockGeo = new THREE.DodecahedronGeometry(0.6, 0);
   const rockMat = new THREE.MeshStandardMaterial({ color: 0x8c9097, roughness: 0.9, flatShading: true });
   const bushGeo = new THREE.IcosahedronGeometry(0.7, 0);
   const bushMat = new THREE.MeshStandardMaterial({ color: 0x2b7d3c, roughness: 0.8, flatShading: true });
-
-  const rand = (a, b) => a + Math.random() * (b - a);
-
-  // Деревья по кольцу за пределами арены
-  for (let i = 0; i < 140; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = rand(54, 120);
-    const tree = new THREE.Group();
-    const trunk = new THREE.Mesh(trunkGeo, trunkMat);
-    trunk.castShadow = true;
-    tree.add(trunk);
-    const crown = new THREE.Mesh(crownGeo, crownMats[Math.floor(Math.random() * crownMats.length)]);
-    crown.castShadow = true;
-    tree.add(crown);
-    const s = rand(0.8, 1.5);
-    tree.scale.setScalar(s);
-    tree.rotation.y = Math.random() * Math.PI * 2;
-    tree.position.set(Math.cos(a) * r, 0, Math.sin(a) * r);
-    scene.add(tree);
-  }
-
-  // Камни и кусты на самой арене
-  for (let i = 0; i < 70; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = rand(10, 44);
-    const rock = new THREE.Mesh(rockGeo, rockMat);
-    rock.castShadow = true;
-    rock.scale.set(rand(0.7, 1.4), rand(0.5, 0.9), rand(0.7, 1.4));
-    rock.rotation.set(Math.random() * 3, Math.random() * 3, 0);
-    rock.position.set(Math.cos(a) * r, 0.2, Math.sin(a) * r);
-    scene.add(rock);
-  }
-  for (let i = 0; i < 60; i++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = rand(8, 46);
-    const bush = new THREE.Mesh(bushGeo, bushMat);
-    bush.castShadow = true;
-    bush.scale.setScalar(rand(0.8, 1.4));
-    bush.position.set(Math.cos(a) * r, 0.45, Math.sin(a) * r);
-    scene.add(bush);
-  }
-
-  // Облака над миром
-  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
   const cloudGeo = new THREE.SphereGeometry(1, 10, 8);
-  for (let i = 0; i < 14; i++) {
-    const cloud = new THREE.Group();
-    const parts = 3 + Math.floor(Math.random() * 3);
-    for (let p = 0; p < parts; p++) {
-      const puff = new THREE.Mesh(cloudGeo, cloudMat);
-      puff.position.set(rand(-3, 3), rand(-0.5, 0.8), rand(-1.5, 1.5));
-      puff.scale.set(rand(2, 3.5), rand(1.2, 1.8), rand(2, 3));
-      cloud.add(puff);
+  const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, flatShading: true });
+
+  // Генерация одного чанка: список мешей, которые потом удаляются вместе с ним
+  function buildChunk(cx, cz) {
+    const rand = rngFor(cx, cz);
+    const r = (a, b) => a + rand() * (b - a);
+    const group = new THREE.Group();
+    const ox = cx * CHUNK;
+    const oz = cz * CHUNK;
+
+    const trees = 2 + Math.floor(rand() * 3);
+    for (let i = 0; i < trees; i++) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+      trunk.castShadow = true;
+      tree.add(trunk);
+      const crown = new THREE.Mesh(crownGeo, crownMats[Math.floor(rand() * crownMats.length)]);
+      crown.castShadow = true;
+      tree.add(crown);
+      tree.scale.setScalar(r(0.8, 1.5));
+      tree.rotation.y = rand() * Math.PI * 2;
+      tree.position.set(ox + r(0, CHUNK), 0, oz + r(0, CHUNK));
+      group.add(tree);
     }
-    const a = Math.random() * Math.PI * 2;
-    const r = rand(60, 150);
-    cloud.position.set(Math.cos(a) * r, rand(38, 50), Math.sin(a) * r);
-    scene.add(cloud);
+    const rocks = 2 + Math.floor(rand() * 4);
+    for (let i = 0; i < rocks; i++) {
+      const rock = new THREE.Mesh(rockGeo, rockMat);
+      rock.castShadow = true;
+      rock.scale.set(r(0.7, 1.4), r(0.5, 0.9), r(0.7, 1.4));
+      rock.rotation.set(rand() * 3, rand() * 3, 0);
+      rock.position.set(ox + r(0, CHUNK), 0.2, oz + r(0, CHUNK));
+      group.add(rock);
+    }
+    const bushes = 2 + Math.floor(rand() * 4);
+    for (let i = 0; i < bushes; i++) {
+      const bush = new THREE.Mesh(bushGeo, bushMat);
+      bush.castShadow = true;
+      bush.scale.setScalar(r(0.8, 1.4));
+      bush.position.set(ox + r(0, CHUNK), 0.45, oz + r(0, CHUNK));
+      group.add(bush);
+    }
+    if (rand() < 0.5) {
+      const cloud = new THREE.Group();
+      const parts = 3 + Math.floor(rand() * 3);
+      for (let p = 0; p < parts; p++) {
+        const puff = new THREE.Mesh(cloudGeo, cloudMat);
+        puff.position.set(r(-3, 3), r(-0.5, 0.8), r(-1.5, 1.5));
+        puff.scale.set(r(2, 3.5), r(1.2, 1.8), r(2, 3));
+        cloud.add(puff);
+      }
+      cloud.position.set(ox + r(0, CHUNK), r(38, 50), oz + r(0, CHUNK));
+      group.add(cloud);
+    }
+    scene.add(group);
+    return group;
   }
+
+  const chunks = new Map(); // "cx,cz" -> group
+
+  function streamChunks(target) {
+    const pcx = Math.floor(target.x / CHUNK);
+    const pcz = Math.floor(target.z / CHUNK);
+    let built = 0;
+    for (let dx = -LOAD_RADIUS; dx <= LOAD_RADIUS; dx++) {
+      for (let dz = -LOAD_RADIUS; dz <= LOAD_RADIUS; dz++) {
+        const cx = pcx + dx;
+        const cz = pcz + dz;
+        const key = `${cx},${cz}`;
+        if (!chunks.has(key) && built < 2) { // не больше двух чанков за кадр
+          chunks.set(key, buildChunk(cx, cz));
+          built++;
+        }
+      }
+    }
+    for (const [key, group] of chunks) {
+      const [cx, cz] = key.split(',').map(Number);
+      if (Math.abs(cx - pcx) > UNLOAD_RADIUS || Math.abs(cz - pcz) > UNLOAD_RADIUS) {
+        scene.remove(group);
+        group.traverse((o) => {
+          if (o.isMesh && o.material && o.material.isMaterial && !sharedMats.has(o.material)) o.material.dispose();
+        });
+        chunks.delete(key);
+      }
+    }
+  }
+  const sharedMats = new Set([trunkMat, rockMat, bushMat, cloudMat, groundMat, ...crownMats]);
 
   return {
     update(target) {
+      // земля следует за слизнем, перецентровка кратна тайлу — текстура не «плывёт»
+      ground.position.x = Math.round(target.x / GROUND_TILE) * GROUND_TILE;
+      ground.position.z = Math.round(target.z / GROUND_TILE) * GROUND_TILE;
+      ground.position.y = 0;
+      streamChunks(target);
+
       sun.position.set(target.x - 12, 26, target.z + 10);
       sun.target.position.set(target.x, 0, target.z);
       sun.target.updateMatrixWorld();
