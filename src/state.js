@@ -116,6 +116,40 @@ export function monsterSlots(state) {
   return Math.min(4, MONSTER_SLOTS + (state.levels && state.levels.pack ? 1 : 0));
 }
 
+// Все виды монстров, которые встречаются хоть в одном биоме.
+export const KNOWN_MONSTERS = new Set(BIOME_IDS.flatMap((id) => BIOMES[id].monsters));
+
+// Выбранные виды — один список на всю игру, в порядке выбора.
+// В нём могут быть монстры прошлых биомов: они держат место, пока их не вытеснят.
+export function selectedMonsters(state) {
+  return Array.isArray(state.monsters) ? state.monsters : [];
+}
+
+// Что выбрано в конкретном биоме: охотимся только на местных, чужие ждут своей очереди.
+export function chosenInBiome(state, biomeId) {
+  const biome = BIOMES[biomeId || (state && state.biome)] || BIOMES[BIOME_IDS[0]];
+  const local = selectedMonsters(state).filter((kind) => biome.monsters.includes(kind));
+  return local;
+}
+
+// Переключение вида. Новый встаёт в конец списка, а самый старый уходит первым:
+// так выбор всегда ровно N видов, без запретов «сначала снимите кого-то».
+export function toggleMonster(state, kind) {
+  const slots = monsterSlots(state);
+  const list = selectedMonsters(state);
+  if (list.includes(kind)) {
+    const next = list.filter((m) => m !== kind);
+    if (!next.length) return { ok: false, reason: 'last', monsters: list, dropped: [] };
+    state.monsters = next;
+    return { ok: true, monsters: next, dropped: [] };
+  }
+  const next = [...list, kind];
+  const dropped = [];
+  while (next.length > slots) dropped.push(next.shift());
+  state.monsters = next;
+  return { ok: true, monsters: next, dropped };
+}
+
 // Враги крепнут от уровня монстров; в обмен на это падает темп убийств
 export const monsterHpScale = (lvl) => 1 + (Math.max(1, lvl) - 1) * 0.18;
 export const monsterDmgScale = (lvl) => 1 + (Math.max(1, lvl) - 1) * 0.09;
@@ -303,9 +337,14 @@ export function sanitizeState(data) {
   st.diary = data.diary && typeof data.diary === 'object'
     ? counterMap(data.diary, Object.keys(data.diary).filter((k) => /^[a-z0-9_-]{1,48}$/i.test(k)))
     : {};
+  // Выбор монстров живёт одним списком на все биомы: в нём законно бывают виды прошлых
+  // биомов (они ждут вытеснения), поэтому фильтруем только по «существует ли такой монстр».
   const allowed = BIOMES[st.biome].monsters;
-  const picked = (Array.isArray(data.monsters) ? data.monsters : []).filter((m) => typeof m === 'string' && allowed.includes(m));
-  st.monsters = picked.length ? Array.from(new Set(picked)) : allowed.slice(0, MONSTER_SLOTS);
+  const picked = (Array.isArray(data.monsters) ? data.monsters : [])
+    .filter((m) => typeof m === 'string' && KNOWN_MONSTERS.has(m));
+  st.monsters = picked.length
+    ? Array.from(new Set(picked)).slice(-monsterSlots(st))
+    : allowed.slice(0, MONSTER_SLOTS);
   // скины: только известные id, базовый есть всегда; надет только купленный
   const owned = new Set([DEFAULT_SKIN]);
   for (const id of (Array.isArray(data.skins) ? data.skins : [])) if (isSkin(id)) owned.add(id);

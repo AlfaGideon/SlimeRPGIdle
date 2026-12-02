@@ -285,5 +285,76 @@ check('снаряжение: десять ячеек и предметы про�
   assert.ok(!st.equipped.ring || st.equipped.ring === 'ring', 'надеть можно только существующий предмет');
 });
 
+check('монстры: выбор по цепочке, ровно N видов, без перетекания между биомами', () => {
+  const st = S.newState();
+  const meadow = ['frog', 'slime', 'slimePink', 'goblin', 'wolf', 'bear'];
+  const slots = S.monsterSlots(st);
+  assert.equal(slots, 3, 'без «Липких лап» — три вида');
+
+  // 1) четвёртый вид вытесняет первый выбранный, а не упирается в запрет
+  st.monsters = [];
+  for (const kind of meadow.slice(0, 3)) S.toggleMonster(st, kind);
+  assert.deepEqual(st.monsters, ['frog', 'slime', 'slimePink']);
+  const r = S.toggleMonster(st, 'goblin');
+  assert.equal(r.ok, true, 'четвёртый вид выбирается');
+  assert.deepEqual(r.dropped, ['frog'], 'вытесняется самый первый');
+  assert.deepEqual(st.monsters, ['slime', 'slimePink', 'goblin'], 'порядок сохраняется');
+  assert.equal(st.monsters.length, slots, 'видов всегда ровно N');
+
+  // 2) повторный тап снимает выбор, но последний вид снять нельзя
+  S.toggleMonster(st, 'goblin');
+  assert.ok(!st.monsters.includes('goblin'), 'повторный тап снимает метку');
+  st.monsters = ['frog'];
+  const last = S.toggleMonster(st, 'frog');
+  assert.equal(last.ok, false, 'последний вид не снимается');
+  assert.deepEqual(st.monsters, ['frog']);
+
+  // 3) «Липкие лапы» дают четвёртый слот
+  const pack = S.newState();
+  pack.levels.pack = 1;
+  assert.equal(S.monsterSlots(pack), 4);
+  pack.monsters = [];
+  for (const kind of ['frog', 'slime', 'slimePink', 'goblin']) S.toggleMonster(pack, kind);
+  assert.equal(pack.monsters.length, 4, 'с навыком помещаются четыре');
+  assert.equal(S.toggleMonster(pack, 'wolf').dropped.join(), 'frog', 'пятый вытесняет первый');
+
+  // 4) биомы не перетекают: в новом биоме отмечены только местные виды,
+  //    а первый же выбор там вытесняет самый старый вид прошлого биома
+  const jump = S.newState();
+  jump.monsters = ['frog', 'wolf', 'goblin'];
+  assert.equal(S.chosenInBiome(jump, 'winter').length, 2, 'в зимнем биоме отмечены только местные');
+  assert.equal(S.chosenInBiome(jump, 'meadow').length, 3, 'в луговом выбран все три');
+  assert.equal(S.chosenInBiome({ biome: 'winter', monsters: ['frog'], levels: {} }, 'winter').length, 0,
+    'луговой вид в зимнем биоме не считается выбранным');
+  jump.biome = 'winter';
+  const pick = S.toggleMonster(jump, 'bear');
+  assert.deepEqual(pick.dropped, ['frog'], 'вытесняется первый выбранный — из прошлого биома');
+  assert.deepEqual(jump.monsters, ['wolf', 'goblin', 'bear'], 'теперь в зимнем выбраны три местных');
+  assert.equal(S.chosenInBiome(jump, 'winter').length, 3, 'в новом биоме уже три');
+  assert.equal(jump.monsters.length, S.monsterSlots(jump), 'всего по-прежнему ровно N');
+});
+
+check('монстры: сохранение не теряет выбор других биомов', () => {
+  const raw = { biome: 'winter', monsters: ['frog', 'slime', 'wolf', 'волк-неизвестный', 'wolf'] };
+  const st = S.sanitizeState(raw);
+  assert.deepEqual(st.monsters, ['frog', 'slime', 'wolf'], 'известные виды сохраняются в порядке выбора');
+  assert.ok(!st.monsters.includes('волк-неизвестный'), 'неизвестный вид отбрасывается');
+  // сверх лимита остаются последние выбранные
+  const many = S.sanitizeState({ monsters: ['frog', 'slime', 'slimePink', 'goblin', 'wolf'] });
+  assert.equal(many.monsters.length, 3);
+  assert.deepEqual(many.monsters, ['slimePink', 'goblin', 'wolf']);
+});
+
+check('интерфейс выбора монстров: очередь вместо запрета', () => {
+  const src = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  assert.match(src, /toggleMonster\(st, kind\)/, 'кнопки используют общий переключатель выбора');
+  assert.ok(!/снимите кого-то/.test(src), 'запрета «сначала снимите кого-то» больше нет');
+  assert.match(src, /из прошлых биомов/, 'игрок видит, что часть выбора осталась в прошлом биоме');
+  assert.match(src, /Вытеснен/, 'вытеснение показывается тостом');
+  const state = fs.readFileSync(new URL('../src/state.js', import.meta.url), 'utf8');
+  assert.match(state, /export function toggleMonster/, 'переключатель живёт в состоянии');
+  assert.match(state, /chosenInBiome/, 'в биоме считаются только местные виды');
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);

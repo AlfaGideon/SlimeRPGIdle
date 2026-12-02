@@ -304,6 +304,45 @@ for (const w of ['spear', 'bow', 'staff']) {
   assert(hp0 >= 0, 'hp');
 }
 
+// Выбор монстров: список один на все биомы, при переполнении уходит самый старый,
+// а в новом биоме спавнятся только местные виды.
+{
+  const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const { BIOMES } = await import('../src/biomes.js');
+  const ms = newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' });
+  ms.level = 10;
+  ms.monsters = [];
+  const gm = new Game({
+    scene: new THREE.Scene(), camera, state: ms, ui,
+    settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
+  });
+
+  // три вида: четвёртый не запрещён, а вытесняет первый
+  gm.setMonsters(['frog', 'slimePink', 'goblin']);
+  must(ms.monsters.length === 3, 'ровно три вида без «Липких лап»');
+  gm.setMonsters([...ms.monsters, 'bear']);
+  must(ms.monsters.join() === 'slimePink,goblin,bear', `вытесняется самый первый: ${ms.monsters}`);
+
+  // переход в зимний биом не стирает прошлый выбор и не перетаскивает его в спавн
+  gm.setBiome('winter');
+  must(ms.monsters.join() === 'slimePink,goblin,bear', 'список не обнуляется при смене биома');
+  const poolW = gm.spawnPool();
+  must(poolW.every((k) => BIOMES.winter.monsters.includes(k)), `в зимнем спавнятся только местные: ${poolW}`);
+
+  // новый местный вид вытесняет самый старый (луговой) — выбор идёт по очереди
+  gm.setMonsters([...ms.monsters, 'wolf']);
+  must(ms.monsters.length === 3, 'видов по-прежнему ровно три');
+  must(!ms.monsters.includes('slimePink'), 'первый выбранный снят');
+  must(gm.spawnPool().includes('wolf'), 'новый вид попал в спавн');
+
+  // четыре с «Липкими лапами»
+  ms.levels.pack = 1;
+  gm.setMonsters(['frog', 'wolf', 'goblin', 'bear', 'slime']);
+  must(ms.monsters.length === 4, 'с навыком держим четыре');
+  must(!ms.monsters.includes('frog'), 'пятый вытеснил первый');
+  console.log('монстры: выбор', ms.monsters.join(', '), '· пул', gm.spawnPool().join(', '));
+}
+
 // Редкость монстров: серый → зелёный → жёлтый → синий → розовый → красный.
 // Чем реже класс, тем крепче враг и тем щедрее награда.
 {
