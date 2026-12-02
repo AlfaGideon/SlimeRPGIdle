@@ -22,6 +22,16 @@ MAX_SIDE = 512
 MARGIN = 0.02       # поля вокруг элемента, доля от большей стороны
 
 
+def cut_texture(path: pathlib.Path):
+    """Бесшовная текстура: не режем по содержимому и не добавляем поля — иначе тайл
+    перестанет сходиться. Просто квадрат 512 без прозрачности."""
+    im = Image.open(path).convert("RGB").resize((512, 512), Image.LANCZOS)
+    OUT.mkdir(parents=True, exist_ok=True)
+    dst = OUT / (path.stem + ".png")
+    im.save(dst, optimize=True)
+    print(f"{dst} — {im.size[0]}×{im.size[1]}, текстура (без прозрачности)")
+
+
 def cut(path: pathlib.Path):
     im = Image.open(path).convert("RGBA")
     arr = np.asarray(im).astype(np.float32)
@@ -86,4 +96,7 @@ def cut(path: pathlib.Path):
 
 if __name__ == "__main__":
     for p in sorted(SRC.glob("*.png")):
-        cut(p)
+        if p.stem.startswith("tex_"):
+            cut_texture(p)
+        else:
+            cut(p)
