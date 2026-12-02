@@ -16,6 +16,8 @@ import { createMusic } from './music.js';
 import {
   SAVE_KEY, buy, buySlot, equipItem, loadState, newState, offlineGold, saveState, loadSettings,
   saveSettings,
+  claimDaily,
+  DAILY_MAX_STREAK,
 } from './state.js';
 import { getSlot, getItem } from './equipment.js';
 
@@ -204,6 +206,12 @@ async function startGame({ intro = false } = {}) {
       const hours = Math.min(4, offlineSeconds / 3600).toFixed(1);
       ui.toast(`Слизень охотился ${hours} ч без тебя: +${gain.toLocaleString('ru-RU')} ⚜`);
     }
+  }
+  // дневная добыча: раз в сутки, серия до недели подряд
+  const daily = claimDaily(state);
+  if (daily) {
+    const tail = daily.streak >= DAILY_MAX_STREAK ? ' · неделя подряд!' : ` · серия ${daily.streak} из ${DAILY_MAX_STREAK}`;
+    ui.toast(`Слизень принёс дневную добычу: +${daily.gold.toLocaleString('ru-RU')} ⚜${tail}`);
   }
   game = new Game({ scene, camera, state, ui, settings });
   if (location.search.includes("debug")) window.__game = game; // для тестов

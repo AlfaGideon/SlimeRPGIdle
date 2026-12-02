@@ -83,6 +83,8 @@ export function newState(character = null) {
     diary: {},        // открытые строки дневника: id -> сколько раз попадалась
     slots: { cap: 0, eyes: 0, core: 0, hand: 0, skirt: 0 }, // уровни ячеек снаряжения
     equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
+    lastDaily: 0,     // номер дня (UTC), за который уже забрали дневную добычу
+    dailyStreak: 0,   // сколько дней подряд заходили
   };
 }
 
@@ -176,41 +178,93 @@ export function buy(state, id) {
   return true;
 }
 
+// ---------- проверка сохранения ----------
+// Сейв лежит в localStorage, то есть его можно править руками (и он же приезжает из старых
+// версий игры). Поэтому в состояние попадает только известная форма: числа зажимаются,
+// строки сверяются с известными id, лишние ключи выбрасываются. Иначе один битый сейв
+// роняет интерфейс (NaN в золоте, длины в несуществующем биоме) или подсовывает чужие ключи.
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const UPGRADE_IDS = UPGRADES.map((u) => u.id);
+
+function num(value, fallback = 0, min = 0, max = Number.MAX_SAFE_INTEGER) {
+  const n = typeof value === 'number' ? value : Number(value);
+  if (!Number.isFinite(n)) return fallback;
+  return Math.min(max, Math.max(min, n));
+}
+
+// Только известные ключи из списка, значения — целые >= 0
+function counterMap(source, allowed) {
+  const out = {};
+  if (!source || typeof source !== 'object') return out;
+  for (const key of allowed) {
+    if (BAD_KEYS.has(key)) continue;
+    const n = Math.floor(num(source[key], 0, 0, 1e9));
+    if (n > 0) out[key] = n;
+  }
+  return out;
+}
+
+function knownId(value, table, fallback) {
+  return typeof value === 'string' && Object.prototype.hasOwnProperty.call(table, value) && !BAD_KEYS.has(value)
+    ? value
+    : fallback;
+}
+
+export function sanitizeState(data) {
+  const base = newState();
+  if (!data || typeof data !== 'object') return base;
+  const cls = knownId(data.character && data.character.cls, CLASSES, base.character.cls);
+  const weapon = knownId(data.character && data.character.weapon, WEAPONS, base.character.weapon);
+  const eyes = knownId(data.character && data.character.eyes, EYES, base.character.eyes);
+  const level = Math.floor(num(data.level, 1, 1, 1e4));
+  const st = {
+    ...base,
+    character: { cls, weapon, eyes },
+    gold: Math.floor(num(data.gold, 0, 0, 1e12)),
+    xp: Math.floor(num(data.xp, 0, 0, 1e12)),
+    level,
+    kills: Math.floor(num(data.kills, 0, 0, 1e12)),
+    totalDamage: Math.floor(num(data.totalDamage, 0, 0, 1e15)),
+    playTime: num(data.playTime, 0, 0, 1e12),
+    lastSeen: Math.floor(num(data.lastSeen, Date.now(), 0, Date.now() + 86400000)),
+    levels: {},
+    biome: knownId(data.biome, BIOMES, base.biome),
+    monsterLevel: Math.floor(num(data.monsterLevel, 1, 1, 1e5)),
+    monsterXp: Math.floor(num(data.monsterXp, 0, 0, 1e12)),
+    bestRate: num(data.bestRate, 0, 0, 1e6),
+    materials: migrateMaterials(data.materials && typeof data.materials === 'object' ? data.materials : {}),
+    diary: {},
+    slots: {},
+    equipped: {},
+    lastDaily: Math.floor(num(data.lastDaily, 0, 0, 1e6)),
+    dailyStreak: Math.floor(num(data.dailyStreak, 0, 0, 365)),
+  };
+  for (const id of UPGRADE_IDS) st.levels[id] = Math.floor(num(data.levels && data.levels[id], 0, 0, 1e6));
+  for (const id of SLOT_IDS) st.slots[id] = Math.floor(num(data.slots && data.slots[id], 0, 0, SLOT_MAX));
+  // материалы: только известные id и целые количества
+  st.materials = counterMap(st.materials, Object.keys(st.materials));
+  // дневник — только известные id
+  st.diary = data.diary && typeof data.diary === 'object'
+    ? counterMap(data.diary, Object.keys(data.diary).filter((k) => /^[a-z0-9_-]{1,48}$/i.test(k)))
+    : {};
+  const allowed = BIOMES[st.biome].monsters;
+  const picked = (Array.isArray(data.monsters) ? data.monsters : []).filter((m) => typeof m === 'string' && allowed.includes(m));
+  st.monsters = picked.length ? Array.from(new Set(picked)) : allowed.slice(0, MONSTER_SLOTS);
+  const eq = data.equipped && typeof data.equipped === 'object' ? data.equipped : {};
+  for (const id of SLOT_IDS) {
+    const first = slotItems(getSlot(id))[0];
+    const wanted = eq[id];
+    if (st.slots[id] < 1 || !first) st.equipped[id] = null;
+    else st.equipped[id] = typeof wanted === 'string' && getItem(id, wanted) ? wanted : first.id;
+  }
+  return st;
+}
+
 export function loadState() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
     if (!raw) return null;
-    const data = JSON.parse(raw);
-    const base = newState();
-    const st = {
-      ...base,
-      ...data,
-      character: data.character || base.character,
-      levels: { ...base.levels, ...(data.levels || {}) },
-    };
-    // сохранение могло быть сделано до появления биомов или в удалённом биоме
-    if (!BIOMES[st.biome]) st.biome = BIOME_IDS[0];
-    const allowed = BIOMES[st.biome].monsters;
-    st.monsters = (Array.isArray(st.monsters) ? st.monsters : []).filter((m) => allowed.includes(m));
-    if (!st.monsters.length) st.monsters = allowed.slice(0, MONSTER_SLOTS);
-    // материалы разложены по тирам: старые ключи без тира переезжают в первый
-    st.materials = migrateMaterials(st.materials && typeof st.materials === 'object' ? st.materials : {});
-    st.monsterLevel = Math.max(1, Math.floor(st.monsterLevel) || 1);
-    st.monsterXp = Math.max(0, Number(st.monsterXp) || 0);
-    st.bestRate = Math.max(0, Number(st.bestRate) || 0);
-    st.diary = st.diary && typeof st.diary === 'object' ? st.diary : {};
-    st.slots = st.slots && typeof st.slots === 'object' ? st.slots : {};
-    for (const id of SLOT_IDS) st.slots[id] = Math.max(0, Math.min(SLOT_MAX, Math.floor(st.slots[id]) || 0));
-    // надетое: старые сейвы знали только уровни, поэтому выкованное надеваем по умолчанию
-    const eq = st.equipped && typeof st.equipped === 'object' ? st.equipped : {};
-    st.equipped = {};
-    for (const id of SLOT_IDS) {
-      const first = slotItems(getSlot(id))[0];
-      const wanted = eq[id];
-      if (st.slots[id] < 1 || !first) st.equipped[id] = null;
-      else st.equipped[id] = wanted && getItem(id, wanted) ? wanted : first.id;
-    }
-    return st;
+    return sanitizeState(JSON.parse(raw));
   } catch {
     return null;
   }
@@ -232,6 +286,38 @@ export function offlineGold(state, seconds) {
   return Math.floor(sec * rate);
 }
 
+// ---------- дневная добыча ----------
+// Слизень охотится и без игрока: раз в сутки он приносит «утреннюю» добычу, и чем дольше
+// заходишь подряд, тем она жирнее (до недели). Считается по номеру дня в UTC, поэтому
+// перевод часов на телефоне не даёт лишних наград.
+export const DAILY_BASE = 60;
+export const DAILY_MAX_STREAK = 7;
+
+export const dayIndex = (ts = Date.now()) => Math.floor(ts / 86400000);
+
+// Что дадут за заход сейчас: { available, streak, gold, nextAt }
+export function dailyReward(state, now = Date.now()) {
+  const today = dayIndex(now);
+  const last = Math.max(0, Math.floor(Number(state && state.lastDaily) || 0));
+  const prev = Math.max(0, Math.floor(Number(state && state.dailyStreak) || 0));
+  const nextAt = (today + 1) * 86400000;
+  if (last >= today) return { available: false, streak: prev, gold: 0, nextAt };
+  const streak = last === today - 1 ? Math.min(DAILY_MAX_STREAK, prev + 1) : 1;
+  const level = Math.max(1, Math.floor(Number(state && state.level) || 1));
+  const gold = Math.round(DAILY_BASE * (1 + (level - 1) * 0.2) * (1 + (streak - 1) * 0.35));
+  return { available: true, streak, gold, nextAt };
+}
+
+// Забрать добычу (меняет состояние) — null, если сегодня уже забирали
+export function claimDaily(state, now = Date.now()) {
+  const r = dailyReward(state, now);
+  if (!r.available) return null;
+  state.lastDaily = dayIndex(now);
+  state.dailyStreak = r.streak;
+  state.gold += r.gold;
+  return r;
+}
+
 // ---------- настройки (хранятся отдельно от прогресса) ----------
 
 export const SETTINGS_KEY = 'slime3d-idle-settings-v1';
@@ -251,10 +337,27 @@ export function defaultSettings() {
   };
 }
 
+// Настройки тоже приходят из localStorage: берём только известные ключи и допустимые значения.
+export function sanitizeSettings(raw) {
+  const base = defaultSettings();
+  if (!raw || typeof raw !== 'object') return base;
+  const bool = (v, def) => (typeof v === 'boolean' ? v : def);
+  const vol = Number(raw.musicVolume);
+  return {
+    quality: raw.quality === 'low' || raw.quality === 'high' ? raw.quality : base.quality,
+    shake: bool(raw.shake, base.shake),
+    damageNumbers: bool(raw.damageNumbers, base.damageNumbers),
+    body: raw.body === 'jelly' || raw.body === 'model' ? raw.body : base.body,
+    musicOn: bool(raw.musicOn, base.musicOn),
+    music: ['dawn', 'tavern', 'deep-biome'].includes(raw.music) ? raw.music : base.music,
+    musicVolume: Number.isFinite(vol) ? Math.min(1, Math.max(0, vol)) : base.musicVolume,
+  };
+}
+
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    return { ...defaultSettings(), ...(raw ? JSON.parse(raw) : {}) };
+    return sanitizeSettings(raw ? JSON.parse(raw) : null);
   } catch {
     return defaultSettings();
   }
