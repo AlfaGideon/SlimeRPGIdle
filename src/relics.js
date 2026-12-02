@@ -43,6 +43,11 @@ function matFor(id, look) {
 export function setSlimeRelics(sl, ids = []) {
   if (!sl || !sl.root) return null;
   const want = ids.filter((id) => RELIC_LOOK[id]);
+  if (!want.length) {
+    // ни одной открытой ячейки — осколков нет вовсе
+    disposeSlimeRelics(sl);
+    return null;
+  }
   if (sl.relics && sl.relics.key === want.join('|')) return sl.relics;
   disposeSlimeRelics(sl);
   const group = new THREE.Group();

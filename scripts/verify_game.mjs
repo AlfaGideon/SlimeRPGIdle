@@ -408,6 +408,30 @@ for (const w of ['spear', 'bow', 'staff']) {
   console.log('редкость в игре: серый ×' + (a.maxHp / a.t.hp).toFixed(2) + ' hp · красный ×' + (b.maxHp / b.t.hp).toFixed(2) + ' hp · ◆ за красного', red.gems);
 }
 
+// Реликвии: открытые ячейки-осколки появляются вокруг слизня и живут своей жизнью
+{
+  const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const gs = newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' });
+  gs.level = 25;
+  const gg = new Game({
+    scene: new THREE.Scene(), camera, state: gs, ui,
+    settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
+  });
+  must(!gg.slime.relics, 'без открытых ячеек осколков нет');
+  gs.slots.amulet = 1;
+  gs.slots.shard = 1;
+  gg.syncEquipment();
+  must(gg.slime.relics && gg.slime.relics.list.length === 2, 'два открытых осколка — два кристалла');
+  const r0 = gg.slime.relics.list[0].mesh.rotation.y;
+  for (let i = 0; i < 10; i++) gg.update(1 / 60);
+  must(Math.abs(gg.slime.relics.list[0].mesh.rotation.y - r0) > 0.01, 'осколки вращаются');
+  // закрыли ячейку — осколок исчез
+  gs.slots.shard = 0;
+  gg.syncEquipment();
+  must(gg.slime.relics.list.length === 1, 'снятая ячейка убирает осколок');
+  console.log('реликвии:', gg.slime.relics.list.map((r) => r.id).join(', '));
+}
+
 // Боссы и порядок на поле: раз в BOSS_EVERY побед выходит сильный монстр,
 // за него дают самоцветы, а обычные монстры больше не стоят в одной точке.
 {
