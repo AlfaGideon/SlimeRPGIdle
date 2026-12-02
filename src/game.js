@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
-  derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded,
+  derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded, chosenInBiome,
   BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS,
 } from './state.js';
 import { MONSTERS } from './monsters.js';
@@ -212,21 +212,22 @@ export class Game {
     if (!biome) return false;
     this.biome = id;
     this.state.biome = id;
-    // выбранные монстры должны водиться в новом биоме
+    // Метки прошлого биома не переезжают: здесь выбрано ноль, пока игрок не ткнёт местного.
+    // Сам список не чистим — старые виды уйдут по одному, когда их вытеснят новые.
     const slots = monsterSlots(this.state);
-    const keep = (this.state.monsters || []).filter((m) => biome.monsters.includes(m)).slice(0, slots);
-    this.state.monsters = (keep.length ? keep : biome.monsters.slice(0, slots)).slice(0, slots);
+    if (!(this.state.monsters || []).length) this.state.monsters = biome.monsters.slice(0, slots);
     for (const e of [...this.enemies]) this.removeEnemy(e);
     this.spawnTimer = 0.9;
     return true;
   }
 
   // Каких монстров брать в бой (не больше слотов)
+  // Выбор монстров живёт одним списком: в нём могут быть виды прошлых биомов.
+  // Держим последние выбранные — они и есть актуальные.
   setMonsters(ids) {
-    const biome = getBiome(this.biome);
     const slots = monsterSlots(this.state);
-    const list = [...new Set((ids || []).filter((m) => biome.monsters.includes(m)))].slice(0, slots);
-    this.state.monsters = list.length ? list : biome.monsters.slice(0, slots);
+    const list = [...new Set((ids || []).filter((m) => ENEMY_TYPES[m]))].slice(-slots);
+    this.state.monsters = list.length ? list : getBiome(this.biome).monsters.slice(0, slots);
     return this.state.monsters;
   }
 
@@ -384,7 +385,8 @@ export class Game {
   // Кого зовёт биом: выбранные игроком виды (не больше слотов), иначе весь набор биома
   spawnPool() {
     const biome = getBiome(this.biome);
-    const chosen = (this.state.monsters || []).filter((m) => ENEMY_TYPES[m] && biome.monsters.includes(m));
+    // охотимся только на местных: виды прошлых биомов держат место, но не спавнятся здесь
+    const chosen = chosenInBiome(this.state, this.biome);
     const slots = monsterSlots(this.state);
     const pool = (chosen.length ? chosen : biome.monsters).filter((m) => ENEMY_TYPES[m]).slice(0, slots);
     return pool.length ? pool : ['frog'];

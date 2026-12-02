@@ -1,4 +1,4 @@
-import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY } from './state.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
 import {
@@ -479,16 +479,16 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     if (!st) return;
     const stage = st.biome || BIOME_IDS[0];
     const biome = BIOMES[stage];
-    const chosen = (st.monsters || []).filter((x) => biome.monsters.includes(x));
     const kind = farm.dataset.farm;
-    if (chosen.includes(kind)) return toast(`Уже ловим: ${MONSTERS[kind] ? MONSTERS[kind].title : kind}`);
-    const next = [...chosen, kind];
-    if (next.length > monsterSlots(st)) {
-      return toast(`Одновременно можно выбрать не больше ${monsterSlots(st)} — снимите кого-то в «Кого бить»`);
-    }
-    onMonsters(next);
+    const res = toggleMonster(st, kind);
+    if (!res.ok) return toast(`Уже ловим: ${MONSTERS[kind] ? MONSTERS[kind].title : kind}`);
+    onMonsters(res.monsters);
+    if (res.dropped.length) toast(`Вытеснен ${titleOf(res.dropped[0])} — выбор идёт по очереди`);
     renderBiomes();
   });
+
+  // подпись вида монстра для тостов: id → русское название
+  const titleOf = (kind) => (MONSTERS[kind] ? MONSTERS[kind].title : kind);
 
   const LOCK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.2" fill="currentColor" /><path d="M8.4 10.5V8a3.6 3.6 0 0 1 7.2 0v2.5" fill="none" stroke="currentColor" stroke-width="1.9" /></svg>';
   const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.6l4.6 4.6L19.6 6.7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" /></svg>';
@@ -557,12 +557,10 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       chip.addEventListener('click', () => {
         const st = cur.state;
         if (!st) return;
-        const chosen = (st.monsters || []).filter((x) => biome.monsters.includes(x));
-        const on = chosen.includes(kind);
-        const next = on ? chosen.filter((x) => x !== kind) : [...chosen, kind];
-        if (next.length === 0) return toast('Нужен хотя бы один вид — иначе некого бить');
-        if (next.length > monsterSlots(st)) return toast(`Одновременно можно выбрать не больше ${monsterSlots(st)}`);
-        onMonsters(next);
+        const res = toggleMonster(st, kind);
+        if (!res.ok) return toast('Нужен хотя бы один вид — иначе некого бить');
+        onMonsters(res.monsters);
+        if (res.dropped.length) toast(`Вытеснен ${titleOf(res.dropped[0])} — выбор идёт по очереди`);
         renderBiomes();
       });
       monsterPickEl.appendChild(chip);
@@ -612,8 +610,11 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     // выбранные виды
     const biome = BIOMES[stage] || BIOMES[BIOME_IDS[0]];
-    const chosen = (st.monsters || []).filter((m) => biome.monsters.includes(m));
+    const chosen = chosenInBiome(st, stage);
+    const all = selectedMonsters(st);
+    const elsewhere = all.length - chosen.length;
     const slotsText = `Выбрано <b>${chosen.length}</b> из <b>${slots}</b>`
+      + (elsewhere > 0 ? ` · ещё ${elsewhere} из прошлых биомов — новые вытеснят их по очереди` : '')
       + (slots > MONSTER_SLOTS ? ' · за «Липкие лапы»' : ' · четвёртый слот даёт «Липкие лапы»');
     if (slotsText !== slotsSig) {
       slotsSig = slotsText;
