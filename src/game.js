@@ -11,6 +11,7 @@ import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
 import { rollRarity, rarityStep, RARITY } from './rarity.js';
+import { setSlimeRelics, updateSlimeRelics, activeRelicIds } from './relics.js';
 import { levelGems } from './skins.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
@@ -316,6 +317,7 @@ export class Game {
     this.updateCoins(dt);
     this.updateEffects(dt);
     this.updateSlimeVisual(dt);
+    updateSlimeRelics(this.slime, dt);
     this.shake = Math.max(0, this.shake - dt * 2);
   }
 
@@ -863,6 +865,13 @@ export class Game {
       this.setKey = key;
       // скин сета — это его материал и форма шлема, поэтому он идёт вместе с нагрузкой
       setSlimeItems(this.slime, set, { theme: skin });
+    }
+    // реликвии: осколки вокруг слизня зависят только от того, какие ячейки открыты
+    const relics = activeRelicIds(this.state);
+    const relicKey = relics.join('|');
+    if (relicKey !== this.relicKey) {
+      this.relicKey = relicKey;
+      setSlimeRelics(this.slime, relics);
     }
   }
 

@@ -419,7 +419,8 @@ check('надетое из сохранения превращается в пу
 // 9. Скины предметов остаются иконками в инвентаре
 check('у каждого предмета сета есть картинка-иконка и скин', () => {
   for (const slot of SLOTS) {
-    if (slot.id === 'core') continue;
+    // ядро живёт в шаре, реликвии — кристаллы без картинок: у них нет иконки и скина
+    if (slot.id === 'core' || slot.relic) continue;
     for (const name of [`${slot.id}.png`, `${slot.id}-skin.png`]) {
       const file = new URL(`../public/items/${name}`, import.meta.url);
       assert.ok(fs.existsSync(file), `${slot.id}: ${name} на месте`);

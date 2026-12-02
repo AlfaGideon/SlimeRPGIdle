@@ -5,7 +5,8 @@ import { inflateSync } from 'node:zlib';
 import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
-  SLOTS, SLOT_MAX, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
+  SLOTS, SLOT_MAX, RELIC_SLOTS, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
+  affixStats, slotItemRoll,
   itemArt, itemSkin, equippedCoreArt, equippedCoreSkin, slotItems, getItem, equippedItem,
   itemArtOf, itemSkinOf,
 } from '../src/equipment.js';
@@ -78,16 +79,60 @@ const rich = () => {
 };
 
 // 1. Ячейки на месте, уровни и разблокировка по уровню слизня
-check('пять ячеек, максимум 20 уровней, разблокировка 1/2/4/6/8', () => {
-  assert.equal(SLOTS.length, 5);
-  assert.deepEqual(SLOTS.map((s) => s.id), ['cap', 'eyes', 'core', 'hand', 'skirt']);
+check('десять ячеек: пять частей тела и пять реликвий, разблокировка по уровню', () => {
+  assert.equal(SLOTS.length, 10);
+  assert.deepEqual(SLOTS.map((s) => s.id), ['cap', 'eyes', 'core', 'hand', 'skirt', 'amulet', 'ring', 'talisman', 'totem', 'shard']);
+  const unlocks = [1, 2, 4, 6, 8, 5, 9, 13, 17, 21];
   for (const s of SLOTS) {
-    assert.equal(s.unlock, [1, 2, 4, 6, 8][SLOTS.indexOf(s)], `${s.id}: уровень открытия`);
+    assert.equal(s.unlock, unlocks[SLOTS.indexOf(s)], `${s.id}: уровень открытия`);
     assert.ok(s.perLevel && s.item && s.x >= 0 && s.x <= 100 && s.y >= 0 && s.y <= 100);
+    assert.ok(BIOME_IDS.length >= 4, 'тиров не больше, чем биомов');
   }
   assert.equal(SLOT_MAX, 20);
+  assert.equal(RELIC_SLOTS.length, 5, 'пять реликвий вокруг слизня');
   const fresh = newState();
   for (const s of SLOTS) assert.equal(fresh.slots[s.id], 0, `${s.id} стартует с нуля`);
+});
+
+// 1b. Аффиксы: префикс, суффикс и проклятие считаются одинаково при каждом заходе
+check('аффиксы предметов: детерминированные, с бафами и дебафами', () => {
+  const rolls = SLOTS.map((s) => slotItemRoll(s.id));
+  for (const r of rolls) {
+    assert.ok(r && r.roll && r.roll.rarity, 'у предмета есть класс редкости');
+    const again = slotItemRoll(r.item.id === 'cap' ? 'cap' : SLOTS[rolls.indexOf(r)].id);
+    assert.equal(again.roll.rarity.id, r.roll.rarity.id, 'класс не меняется между вызовами');
+    assert.equal(again.roll.count, r.roll.count, 'число аффиксов не меняется');
+  }
+  // у классов разное число аффиксов: серый — ноль, красный — три
+  const byRarity = {};
+  for (const r of rolls) byRarity[r.roll.rarity.id] = r.roll.count;
+  assert.equal(byRarity.grey, 0);
+  assert.equal(byRarity.green, 1);
+  assert.equal(byRarity.yellow, 2);
+  assert.equal(byRarity.blue, 3);
+  assert.equal(byRarity.red, 3);
+  // дебафф есть только у высшего класса
+  const handRoll = rolls.find((r) => r.item.id === 'hand').roll;
+  assert.ok(handRoll.curse, 'красный предмет расплачивается проклятием');
+  assert.ok(handRoll.curse.value < 0, 'проклятие — это минус');
+});
+
+// 1c. Аффиксы реально меняют характеристики
+check('аффиксы надетых предметов входят в характеристики', () => {
+  const bare = newState();
+  const base = derive(bare);
+  const dress = newState();
+  dress.slots = { cap: 5, eyes: 5, hand: 5, core: 5 };
+  dress.equipped = { cap: 'cap', eyes: 'eyes', hand: 'hand', core: 'core' };
+  const aff = affixStats(dress);
+  const withItems = derive(dress);
+  assert.ok(aff.dmg !== 1 || aff.hpMax !== 1 || aff.armor > 0, 'аффиксы дают хоть что-то');
+  assert.ok(withItems.dmg > base.dmg, 'с предметами урон выше');
+  assert.ok(withItems.crit >= base.crit, 'крит не ниже');
+  // пустые ячейки ничего не дают
+  const empty = affixStats(newState());
+  assert.equal(empty.dmg, 1);
+  assert.equal(empty.armor, 0);
 });
 
 // 2. Тир идёт по биомам: 1-й тир — первый биом, и материалы только его монстров
@@ -295,7 +340,9 @@ check('страница улучшений: вкладки «Снаряжени�
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   const up = html.slice(html.indexOf('id="sheetUpgrades"'), html.indexOf('id="sheetBiomes"'));
   // две вкладки, а не один лист
-  assert.equal((up.match(/class="eq-tab[ "]/g) || []).length, 2, 'внутри улучшений ровно две вкладки');
+  // две вкладки снаряжения/навыков плюс кнопка «Инвентарь» — она не вкладка, а вход в отдельный экран
+  assert.equal((up.match(/class="eq-tab[ \"]/g) || []).length, 3, 'две вкладки и кнопка инвентаря');
+  assert.match(up, /data-open-inventory/, 'кнопка инвентаря открывает отдельный экран');
   assert.ok(/data-eq="gear"/.test(up) && /data-eq="skills"/.test(up), 'вкладки снаряжения и навыков');
   assert.ok(/id="eqGear"/.test(up) && /id="eqSkills"/.test(up), 'у каждой вкладки своя панель');
   assert.ok(/id="upgrades"/.test(up), 'умения остались на второй вкладке');
@@ -324,6 +371,13 @@ check('картинки предметов на месте и с прозрач�
   const root = new URL('../', import.meta.url);
   for (const slot of SLOTS) {
     const art = itemArt(slot);
+    if (slot.relic) {
+      // у реликвий нет PNG: они существуют как объёмные кристаллы вокруг слизня,
+      // а в карточке показывается значок ячейки
+      assert.equal(art, '', `${slot.id}: реликвии не нужна картинка`);
+      assert.ok(slot.icon, `${slot.id}: у реликвии есть значок`);
+      continue;
+    }
     assert.ok(art, `${slot.id}: путь к картинке задан`);
     assert.ok(art.startsWith('./items/'), `${slot.id}: картинка лежит в public/items`);
     const file = new URL(`../public/${art.slice(2)}`, import.meta.url);
@@ -349,8 +403,8 @@ check('картинки предметов на месте и с прозрач�
     const share = solid / (png.width * png.height);
     assert.ok(share > 0.15 && share < 0.8, `${slot.id}: предмет занимает ${(share * 100).toFixed(0)}% кадра`);
   }
-  // у каждого предмета есть непрозрачный скин для ядра-шара
-  for (const slot of SLOTS) {
+  // у каждого предмета есть непрозрачный скин для ядра-шара (у реликвий на тело ничего не натягивается)
+  for (const slot of SLOTS.filter((x) => !x.relic)) {
     const skin = itemSkin(slot);
     assert.equal(skin, `./items/${slot.id}-skin.png`, `${slot.id}: скин рядом с иконкой`);
     const file = new URL(`../public/${skin.slice(2)}`, import.meta.url);
@@ -368,8 +422,9 @@ check('картинки предметов на месте и с прозрач�
   }
 
   // картинки разные, а не одна на всех
-  const uniq = new Set(SLOTS.map((s) => readFileSync(new URL(`../public/${itemArt(s).slice(2)}`, import.meta.url)).subarray(0, 2048).toString('hex')));
-  assert.equal(uniq.size, SLOTS.length, 'у каждой ячейки своя картинка');
+  const artSlots = SLOTS.filter((s) => !s.relic);
+  const uniq = new Set(artSlots.map((s) => readFileSync(new URL(`../public/${itemArt(s).slice(2)}`, import.meta.url)).subarray(0, 2048).toString('hex')));
+  assert.equal(uniq.size, artSlots.length, 'у каждой ячейки с картинкой свой файл');
   assert.ok(existsSync(new URL('../docs/items-sheet.png', import.meta.url)), 'есть общий лист предметов для README');
   void root;
 });
@@ -516,9 +571,13 @@ check('инвентарь знает предметы ячейки и что н�
     const items = slotItems(slot);
     assert.ok(Array.isArray(items) && items.length >= 1, `${slot.id}: в ячейке есть предметы`);
     for (const it of items) {
-      assert.ok(it.id && it.title && it.art, `${slot.id}: у предмета есть id, название и картинка`);
-      assert.equal(itemArtOf(it), `./${it.art}`, `${slot.id}: иконка предмета по общему правилу`);
-      assert.equal(itemSkinOf(it), `./${it.art.replace(/\.png$/, '-skin.png')}`, `${slot.id}: скин рядом`);
+      assert.ok(it.id && it.title, `${slot.id}: у предмета есть id и название`);
+      // у реликвий картинки нет — они объёмные, вместо иконки у них значок ячейки
+      assert.ok(it.art || slot.relic, `${slot.id}: у предмета есть картинка`);
+      if (!slot.relic) {
+        assert.equal(itemArtOf(it), `./${it.art}`, `${slot.id}: иконка предмета по общему правилу`);
+        assert.equal(itemSkinOf(it), `./${it.art.replace(/\.png$/, '-skin.png')}`, `${slot.id}: скин рядом`);
+      }
       const found = getItem(slot.id, it.id);
       assert.ok(found && found.id === it.id && found.art === it.art, `${slot.id}: предмет находится по id`);
     }
@@ -680,5 +739,18 @@ for (const s of SLOTS) {
     + ` · тир3 ${c10.gold}⚜ ${c10.mats.map((m) => `${m.id}×${m.need}`).join('+')}`);
 }
 console.log(`биомы по тирам: ${BIOME_IDS.map((id, i) => `${i + 1}=${BIOMES[id].title}`).join(', ')}`);
+// 19. Экран инвентаря: десять ячеек двумя колонками, пауза вращения и аффиксы в карточке
+check('инвентарь: десять ячеек по краям, пауза вращения, аффиксы в карточке', () => {
+  const src = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
+  assert.match(src, /const LEFT = \['cap', 'eyes', 'core', 'hand', 'skirt'\]/, 'слева части тела');
+  assert.match(src, /const RIGHT = RELIC_SLOTS/, 'справа реликвии');
+  assert.match(src, /\[14, 33, 52, 71, 90\]/, 'пять уровней высоты: ячейки не наезжают на фигурку');
+  assert.match(src, /invSpin/, 'есть кнопка паузы вращения');
+  assert.match(src, /setSpin/, 'пауза управляет вращением подиума');
+  assert.match(src, /data-open-inventory/, 'инвентарь открывается кнопкой');
+  assert.match(src, /affixLines/, 'в карточке показываются аффиксы');
+  assert.match(src, /matTitle/, 'материалы в цене подписаны по-русски');
+});
+
 for (const name of ok) console.log(`ok: ${name}`);
 console.log(`OK: снаряжение — ${ok.length} проверок пройдено`);

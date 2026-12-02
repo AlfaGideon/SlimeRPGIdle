@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { createSlime, updateSlime, setWeapon, slimePoke, slimeAttackAnim, slimeSquash, slimeGrab, slimeDragTo, slimeRelease, setSlimeCore, setSlimeItems } from './slime.js';
+import { setSlimeRelics, updateSlimeRelics } from './relics.js';
 
 // Подиум выбора облика: каменный постамент с рунами, на нём слизень, которого можно крутить и тыкать.
 const CLASS_COLOR = { guard: 'blue', hunter: 'amber', mage: 'violet' };
@@ -205,6 +206,8 @@ export function createPodium(canvas, renderer, options = {}) {
       hand: loadout.hand || '',
       skirt: loadout.skirt || '',
     }, { theme: loadout.skin || 'chocolate' });
+    // реликвии-осколки летают вокруг и на подиуме тоже
+    setSlimeRelics(podium.sl, loadout.relics || []);
   }
   podium.setLoadout = (loadout = {}) => {
     podium.loadout = loadout;
@@ -309,6 +312,7 @@ export function createPodium(canvas, renderer, options = {}) {
     }
     runes.rotation.z += dt * 0.18;
     updateSlime(sl, dt, podium.t, ZERO);
+    updateSlimeRelics(sl, dt);
     // тело деформируется каждый кадр: нижняя точка тела, руки и оружия не уходит ниже поверхности подиума
     // высота только по телу и юбке, абсолютно (раньше += копил ошибку и слизень зависал над подиумом)
     sl.root.position.y = 0;
