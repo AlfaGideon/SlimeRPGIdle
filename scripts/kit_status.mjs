@@ -49,6 +49,10 @@ const items = PLAN.items.map((it, order) => {
 const missing = items.filter((it) => !it.exists);
 const done = items.filter((it) => it.exists);
 const spare = done.filter((it) => !it.wired);
+// v2 — по новому стандарту (docs/ui-kit/README.md), v1 — старый кит до реестра
+const v2 = items.filter((it) => it.v === 2);
+const v2done = v2.filter((it) => it.exists);
+const legacy = items.filter((it) => it.v === 1);
 
 // партии: сначала приоритет 0, внутри — порядок из плана; по 10 штук
 const ordered = [...items].sort((a, b) => (a.p - b.p) || (a.order - b.order));
@@ -118,10 +122,12 @@ if (arg === '--json') {
     if (it.exists) g.have += 1;
     byGroup.set(it.group, g);
   }
-  console.log(`UI-кит: ${done.length} из ${items.length} нарисовано, ${missing.length} в плане.`);
+  console.log(`Новый стандарт (v2): ${v2done.length} из ${v2.length} нарисовано, `
+    + `${v2.length - v2done.length} в плане.`);
+  console.log(`Старый кит (v1, до реестра): ${legacy.length} элементов — стоят на экранах и ждут замены.`);
   console.log(`Партий по ${BATCH}: ${batches.length}. Следующая — `
     + `${batches.findIndex((b) => b.some((it) => !it.exists)) + 1}.`);
-  console.log(`Подключено: ${done.length - spare.length}. В запасе (нарисовано, но пока без места): ${spare.length}.`);
+  console.log(`В запасе (нарисовано, но пока без места): ${spare.length}.`);
   console.log('\nпо группам:');
   for (const [g, v] of [...byGroup].sort((a, b) => b[1].total - a[1].total)) {
     console.log(`  ${g.padEnd(10)} ${String(v.have).padStart(3)} / ${String(v.total).padEnd(3)}`);
@@ -138,9 +144,12 @@ function writePlan() {
   lines.push('Файл собран скриптом `node scripts/kit_status.mjs --write` из `docs/ui-kit/kit.json`.');
   lines.push('Руками не править: меняем `kit.json`, потом пересобираем.');
   lines.push('');
-  lines.push(`Всего элементов: **${items.length}**. Нарисовано: **${done.length}** `
-    + `(из них подключено ${done.length - spare.length}, в запасе ${spare.length}). `
-    + `Осталось: **${missing.length}** — это ${batches.length} партий по ${BATCH}.`);
+  lines.push(`**По новому стандарту (v2): нарисовано ${v2done.length} из ${v2.length}**, `
+    + `осталось ${v2.length - v2done.length} — это ${Math.ceil((v2.length - v2done.length) / BATCH)} партий `
+    + `по ${BATCH}.`);
+  lines.push('');
+  lines.push(`Старый кит (v1, нарисован до реестра): ${legacy.length} элементов. Они стоят на экранах, `
+    + `но в очереди на замену: новые элементы рисуем только по стандарту и по старым PNG не сверяем.`);
   lines.push('');
   lines.push('Стандарт генерации и пайплайн — `docs/ui-kit/README.md`.');
   lines.push('');
@@ -152,8 +161,9 @@ function writePlan() {
     lines.push('|---|---|---|---|---|---|---|');
     for (const it of b) {
       const status = it.exists ? (it.wired ? 'подключён' : 'в запасе') : 'нужно';
+      const ver = it.v === 2 ? 'v2' : 'v1';
       lines.push(`| \`${it.id}\` | ${it.title} | ${it.group} | ${it.subject} | ${it.slice || '—'} `
-        + `| ${it.use || 'в запас'} | ${status} |`);
+        + `| ${it.use || 'в запас'} | ${ver} · ${status} |`);
     }
     lines.push('');
   }

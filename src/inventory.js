@@ -14,8 +14,10 @@ const RIGHT = RELIC_SLOTS;
 
 // Две дуги-скобки по краям сцены: концы подгибаются к центру, середина отходит к краю.
 // Так ячейки читаются как «(» и «)» вокруг фигурки и не лезут на неё.
+// Экран во весь рост: дуга идёт от шапки до нижней карточки, середина прижата к краю,
+// концы подгибаются к фигуре — ячейки читаются как «(» и «)» вокруг слизня.
 const ARC_LEFT = [
-  { x: 27, y: 15 }, { x: 13, y: 29 }, { x: 7, y: 50 }, { x: 13, y: 71 }, { x: 27, y: 85 },
+  { x: 26, y: 26 }, { x: 14, y: 38 }, { x: 8, y: 50 }, { x: 14, y: 62 }, { x: 26, y: 74 },
 ];
 const ARC_RIGHT = ARC_LEFT.map(({ x, y }) => ({ x: 100 - x, y }));
 
@@ -96,6 +98,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       cardEl.classList.add('hidden');
       actionBtn.classList.add('hidden');
       upgradeBtn.classList.add('hidden');
+      root.classList.remove('picked');
       if (hintEl) hintEl.classList.remove('hidden');
       return;
     }
@@ -133,6 +136,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     : `<p class="inv-next">Следующий уровень: <b>${fmt(cost.gold)} ⚜</b>${mats ? ` и ${mats}` : ''}</p>`}
     `;
     cardEl.classList.remove('hidden');
+    root.classList.add('picked');
     if (hintEl) hintEl.classList.add('hidden');
 
     actionBtn.classList.remove('hidden');

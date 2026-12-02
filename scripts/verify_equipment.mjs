@@ -361,7 +361,9 @@ check('раздел снаряжения убран, снаряжение жив
   assert.match(inv, /onUpgrade/, 'улучшение уходит наружу');
   assert.match(inv, /onEquip/, 'надевание уходит наружу');
   assert.match(ui, /renderSkins/, 'скины сета рисуются в инвентаре');
-  assert.ok(/\.inv-cell/.test(css) && /\.inv-panel/.test(css), 'у инвентаря свои стили');
+  assert.ok(/\.inv-cell/.test(css) && /\.inv-stage/.test(css), 'у инвентаря свои стили');
+  assert.match(css, /\.inv-stage \{[^}]*position: absolute/, 'сцена инвентаря на весь экран');
+  assert.match(inv, /classList\.add\('picked'\)/, 'открытая карточка отодвигает сцену');
 });
 
 // 11. У каждого предмета есть своя картинка: PNG с прозрачностью, чтобы надевать на слизня

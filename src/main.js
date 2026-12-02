@@ -258,13 +258,16 @@ canvas.addEventListener('pointerdown', (e) => {
 
 // ---------- инвентарь: свой подиум, десять ячеек, пауза вращения ----------
 const invCanvas = document.getElementById('invCanvas');
+const invStageEl = document.getElementById('invStage');
 let invPodium = null;
 let invRenderer = null;
 let inventoryOpen = false;
 
 function invSize() {
   if (!invPodium || !invCanvas) return;
-  const r = invCanvas.getBoundingClientRect();
+  // размер берём у сцены, а не у canvas: когда открыта карточка, сцену уменьшает
+  // transform, и rect канвы вернул бы уже уменьшенный размер (картинка стала бы мыльной)
+  const r = (invStageEl || invCanvas).getBoundingClientRect();
   const w = Math.max(1, Math.round(r.width));
   const h = Math.max(1, Math.round(r.height));
   invRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
@@ -277,9 +280,10 @@ function invPodiumReady() {
   invRenderer = new THREE.WebGLRenderer({ canvas: invCanvas, antialias: highQuality, alpha: true });
   invRenderer.setClearColor(0x000000, 0);
   invPodium = createPodium(invCanvas, invRenderer, { body: settings.body || 'model', background: false });
-  // кадр инвентаря: фигурка по центру и мельче, чем на экране выбора, а постамент
-  // целиком влезает в кадр — так видно картину биома вокруг, а не только тёмный круг
-  invPodium.setFraming({ y: 4.6, z: 10.4, lookY: 1.55, fov: 30, fovPortrait: 32, offset: 0.02 });
+  // Кадр инвентаря: сцена теперь во весь экран и вертикальная, поэтому камера дальше —
+  // слизень по центру и занимает примерно треть высоты, постамент уходит за края,
+  // как настоящая сцена, а вокруг остаётся картина биома.
+  invPodium.setFraming({ y: 4.2, z: 14, lookY: 1.55, fov: 26, fovPortrait: 28, offset: 0.03 });
   const look = state && state.character ? state.character : { cls: 'guard', weapon: 'sword', eyes: 'forest' };
   invPodium.setLook(look.cls, look.weapon, look.eyes);
   return invPodium;

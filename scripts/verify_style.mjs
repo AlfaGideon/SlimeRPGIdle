@@ -86,21 +86,29 @@ check('инвентарь: две дуги ячеек по краям, карт�
   assert.match(css, /\.inv-bar\s*\{/, 'есть панель кнопок');
   assert.match(css, /\.inv-round\.paused/, 'у паузы вращения есть состояние');
   // экран использует общие токены, а не свою палитру
-  assert.match(html, /class="inv-panel frame"/, 'панель на рамке кита');
-  assert.match(css, /\.frame[^{]*\{[^}]*var\(--k-parch-1\)/, 'рамка кита — на общем пергаменте');
+  // сцена на весь экран, а периметр раздела держит рама кита
+  assert.match(html, /class="inv-frame"/, 'у раздела есть рама по периметру');
+  assert.match(css, /\.inv-frame \{[^}]*stage_frame\.png/, 'периметр — рама кита');
+  assert.match(css, /\.inv-card \{[^}]*frame_thin\.png/, 'карточка предмета — тонкая рама кита');
   assert.match(css, /\.inv-btn\s*\{[^}]*ui\/kit\/btn_primary\.png/, 'кнопки — золотая кнопка кита');
 });
 
 check('новые экраны собраны из UI-кита, а не нарисованы заново', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   // каждое окно-оверлей несёт рамку кита: углы corner*.png на классе .frame
-  for (const id of ['sheet', 'inventory', 'toast']) {
-    const tag = (html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`)) || [''])[0];
-    const near = html.slice(html.indexOf(`id="${id}"`), html.indexOf(`id="${id}"`) + 500);
-    assert.ok(/\bframe\b/.test(tag) || /class="[^"]*\bframe\b/.test(near), `окно #${id} собрано на рамке кита`);
+  // или своя рама (у инвентаря она на весь периметр)
+  const windows = [['sheet', 'id="inventory"'], ['inventory', 'id="popups"'], ['toast', null]];
+  for (const [id, endMark] of windows) {
+    const start = html.indexOf(`id="${id}"`);
+    assert.ok(start > 0, `окно #${id} есть в разметке`);
+    const chunk = endMark
+      ? html.slice(start, html.indexOf(endMark, start))
+      : html.slice(start, start + 300);
+    assert.ok(/class="[^"]*\bframe\b/.test(chunk), `окно #${id} собрано на рамке кита`);
   }
+
   // сцена инвентаря не рисует свои детали: ячейка, уровень, кнопки — PNG кита
-  const invBlock = css.slice(css.indexOf('/* Инвентарь'), css.length);
+  const invBlock = css.slice(css.indexOf('/* ===== Инвентарь'), css.length);
   for (const png of ['slot_frame', 'level_badge', 'btn_primary', 'btn_pause', 'btn_play']) {
     assert.ok(invBlock.includes(`ui/kit/${png}.png`), `в инвентаре используется ${png}.png из кита`);
   }
@@ -120,7 +128,7 @@ check('нижнее меню, полоски HP/XP и рама сцены — т
   }
   assert.match(css, /\.hud-medal \{[^}]*dock_slot\.png/, 'гнездо кнопок — из кита');
   assert.match(css, /\.hud-bar::after[^{]*\{[^}]*bar_frame\.png/, 'полоска HP/XP в оправе кита');
-  assert.match(css, /\.inv-stage \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
+  assert.match(css, /\.inv-frame \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
 });
 
 check('все картинки кита, на которые ссылаются стили, лежат на месте', () => {
