@@ -208,28 +208,6 @@
    "v": 2
   },
   {
-   "id": "scroll_track",
-   "title": "Желоб прокрутки",
-   "group": "прокрутка",
-   "subject": "vertical scroll track of dark leather with gilded caps at both ends, transparent middle",
-   "use": "прокрутка списков",
-   "slice": "12% 20%",
-   "shape": "tall",
-   "p": 0,
-   "v": 2
-  },
-  {
-   "id": "scroll_thumb",
-   "title": "Ползунок прокрутки",
-   "group": "прокрутка",
-   "subject": "vertical ornate scroll thumb, gilded with a small gem in the middle",
-   "use": "прокрутка списков",
-   "slice": "14% 14%",
-   "shape": "tall",
-   "p": 0,
-   "v": 2
-  },
-  {
    "id": "btn_primary_lg",
    "title": "Большая кнопка",
    "group": "кнопки",
@@ -1790,6 +1768,50 @@
    "shape": "wide",
    "p": 0,
    "v": 1
+  },
+  {
+   "id": "scroll_track_tile",
+   "title": "Желоб прокрутки (плитка)",
+   "group": "прокрутка",
+   "subject": "vertical seamless tile of a scrollbar groove: narrow dark leather channel with two thin antique-gold rails, no end caps, repeatable top to bottom",
+   "use": "желоб прокрутки: тянется за счёт центральной полосы",
+   "slice": "",
+   "shape": "tall",
+   "p": 0,
+   "v": 2
+  },
+  {
+   "id": "scroll_track_cap",
+   "title": "Торец желоба",
+   "group": "прокрутка",
+   "subject": "small wide ornate end cap for the top of a vertical scrollbar groove, fan-shaped scroll motif pointing down, two rivets, flat top edge",
+   "use": "торец желоба сверху (снизу — поворот на 180°)",
+   "slice": "",
+   "shape": "wide",
+   "p": 0,
+   "v": 2
+  },
+  {
+   "id": "scroll_thumb_tile",
+   "title": "Ползунок (плитка)",
+   "group": "прокрутка",
+   "subject": "vertical seamless tile of a scrollbar grip: plain antique-gold bar with gold edges, no ridges, no gem, repeatable top to bottom",
+   "use": "ползунок: середина, которая тянется",
+   "slice": "",
+   "shape": "tall",
+   "p": 0,
+   "v": 2
+  },
+  {
+   "id": "scroll_thumb_cap",
+   "title": "Торец ползунка",
+   "group": "прокрутка",
+   "subject": "small wide rounded gilded end cap of a scrollbar grip, bright bevel and a tiny rivet, flat bottom edge",
+   "use": "торцы ползунка",
+   "slice": "",
+   "shape": "wide",
+   "p": 0,
+   "v": 2
   }
  ],
  "note": "v — версия стандарта: 2 = нарисовано по docs/ui-kit/README.md, 1 = старый кит до реестра (на экранах, в очереди на замену). Стиль новых элементов сверяем только со стандартом, а не со старыми PNG."

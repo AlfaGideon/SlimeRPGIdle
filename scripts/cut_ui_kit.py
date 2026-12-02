@@ -19,6 +19,11 @@ from PIL import Image, ImageFilter
 SRC = pathlib.Path("ui-src")
 OUT = pathlib.Path("src/ui/kit")
 MAX_SIDE = 512
+# какие вертикальные полосы оставить от плитки прокрутки (доля высоты)
+TILE_BAND = {
+    "scroll_track_tile": (0.06, 0.60),   # выше нижнего навершия
+    "scroll_thumb_tile": (0.335, 0.435),  # гладкая полоса рукояти: без рёбер, камня и торцов
+}
 MARGIN = 0.02       # поля вокруг элемента, доля от большей стороны
 
 
@@ -80,11 +85,24 @@ def cut(path: pathlib.Path):
     canvas = canvas.crop(canvas.getbbox())
     canvas.thumbnail((MAX_SIDE, MAX_SIDE), Image.LANCZOS)
 
+    # плитки прокрутки: оставляем только однородную середину, без нарисованных торцов,
+    # иначе при растяжении в полоску лезут завитушки
+    band = TILE_BAND.get(path.stem)
+    if band:
+        w0, h0 = canvas.size
+        canvas = canvas.crop((0, int(h0 * band[0]), w0, int(h0 * band[1])))
+
     OUT.mkdir(parents=True, exist_ok=True)
     dst = OUT / (path.stem + ".png")
     canvas.save(dst, optimize=True)
     print(f"{dst} — {canvas.size[0]}×{canvas.size[1]}, "
           f"ключ #{int(key[0]):02x}{int(key[1]):02x}{int(key[2]):02x}")
+
+    # торцы прокрутки: нижний — это верхний, повёрнутый на 180°
+    if path.stem.endswith("_cap"):
+        flip = canvas.rotate(180, expand=True)
+        flip.save(OUT / (path.stem + "_flip.png"), optimize=True)
+        print(OUT / (path.stem + "_flip.png"), flip.size)
 
     if path.stem == "corner":
         # угловой орнамент для остальных трёх углов рамки: повороты без искажения

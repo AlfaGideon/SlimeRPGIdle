@@ -1662,11 +1662,22 @@ html, body {
 
 
 /* ===== UI-кит: отдельные элементы из src/ui/kit (вырезаны из сгенерированных картинок) ===== */
-/* прокрутка: желоб и гнутый золотой ползунок из кита (Firefox — через scrollbar-color) */
-* { scrollbar-width: thin; scrollbar-color: #8c6324 transparent; }
-*::-webkit-scrollbar { width: 12px; height: 12px; }
-*::-webkit-scrollbar-track { background: url("./ui/kit/scroll_track.png") center / 100% 100% no-repeat; }
-*::-webkit-scrollbar-thumb { background: url("./ui/kit/scroll_thumb.png") center / 100% 100% no-repeat; }
+/* Прокрутка из кита: навершия сверху и снизу фиксированные, середина — однородная
+   плитка. Поэтому длинный список не растягивает золотые завитушки на торцах. */
+* { scrollbar-width: thin; scrollbar-color: #e8c15a rgba(29, 16, 8, 0.55); }
+*::-webkit-scrollbar { width: 16px; height: 16px; }
+*::-webkit-scrollbar-track {
+  background:
+    url("./ui/kit/scroll_track_cap.png") top center / 100% 16px no-repeat,
+    url("./ui/kit/scroll_track_cap_flip.png") bottom center / 100% 16px no-repeat,
+    url("./ui/kit/scroll_track_tile.png") center / 100% 100% no-repeat;
+}
+*::-webkit-scrollbar-thumb {
+  background:
+    url("./ui/kit/scroll_thumb_cap.png") top center / 100% 14px no-repeat,
+    url("./ui/kit/scroll_thumb_cap_flip.png") bottom center / 100% 14px no-repeat,
+    url("./ui/kit/scroll_thumb_tile.png") center / 100% 100% no-repeat;
+}
 *::-webkit-scrollbar-corner { background: transparent; }
 
 /* угловые орнаменты на пергаментных панелях: 4 угла, без растяжения */
@@ -2659,3 +2670,26 @@ html, body {
 .inv-skins .skin-card { min-width: 132px; }
 
 .eq-tab-inv { margin-left: auto; }
+
+
+/* ===== Кнопки кита партии 2: 9-slice, чтобы длинная кнопка не растягивала узор ===== */
+.btn-main {
+  border: 12px solid transparent;
+  border-image: url("./ui/kit/btn_primary_lg.png") 30% 6% stretch;
+  background: none;
+  padding: 10px;
+}
+.inv-btn {
+  border: 8px solid transparent;
+  border-image: url("./ui/kit/btn_small.png") 34% 8% stretch;
+  background: none;
+  color: var(--parch-light);
+  text-shadow: 0 1px 3px rgba(29, 16, 8, 0.95);
+}
+#invAction { border-image-source: url("./ui/kit/btn_secondary.png"); }
+.eq-tab-inv {
+  border: 6px solid transparent;
+  border-image: url("./ui/kit/btn_ghost.png") 26% 6% stretch;
+  background: none;
+  color: var(--wood);
+}

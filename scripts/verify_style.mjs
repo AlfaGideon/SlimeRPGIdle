@@ -131,6 +131,19 @@ check('нижнее меню, полоски HP/XP и рама сцены — т
   assert.match(css, /\.inv-frame \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
 });
 
+check('прокрутка и кнопки не растягивают PNG целиком', () => {
+  // полоса прокрутки: навершия фиксированные, середина — отдельная однородная плитка
+  assert.match(css, /\*::-webkit-scrollbar-track \{[^}]*scroll_track_cap\.png[^}]*scroll_track_cap_flip\.png[^}]*scroll_track_tile\.png/,
+    'желоб: торец + плитка + торец');
+  assert.match(css, /\*::-webkit-scrollbar-thumb \{[^}]*scroll_thumb_cap\.png[^}]*scroll_thumb_cap_flip\.png[^}]*scroll_thumb_tile\.png/,
+    'ползунок: торец + плитка + торец');
+  // кнопки кита — тоже 9-slice, а не растянутая картинка целиком
+  assert.match(css, /\.btn-main \{[^}]*border-image: url\("\.\/ui\/kit\/btn_primary_lg\.png"\)/,
+    'главная кнопка — 9-slice из кита');
+  assert.match(css, /\.inv-btn \{[^}]*border-image: url\("\.\/ui\/kit\/btn_small\.png"\)/,
+    'кнопки инвентаря — 9-slice из кита');
+});
+
 check('все картинки кита, на которые ссылаются стили, лежат на месте', () => {
   const used = new Set([...css.matchAll(/\.\/ui\/kit\/([a-z_]+)\.png/g)].map((m) => m[1]));
   assert.ok(used.size >= 15, `элементов кита подключено: ${used.size}`);
@@ -146,7 +159,8 @@ check('все картинки кита, на которые ссылаются 
   const plan = JSON.parse(fs.readFileSync('docs/ui-kit/kit.json', 'utf8'));
   const planned = new Set(plan.items.map((it) => it.id));
   const files = fs.readdirSync('src/ui/kit').filter((f) => f.endsWith('.png')).map((f) => f.replace(/\.png$/, ''));
-  const unplanned = files.filter((n) => !planned.has(n) && !n.startsWith('corner_'));
+  const unplanned = files.filter((n) => !planned.has(n)
+    && !n.startsWith('corner_') && !n.endsWith('_flip'));
   assert.deepEqual(unplanned, [], `нарисовано вне реестра кит-плана: ${unplanned.join(', ')}`);
   // элемент, который уже стоит на экране, обязан быть и подключён, и в реестре
   const onScreen = files.filter((n) => used.has(n));
