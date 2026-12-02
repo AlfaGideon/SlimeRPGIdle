@@ -300,15 +300,18 @@ const COMBOS = {
     },
   ],
   // лук: рука выносит его вперёд на натяжении и чуть отдаёт назад после выстрела
+  // Лук держит правая рука. На замахе она выносит его вперёд, перед лицом, и слегка
+  // разворачивает — тетиву тянет левая псевдоподия через грудь, как у лучника.
   bow: [{
     dur: 0.5,
     keys: [
-      [0.0, -0.95, -0.25, 0.35, 0, 0, 0],
-      // на натяжении лук поднят к центру груди: вторая рука тянет тетиву рядом с телом,
-      // а не через всё тело к вытянутой в сторону руке
-      [0.2, -0.58, 0.02, 0.58, 0.08, 0, 0],
-      [0.27, -0.62, -0.02, 0.5, 0.02, 0, 0],
-      [0.5, -0.95, -0.25, 0.35, 0, 0, 0],
+      // покой: лук в правой руке, отведён вбок
+      [0.0, 1.0, -0.25, 0.35, 0, 0, 0, 1],
+      // натяжение: кисть прижимается к телу и выносит лук вперёд, перед лицом
+      [0.2, 0.3, 0.3, 1.45, 0.08, 0, 0, 0.25],
+      // спуск: лук чуть отдаёт назад
+      [0.27, 0.36, 0.24, 1.32, 0.02, 0, 0, 0.25],
+      [0.5, 1.0, -0.25, 0.35, 0, 0, 0, 1],
     ],
   }],
 };
@@ -318,7 +321,8 @@ const IDLE_POSE = {
   sword: [0.95, -0.2, 0.35, 0, 0, -0.08],
   spear: [0.9, -0.35, 0.3, 1.25, 0, 0],
   staff: [0.95, -0.4, 0.3, 0.12, 0, 0],
-  bow: [-0.95, -0.25, 0.35, 0, 0, 0],
+  // лук всегда в правой руке: левая нужна тетиве, её тянет вторая псевдоподия
+  bow: [1.0, -0.25, 0.35, 0, 0, 0],
 };
 
 // Позы покоя: оружие не висит в одном положении. Слизень его покачивает,
@@ -344,11 +348,11 @@ const IDLE_VARIANTS = {
     [0.95, -0.1, 0.42, -0.1, 0, 0.1],   // поднял и наклонил, орб ближе к лицу
     [0.92, -0.55, 0.36, -0.05, 0, 0.08],// опёрся о землю
   ],
-  // лук всегда в левой руке: тетиву тянет поза, второй псевдоподии у модели нет
+  // лук всегда в правой руке: кисть выносит его то выше, то вперёд, но не перехватывает
   bow: [
-    [-0.95, -0.25, 0.35, 0, 0, 0],
-    [-0.9, -0.05, 0.45, 0.15, 0, 0.06],
-    [-0.92, -0.45, 0.4, -0.15, 0, -0.06],
+    [1.0, -0.25, 0.35, 0, 0, 0],
+    [0.98, -0.05, 0.45, 0.15, 0, 0.06],
+    [1.0, -0.45, 0.4, -0.15, 0, -0.06],
   ],
 };
 
@@ -494,8 +498,12 @@ export function updateWeaponRig(sl, dt, t) {
 
   // цель позы: в покое — своя поза с покачиванием, в атаке — ключевые кадры
   let target;
+  let reachGoal = 1;
   if (attacking) {
-    target = samplePose(combo.keys, elapsed);
+    const raw = samplePose(combo.keys, elapsed);
+    // 7-е число позы — прижатие кисти к телу, остальное — сама поза
+    reachGoal = raw.length > 6 ? raw[6] : 1;
+    target = raw.slice(0, 6);
     s.idleWait = Math.max(s.idleWait, 0.7); // сразу после удара рука не перехватывает оружие
   } else {
     const variants = IDLE_VARIANTS[kind] || [IDLE_POSE[kind] || IDLE_POSE.sword];
@@ -509,7 +517,7 @@ export function updateWeaponRig(sl, dt, t) {
       s.idleWait = 2.6 + Math.random() * 3.2;
       s.idleMove = 0.9; // секунды, за которые рука переводит оружие в новую позу
     }
-    target = [...(variants[s.idleIdx % variants.length] || variants[0])];
+    target = [...(variants[s.idleIdx % variants.length] || variants[0])].slice(0, 6);
     target[1] += Math.sin(t * 2.2) * 0.03;                 // дыхание
     target[3] += Math.sin(t * 1.9) * 0.05;                 // оружие покачивается
     target[4] += Math.sin(t * 1.35 + 1) * 0.07;            // и слегка гуляет в сторону
@@ -528,6 +536,7 @@ export function updateWeaponRig(sl, dt, t) {
   const tau = attacking ? 0.055 : (s.idleMove > 0 ? 0.3 : 0.14);
   const k = 1 - Math.exp(-dt / tau);
   for (let i = 0; i < 6; i++) s.pose[i] += (target[i] - s.pose[i]) * k;
+  s.reach = s.reach == null ? reachGoal : s.reach + (reachGoal - s.reach) * k;
 
   // Поворот всего оружия к цели. Цель хранится мировым углом: тело доворачивается
   // к монстру само, и оружие должно остаться наведённым, а не уехать вместе с телом.
@@ -552,7 +561,11 @@ export function updateWeaponRig(sl, dt, t) {
   // бок считаем прямо из позы: она уже сглажена, поэтому кисть и рука переезжают синхронно
   s.side = THREE.MathUtils.clamp(px / 0.5, -1, 1);
   const swap = 1 - Math.abs(s.side); // 1 — оружие ровно посередине перехвата
-  const handPos = new THREE.Vector3(hx + s.side * sl.handReach, hy + swap * 0.6, hz + swap * 1.2);
+  // 7-е число в позе — во сколько раз кисть прижата к телу (у лука на замахе — вплотную,
+  // чтобы он оказался перед лицом, а не сбоку)
+  const reachK = s.reach == null ? 1 : s.reach;
+  const reach = sl.handReach * reachK;
+  const handPos = new THREE.Vector3(hx + s.side * reach, hy + swap * 0.6, hz + swap * 1.2);
   sl.hand.position.copy(handPos);
   sl.hand.rotation.set(rx, ry, rz);
   // пролог «оружие в камне»: игра сама ведёт кисть к рукояти
@@ -594,9 +607,9 @@ export function updateWeaponRig(sl, dt, t) {
   if (kind === 'bow' && sl.bowString) {
     const tt = elapsed;
     const release = attacking && tt > 0.25;
-    const pull = attacking ? Math.min(1, Math.max(0, (tt - 0.02) / 0.22)) : 0;
+    const pull = attacking ? Math.min(1, Math.max(0, (tt - 0.02) / 0.2)) : 0;
     s.draw = release ? 0 : pull;
-    let nockZ = -s.draw * 0.45;
+    let nockZ = -s.draw * 0.4;
     if (release) {
       // после спуска тетива бьёт вперёд и успокаивается
       nockZ = 0.05 * Math.sin(Math.min(1, (tt - 0.25) / 0.25) * Math.PI);
