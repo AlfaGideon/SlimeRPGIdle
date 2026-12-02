@@ -333,37 +333,35 @@ check('миграция сохранения добавляет ячейки', (
   assert.ok(Number.isFinite(d.dmg) && Number.isFinite(d.armor));
 });
 
-// 10. Интерфейс: страница «Улучшения» — две вкладки, слизень на подиуме и инвентарь
-check('страница улучшений: вкладки «Снаряжение» и «Навыки»', () => {
+// 10. Интерфейс: остался один раздел — «Навыки» и кнопка «Инвентарь»; старого «Снаряжения» нет
+check('раздел снаряжения убран, снаряжение живёт в «Инвентаре»', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const inv = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   const up = html.slice(html.indexOf('id="sheetUpgrades"'), html.indexOf('id="sheetBiomes"'));
-  // две вкладки, а не один лист
-  // две вкладки снаряжения/навыков плюс кнопка «Инвентарь» — она не вкладка, а вход в отдельный экран
-  assert.equal((up.match(/class="eq-tab[ \"]/g) || []).length, 3, 'две вкладки и кнопка инвентаря');
-  assert.match(up, /data-open-inventory/, 'кнопка инвентаря открывает отдельный экран');
-  assert.ok(/data-eq="gear"/.test(up) && /data-eq="skills"/.test(up), 'вкладки снаряжения и навыков');
-  assert.ok(/id="eqGear"/.test(up) && /id="eqSkills"/.test(up), 'у каждой вкладки своя панель');
-  assert.ok(/id="upgrades"/.test(up), 'умения остались на второй вкладке');
-  // снаряжение: подиум с настоящей моделью и инвентарь под ним
-  assert.ok(/id="gearCanvas"/.test(up), 'на вкладке снаряжения есть сцена-подиум');
-  assert.ok(/id="gearInv"/.test(up) && /id="gearItems"/.test(up), 'под сценой — инвентарь');
-  assert.ok(/id="gearCats"/.test(up), 'в инвентаре есть категории предметов');
-  // ячеек-кружков на фигуре больше нет
-  assert.ok(!/id="doll"/.test(html) && !/id="slotCard"/.test(html), 'кружков-ячеек на слизне нет');
-  assert.ok(!/\.slot \{/.test(css), 'старые кружки убраны из стилей');
-  // ui.js: тап по детали, категории, надевание
-  assert.ok(/gearPickPart/.test(ui), 'тап по слизню выбирает часть тела');
-  assert.ok(/slotItems\(/.test(ui), 'инвентарь показывает все предметы категории');
-  assert.ok(/data-wear/.test(ui), 'у предмета есть кнопка надеть/снять');
-  assert.ok(/onEquip/.test(ui), 'надевание уходит наружу');
-  assert.ok(/slotCost\(/.test(ui) && /onSlotBuy/.test(ui) && /data-slot-buy/.test(ui),
-    'прокачка ячейки живёт в инвентаре этой же категории');
-  assert.ok(/\.sc-mat\.short/.test(css), 'нехватка материала подсвечена');
-  assert.ok(/\.eq-tabs/.test(css) && /\.eq-cat\.on/.test(css) && /\.eq-item\.worn/.test(css),
-    'у вкладок, выбранной категории и надетого предмета свои стили');
-  assert.equal((css.match(/^\.upgrade \{/gm) || []).length, 1, 'у карточек умений один набор стилей');
+
+  // вкладка «Навыки» и кнопка входа в инвентарь; вкладки «Снаряжение» больше нет
+  assert.equal((up.match(/class="eq-tab[ \"]/g) || []).length, 2, 'одна вкладка и кнопка инвентаря');
+  assert.match(up, /data-eq="skills"/, 'вкладка навыков на месте');
+  assert.ok(!/data-eq="gear"/.test(html), 'вкладки снаряжения больше нет');
+  assert.match(up, /data-open-inventory/, 'инвентарь открывается кнопкой');
+  assert.ok(/id="eqSkills"/.test(up) && /id="upgrades"/.test(up), 'умения на месте');
+  // старой сцены и её инвентаря в разметке нет
+  for (const gone of ['gearCanvas', 'eqGear', 'gearInv', 'gearItems', 'gearCats', 'gearSkinList']) {
+    assert.ok(!html.includes(gone), `${gone} удалён из разметки`);
+    assert.ok(!ui.includes(gone), `${gone} удалён из ui.js`);
+  }
+  // снаряжение: всё в оверлее инвентаря
+  const overlay = html.slice(html.indexOf('id="inventory"'), html.indexOf('id="popups"'));
+  for (const id of ['invCanvas', 'invRing', 'invCard', 'invSkins', 'invSpin', 'invAction', 'invUpgrade']) {
+    assert.ok(overlay.includes(`id="${id}"`), `в инвентаре есть #${id}`);
+  }
+  assert.match(inv, /slotCost\(/, 'цена прокачки — в карточке инвентаря');
+  assert.match(inv, /onUpgrade/, 'улучшение уходит наружу');
+  assert.match(inv, /onEquip/, 'надевание уходит наружу');
+  assert.match(ui, /renderSkins/, 'скины сета рисуются в инвентаре');
+  assert.ok(/\.inv-cell/.test(css) && /\.inv-panel/.test(css), 'у инвентаря свои стили');
 });
 
 // 11. У каждого предмета есть своя картинка: PNG с прозрачностью, чтобы надевать на слизня
@@ -673,25 +671,28 @@ check('слизень на подиуме отдаёт тронутую дета
   assert.ok(/if \(!equipMode\) podium\.drag\.grab/.test(src), 'в снаряжении тело не тянут — только крутят');
   assert.ok(/if \(equipMode\) \{[\s\S]{0,400}onPart\(part\)/.test(src), 'тап сообщает деталь наружу');
 
-  // main.js поднимает второй подиум под вкладкой и передаёт скин ядра из состояния
+  // инвентарь поднимает свой подиум и передаёт ему надетые предметы и скины
   const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
-  assert.ok(/id="gearCanvas"|getElementById\('gearCanvas'\)/.test(main), 'сцена вкладки подключена');
-  assert.ok(/equip: true/.test(main) && /onPart:/.test(main), 'второй подиум в режиме снаряжения');
-  assert.ok(/setLoadout\(/.test(main) && /equippedCoreSkin|coreSkin/.test(main), 'скин надетого ядра идёт на подиум');
-  assert.ok(/state\.character/.test(main) && /setLook\(gearLook\.cls/.test(main),
-    'слизень в снаряжении — тот же облик, что в игре');
+  const inv = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
+  assert.ok(/getElementById\('invCanvas'\)/.test(main), 'сцена инвентаря подключена');
+  assert.ok(/setLoadout\(/.test(main) && /currentLoadout\(\)/.test(main), 'на подиум уходит текущая нагрузка');
+  assert.ok(/state\.character/.test(main) && /setLook\(invPodium|setLook\(p\./.test(main),
+    'слизень в инвентаре — тот же облик, что в игре');
+  assert.match(inv, /coreSkin/, 'скин ядра учитывается в нагрузке инвентаря');
 });
 
 // 22. Материал в цене — ссылка: ведёт в биом своего тира, где его реально роняют
 check('материал из цены ведёт в биом тира и к монстру-источнику', () => {
   const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const inv = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
   const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
   const biomesPane = html.slice(html.indexOf('id="sheetBiomes"'), html.indexOf('id="sheetDiary"'));
   assert.ok(/id="matFocus"/.test(biomesPane) && /id="matFocusBody"/.test(biomesPane),
     'на странице биомов есть подсказка «где добыть»');
   assert.ok(/id="matFocusBack"/.test(biomesPane), 'из подсказки можно вернуться к снаряжению');
-  assert.ok(/data-mat=/.test(ui), 'материал в цене — кнопка-ссылка');
+  assert.ok(/data-mat=/.test(inv), 'материал в цене — кнопка-ссылка (в карточке инвентаря)');
+  assert.ok(/onMaterial/.test(inv), 'переход к материалу уходит наружу');
   assert.ok(/function openMaterial/.test(ui), 'есть переход к материалу');
   assert.ok(/setTab\('biomes', true\)/.test(ui), 'биомы открываются принудительно, лист не закрывается');
   assert.ok(/tierBiome\(/.test(ui) && /parseMatKey\(/.test(ui), 'биом берётся из тира ключа материала');
@@ -744,7 +745,15 @@ check('инвентарь: десять ячеек по краям, пауза �
   const src = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
   assert.match(src, /const LEFT = \['cap', 'eyes', 'core', 'hand', 'skirt'\]/, 'слева части тела');
   assert.match(src, /const RIGHT = RELIC_SLOTS/, 'справа реликвии');
-  assert.match(src, /\[14, 33, 52, 71, 90\]/, 'пять уровней высоты: ячейки не наезжают на фигурку');
+  assert.match(src, /const ARC_LEFT = \[/, 'ячейки стоят дугой-скобкой');
+  assert.match(src, /ARC_RIGHT = ARC_LEFT\.map/, 'правая дуга — зеркало левой');
+  const arcBlock = src.slice(src.indexOf('const ARC_LEFT'), src.indexOf('const ARC_RIGHT'));
+  const arc = [...arcBlock.matchAll(/\{ x: (\d+), y: (\d+) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.equal(arc.length, 5, 'пять точек на дугу');
+  for (const [x, y] of arc) {
+    assert.ok(x <= 30, `ячейка прижата к краю, а не к центру: x=${x}`);
+    assert.ok(y >= 10 && y <= 90, `ячейка не вылезает за сцену: y=${y}`);
+  }
   assert.match(src, /invSpin/, 'есть кнопка паузы вращения');
   assert.match(src, /setSpin/, 'пауза управляет вращением подиума');
   assert.match(src, /data-open-inventory/, 'инвентарь открывается кнопкой');

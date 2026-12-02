@@ -2359,7 +2359,8 @@ html, body {
 }
 
 
-/* Инвентарь: пергаментная панель, слизень на подиуме, десять ячеек по краям */
+/* Инвентарь: пергаментная панель с углами кита, картина биома на сцене,
+   ячейки двумя дугами по краям, кнопки из ui-кита */
 .inv {
   position: fixed;
   inset: 0;
@@ -2367,119 +2368,183 @@ html, body {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: color-mix(in srgb, var(--ink-deep) 82%, transparent);
+  background: color-mix(in srgb, var(--ink-deep) 84%, transparent);
   backdrop-filter: blur(6px);
 }
 .inv.hidden { display: none; }
 .inv-panel {
   position: relative;
-  width: min(520px, 96vw);
-  height: min(860px, 94vh);
+  width: min(560px, 96vw);
+  height: min(880px, 94vh);
   display: flex;
   flex-direction: column;
-  padding: 10px 14px;
+  gap: 8px;
+  padding: 14px 16px 12px;
   border-radius: var(--r-xl);
-  background: var(--parch-grad);
-  border: 1px solid var(--line);
-  box-shadow: 0 18px 40px rgba(29, 16, 8, 0.55), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  border: 2px solid var(--line);
+  box-shadow: 0 18px 44px rgba(29, 16, 8, 0.6);
   color: var(--ink);
 }
 .inv-head {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 4px;
+  gap: 8px;
+  padding-bottom: 10px;
+}
+/* золотая жилка под заголовком — divider из кита, а не border */
+.inv-head::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 0;
+  height: 6px;
+  background: url("./ui/kit/divider.png") center / 100% 100% no-repeat;
+  opacity: 0.8;
+  pointer-events: none;
 }
 .inv-title {
-  font-size: 15px;
-  letter-spacing: 0.08em;
+  font-size: 16px;
+  letter-spacing: 0.1em;
   text-transform: uppercase;
   color: var(--wood);
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.5);
 }
 .inv-x {
-  width: 32px;
-  height: 32px;
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
   border-radius: var(--r-pill);
   cursor: pointer;
-  background: color-mix(in srgb, var(--parch-light) 70%, transparent);
-  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--parch-light) 65%, transparent);
+  border: 2px solid var(--line);
   color: var(--ink);
 }
-.inv-stage { position: relative; flex: 1 1 auto; min-height: 0; border-radius: var(--r-lg); overflow: hidden; }
+.inv-x img { width: 18px; height: 18px; object-fit: contain; }
+
+/* сцена: картина биома + виньетка, поверх — прозрачный canvas подиума */
+.inv-stage {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  border-radius: var(--r-lg);
+  overflow: hidden;
+  border: 2px solid var(--bronze);
+  background-color: var(--wood);
+  background-position: center;
+  background-size: cover;
+  box-shadow: inset 0 0 34px rgba(29, 16, 8, 0.75);
+}
+.inv-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 48%, transparent 44%, rgba(29, 16, 8, 0.55) 100%),
+    linear-gradient(180deg, rgba(29, 16, 8, 0.35), transparent 26%, transparent 74%, rgba(29, 16, 8, 0.4));
+}
 .inv-stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
 .inv-ring { position: absolute; inset: 0; pointer-events: none; }
+
+/* ячейка: рамка слота из ui-кита + свечение цвета класса редкости */
 .inv-cell {
   position: absolute;
   pointer-events: auto;
-  width: 62px;
-  height: 62px;
+  width: 64px;
+  height: 64px;
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: var(--r-lg);
   cursor: pointer;
-  background: color-mix(in srgb, var(--parch-light) 88%, transparent);
-  border: 2px solid var(--c, var(--bronze));
-  box-shadow: 0 2px 6px rgba(29, 16, 8, 0.35), 0 0 12px color-mix(in srgb, var(--c, var(--gold)) 45%, transparent);
+  background: url("./ui/kit/slot_frame.png") center / 100% 100% no-repeat,
+    color-mix(in srgb, var(--ink-deep) 30%, transparent);
+  border: none;
+  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c, var(--gold)) 65%, transparent))
+    drop-shadow(0 3px 6px rgba(29, 16, 8, 0.55));
   transform: translate(-50%, -50%);
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+  transition: transform 0.15s ease, filter 0.15s ease;
 }
-.inv-cell.left { left: 12%; }
-.inv-cell.right { left: 88%; }
-.inv-cell img { width: 78%; height: 78%; object-fit: contain; }
-.inv-glyph { font-size: 26px; line-height: 1; color: var(--c, var(--bronze-deep)); }
-.inv-cell.locked { opacity: 0.5; border-style: dashed; }
-.inv-cell.on { background: color-mix(in srgb, var(--c, var(--gold)) 24%, var(--parch-light)); }
-.inv-cell.sel { transform: translate(-50%, -50%) scale(1.1); box-shadow: 0 0 0 2px var(--ink-deep), 0 0 18px var(--c, var(--gold)); }
+.inv-cell img { width: 74%; height: 74%; object-fit: contain; }
+.inv-glyph { font-size: 26px; line-height: 1; color: var(--c, var(--parch-light)); }
+.inv-cell.locked { opacity: 0.62; filter: grayscale(0.6) brightness(0.8); }
+.inv-cell.on { filter: drop-shadow(0 0 12px var(--c, var(--gold))) drop-shadow(0 3px 6px rgba(29, 16, 8, 0.6)); }
+.inv-cell.sel { transform: translate(-50%, -50%) scale(1.12); }
 .inv-cell:active { transform: translate(-50%, -50%) scale(0.96); }
 .inv-lvl {
   position: absolute;
-  right: -6px;
-  bottom: -6px;
-  min-width: 20px;
-  padding: 1px 5px;
-  border-radius: var(--r-pill);
+  right: -4px;
+  bottom: -4px;
+  min-width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
   font-size: 11px;
   color: var(--parch-light);
-  background: var(--wood);
-  border: 1px solid var(--line);
-}
-.inv-name-mini {
-  position: absolute;
-  left: 50%;
-  top: -15px;
-  transform: translateX(-50%);
-  font-size: 9.5px;
-  font-style: normal;
-  color: var(--wood-light);
-  white-space: nowrap;
+  background: url("./ui/kit/level_badge.png") center / 100% 100% no-repeat;
+  text-shadow: 0 1px 2px rgba(29, 16, 8, 0.9);
 }
 .inv-hint {
   position: absolute;
   left: 50%;
-  bottom: 6px;
+  bottom: 8px;
   transform: translateX(-50%);
   font-size: 11.5px;
-  color: var(--wood);
-  opacity: 0.8;
+  color: var(--parch-light);
+  text-shadow: 0 1px 3px rgba(29, 16, 8, 0.95);
+  opacity: 0.9;
   text-align: center;
-  width: 70%;
+  width: 72%;
 }
+
+/* скин сета — прямо в инвентаре, компактной полосой */
+.inv-skins {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 6px 8px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--parch-light) 60%, transparent);
+  border: 2px solid var(--line);
+  max-height: 20%;
+  overflow: hidden;
+}
+.inv-skins .eq-skins-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.inv-skins .skin-card { min-width: 140px; }
+
 .inv-card {
-  margin-top: 6px;
-  padding: 8px 10px;
-  border-radius: var(--r-lg);
-  background: color-mix(in srgb, var(--parch-light) 78%, transparent);
-  border: 1px solid var(--line);
-  max-height: 34%;
+  position: absolute;
+  left: 14px;
+  right: 14px;
+  bottom: 66px;
+  z-index: 4;
+  padding: 10px 12px;
+  border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--parch-light) 94%, transparent);
+  border: 2px solid var(--line);
+  box-shadow: 0 12px 26px rgba(29, 16, 8, 0.55);
+  max-height: 48%;
   overflow: auto;
+  animation: inv-card-in 0.14s ease-out;
+}
+@keyframes inv-card-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 .inv-card.hidden { display: none; }
 .inv-card-top { display: flex; gap: 10px; align-items: center; }
 .inv-chip {
-  width: 36px;
-  height: 36px;
-  border-radius: var(--r-md);
+  width: 38px;
+  height: 38px;
+  border-radius: var(--r-sm);
   display: grid;
   place-items: center;
   font-size: 19px;
@@ -2499,26 +2564,28 @@ html, body {
 .inv-desc { margin: 4px 0 0; font-size: 11px; color: var(--wood); line-height: 1.35; }
 .inv-next, .inv-lock, .inv-note { margin: 5px 0 0; font-size: 11.5px; color: var(--ink); }
 .inv-lock { color: var(--danger); }
-.inv-bar { display: flex; gap: 8px; margin-top: 6px; }
+
+/* кнопки: пауза вращения и действия — из кита */
+.inv-bar { display: flex; gap: 8px; }
 .inv-btn {
   flex: 1 1 auto;
-  height: 42px;
-  border-radius: var(--r-lg);
+  height: 44px;
   cursor: pointer;
   font-size: 13px;
   font-weight: 600;
   color: var(--ink-deep);
-  background: linear-gradient(180deg, var(--gold-hi), var(--gold));
-  border: 1px solid var(--bronze);
+  background: url("./ui/kit/btn_primary.png") center / 100% 100% no-repeat;
+  border: none;
+  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.55);
 }
 .inv-btn:disabled { opacity: 0.45; cursor: not-allowed; }
-.inv-round {
-  flex: 0 0 46px;
-  font-size: 16px;
-  background: color-mix(in srgb, var(--parch-light) 70%, transparent);
-  color: var(--ink);
-  border: 1px solid var(--line);
-}
-.inv-round.paused { color: var(--danger); border-color: var(--danger); }
 .inv-btn.hidden { display: none; }
+.inv-round {
+  flex: 0 0 48px;
+  height: 44px;
+  cursor: pointer;
+  border: none;
+  background: url("./ui/kit/btn_pause.png") center / 100% 100% no-repeat;
+}
+.inv-round.paused { background-image: url("./ui/kit/btn_play.png"); }
 .eq-tab-inv { margin-left: auto; }

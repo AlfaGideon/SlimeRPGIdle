@@ -410,8 +410,8 @@ check('надетое из сохранения превращается в пу
   const game = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
   assert.ok(/equippedSet\(this\.state\)/.test(game), 'игра берёт сет из состояния');
   assert.ok(/setSlimeItems\(this\.slime/.test(game), 'и надевает его на слизня');
-  const ui = fs.readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
-  assert.ok(/\.\.\.equippedSet\(cur\.state\)/.test(ui), 'подиум получает весь сет');
+  const inv = fs.readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
+  assert.ok(/currentLoadout\(\)/.test(inv) && /cap: on\('cap'\)/.test(inv), 'подиум получает весь сет');
   const podium = fs.readFileSync(new URL('../src/podium.js', import.meta.url), 'utf8');
   assert.ok(/setSlimeItems\(podium\.sl/.test(podium), 'подиум надевает сет');
 });

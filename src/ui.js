@@ -1,10 +1,6 @@
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
-import {
-  SLOTS, SLOT_MAX, slotCost, slotTier, slotBonusText, canAfford, itemArt, getSlot,
-  slotItems, itemArtOf, equippedItem, equippedCoreSkin, equippedSet,
-} from './equipment.js';
 import { PALETTE } from './looks.js';
 import { SKINS, SKIN_IDS, DEFAULT_SKIN } from './skins.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
@@ -189,103 +185,14 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   // ----- снаряжение: слизень на подиуме и инвентарь под ним -----
   // На самом слизне никаких ячеек нет — только надетые предметы. Коснулся части тела
   // (или чипа категории) — открылся инвентарь именно этой категории, там же прокачка.
-  const eqTabs = [...document.querySelectorAll('.eq-tab')];
-  const eqGearEl = $('eqGear');
-  const eqSkillsEl = $('eqSkills');
-  const gearCatsEl = $('gearCats');
-  const gearItemsEl = $('gearItems');
-  const gearInvEl = $('gearInv');
-  const gearInvToggle = $('gearInvToggle');
-  const gearInvCat = $('gearInvCat');
-  const gearHint = $('gearHint');
-  const skinListEl = $('gearSkinList');
-  const skinGemsEl = $('skinGems');
-  const skinNoteEl = $('skinNote');
+  // Скин сета переехал в инвентарь: там же, где снаряжение.
+  const skinListEl = $('invSkins');
+  const skinGemsEl = $('invSkinGems');
+  const skinNoteEl = $('invSkinNote');
 
-  let eqTab = 'gear';
-  let invSlot = 'core';
-  let invOpen = false;
-  let gearSig = '';
-  let gearApi = null;         // управление 3D-превью, приходит из main.js
-
-  const slotTitle = (id) => (getSlot(id) || {}).title || id;
-
-  function attachGear(api) {
-    gearApi = api;
-    if (eqTab === 'gear' && activeTab === 'upgrades') api.setActive(true);
-    syncGearLoadout();
-  }
-
-  function syncGearLoadout() {
-    if (!gearApi || !cur.state) return;
-    gearApi.setLoadout({
-      coreSkin: equippedCoreSkin(cur.state),
-      skin: cur.state.skin || DEFAULT_SKIN,
-      ...equippedSet(cur.state),
-    });
-  }
-
-  // вкладки страницы «Улучшения»: снаряжение и навыки
-  function setEqTab(tab) {
-    eqTab = tab === 'skills' ? 'skills' : 'gear';
-    for (const b of eqTabs) b.classList.toggle('on', b.dataset.eq === eqTab);
-    eqGearEl.classList.toggle('hidden', eqTab !== 'gear');
-    eqSkillsEl.classList.toggle('hidden', eqTab !== 'skills');
-    const show = eqTab === 'gear' && activeTab === 'upgrades';
-    if (gearApi) gearApi.setActive(show);
-    if (show) { gearApi?.resize(); syncGearLoadout(); }
-    if (eqTab === 'gear') renderGear(true);
-  }
-  for (const b of eqTabs) b.addEventListener('click', () => setEqTab(b.dataset.eq));
-
-  // тап по слизню на подиуме: открываем инвентарь этой части
-  function gearPickPart(part) {
-    if (!part) return;
-    invSlot = part;
-    invOpen = true;
-    renderGear(true);
-  }
-
-  gearInvToggle.addEventListener('click', () => {
-    invOpen = !invOpen;
-    gearInvToggle.setAttribute('aria-expanded', invOpen ? 'true' : 'false');
-    renderGear(true);
-  });
-
-  // клик по чипу категории — открыть её предметы, по предмету — надеть/снять
-  gearCatsEl.addEventListener('click', (e) => {
-    const chip = e.target.closest('[data-slot]');
-    if (!chip) return;
-    invSlot = chip.dataset.slot;
-    invOpen = true;
-    renderGear(true);
-  });
-
-  gearItemsEl.addEventListener('click', (e) => {
-    const wear = e.target.closest('[data-wear]');
-    if (wear) {
-      onEquip(wear.dataset.slot, wear.dataset.wear === '' ? null : wear.dataset.wear);
-      renderGear(true);
-      return;
-    }
-    const mat = e.target.closest('[data-mat]');
-    if (mat) {
-      openMaterial(mat.dataset.mat);
-      return;
-    }
-    const buy = e.target.closest('[data-slot-buy]');
-    if (buy && !buy.disabled) {
-      onSlotBuy(buy.dataset.slotBuy);
-      renderGear(true);
-    }
-  });
-
-  // карточка скина: надет / надеть / купить за самоцветы
-  skinListEl.addEventListener('click', (e) => {
+  skinListEl?.addEventListener('click', (e) => {
     const card = e.target.closest('[data-skin]');
-    if (!card) return;
-    onSkin(card.dataset.skin);
-    renderGear(true);
+    if (card) onSkin(card.dataset.skin);
   });
 
   function renderSkins(st) {
@@ -311,96 +218,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
         ? 'Все скины собраны. Самоцветы капают за уровни слизня и за неделю дневной серии.'
         : 'Самоцветы капают за уровни слизня и за неделю дневной серии.';
     }
-  }
-
-  function renderGear(force = false) {
-    const st = cur.state;
-    if (!st) return;
-    st.slots = st.slots || {};
-    st.equipped = st.equipped || {};
-    st.materials = st.materials || {};
-    const lvl = st.level || 1;
-
-    // сигнатура: если ничего не поменялось, разметку не трогаем (иначе мигают картинки)
-    const sig = [invSlot, invOpen ? 1 : 0, ...SLOTS.map((slot) => {
-      const level = st.slots[slot.id] || 0;
-      const item = equippedItem(st, slot.id);
-      const cost = slotCost(slot, level);
-      const mats = cost.mats.map((r) => `${r.key}:${st.materials[r.key] || 0}/${r.need}`).join(',');
-      return `${slot.id}=${level}:${item ? item.id : '-'}:${canAfford(st, slot) ? 1 : 0}:${cost.gold}:${mats}`;
-    }), lvl, `${st.skin || DEFAULT_SKIN}:${(st.skins || []).join(',')}:${st.gems || 0}`].join('|');
-    if (!force && sig === gearSig) return;
-    gearSig = sig;
-
-    renderSkins(st);
-
-    // чипы категорий
-    gearCatsEl.innerHTML = SLOTS.map((slot) => {
-      const level = st.slots[slot.id] || 0;
-      const locked = lvl < slot.unlock;
-      const item = equippedItem(st, slot.id);
-      const name = locked ? `с ${slot.unlock} ур.` : (item ? item.title : 'пусто');
-      return `<button class="eq-cat${slot.id === invSlot ? ' on' : ''}${locked ? ' locked' : ''}"`
-        + ` data-slot="${slot.id}" aria-pressed="${slot.id === invSlot}">`
-        + `<img src="${itemArt(slot)}" alt="" class="eq-cat-ico" draggable="false" />`
-        + `<b>${slot.title}</b><span>${name}</span>`
-        + (level ? `<i class="eq-cat-lvl">${level}</i>` : '')
-        + '</button>';
-    }).join('');
-
-    const slot = getSlot(invSlot) || SLOTS[0];
-    const level = st.slots[slot.id] || 0;
-    const locked = lvl < slot.unlock;
-    const worn = equippedItem(st, slot.id);
-    gearInvCat.textContent = `${slot.title}${level ? ` · ур. ${level}` : ''}`;
-    gearInvEl.classList.toggle('open', invOpen);
-    gearItemsEl.classList.toggle('hidden', !invOpen);
-    gearItemsEl.innerHTML = !invOpen ? '' : renderGearItems(st, slot, level, locked, worn);
-
-    // скин сета — это материал предметов на подиуме: после смены скина превью пересобирается
-    syncGearLoadout();
-
-    const hint = locked
-      ? `${slot.title}: откроется на ${slot.unlock} уровне слизня`
-      : worn
-        ? `Надето: ${worn.title} · ${slot.perLevel.replace('+', '+')} за уровень`
-        : `${slot.title}: пусто — выкуй предмет, чтобы он появился на слизне`;
-    if (gearHint.textContent !== hint) gearHint.textContent = hint;
-  }
-
-  function renderGearItems(st, slot, level, locked, worn) {
-    const items = slotItems(slot);
-    const cost = slotCost(slot, level);
-    const maxed = level >= SLOT_MAX;
-    const afford = !locked && !maxed && canAfford(st, slot);
-    const btn = locked ? `откроется на ${slot.unlock} уровне`
-      : maxed ? 'максимум'
-        : level === 0 ? 'выковать' : 'улучшить';
-    // материал — ссылка: тап уводит в биом своего тира, к монстру, с которого он падает
-    const mats = cost.mats.map((r) => {
-      const have = st.materials[r.key] || 0;
-      return `<button type="button" class="sc-mat link${have >= r.need ? '' : ' short'}"`
-        + ` data-mat="${r.key}" title="Где добыть: ${matTitle(r.key)}">`
-        + `${matIcon(r.key)} ${matTitle(r.key)} <b>${have}/${r.need}</b>`
-        + '<i class="sc-mat-go" aria-hidden="true">›</i></button>';
-    }).join('');
-
-    const rows = items.map((item) => {
-      const isWorn = worn && worn.id === item.id;
-      const owned = level > 0;
-      return `<div class="eq-item${isWorn ? ' worn' : ''}${owned ? '' : ' locked'}">`
-        + `<img class="eq-item-art" src="${itemArtOf(item)}" alt="" draggable="false" />`
-        + `<span class="eq-item-body"><b>${item.title}</b><span>${item.desc}</span></span>`
-        + (owned
-          ? `<button class="eq-wear${isWorn ? ' on' : ''}" data-slot="${slot.id}" data-wear="${isWorn ? '' : item.id}">${isWorn ? 'снять' : 'надеть'}</button>`
-          : '<span class="eq-item-lock">не выковано</span>')
-        + '</div>';
-    }).join('');
-
-    return rows
-      + (locked ? '' : `<div class="eq-cost"><span class="sc-mat${st.gold >= cost.gold ? '' : ' short'}">Золото <b>${fmt(st.gold)}/${fmt(cost.gold)}</b></span>${mats}</div>`)
-      + (locked ? '' : `<button class="sc-buy eq-buy" data-slot-buy="${slot.id}" ${afford ? '' : 'disabled'}>${btn}</button>`)
-      + `<div class="eq-note">${slot.perLevel} за уровень ячейки · тир ${slotTier(level)} · материалы своего тира</div>`;
   }
 
   // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
@@ -464,7 +281,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   matFocusEl.addEventListener('click', (e) => {
     if (e.target.closest('#matFocusBack')) {
       setTab('upgrades');
-      setEqTab('gear');
       return;
     }
     if (e.target.closest('[data-focus-clear]')) {
@@ -726,7 +542,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       activeTab = 'fight';
       sheet.classList.add('hidden');
       sheet.classList.remove('page');
-      if (gearApi) gearApi.setActive(false);
     } else {
       activeTab = tab;
       sheet.classList.remove('hidden');
@@ -735,10 +550,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       if (tab === 'biomes') renderBiomes();
       if (tab === 'diary') renderDiary();
       if (tab === 'profile' && cur.state && cur.stats) renderStats(cur.state, cur.stats);
-      if (tab === 'upgrades') { gearSig = ''; setEqTab(eqTab); }
       for (const [k, el] of Object.entries(panes)) el.classList.toggle('hidden', k !== tab);
-      if (gearApi) gearApi.setActive(tab === 'upgrades' && eqTab === 'gear');
-      if (tab === 'upgrades') gearApi?.resize();
     }
     for (const b of document.querySelectorAll('.tab')) {
       b.classList.toggle('active', b.dataset.tab === activeTab);
@@ -866,7 +678,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     if (activeTab === 'profile') renderStats(state, stats);
     // снаряжение: чипы, инвентарь и что надето на подиуме
-    if (activeTab === 'upgrades') { renderGear(); syncGearLoadout(); }
+    if (activeTab === 'upgrades') renderSkins(state);
     if (activeTab === 'biomes') renderBiomes();
     if (activeTab === 'diary' && Object.keys(state.diary || {}).length !== diarySeen) renderDiary();
   }
@@ -940,5 +752,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, attachGear, gearPickPart, setEqTab, openMaterial };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, renderSkins, openMaterial };
 }
