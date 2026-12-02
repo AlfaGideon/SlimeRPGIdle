@@ -50,7 +50,10 @@ export function createPodium(canvas, renderer, options = {}) {
   const onPart = options.onPart || (() => {});
   const scene = new THREE.Scene();
   const BG = 0x171d26;
-  scene.background = new THREE.Color(BG);
+  // Фон сцены: на экране выбора и на подиуме он свой, в инвентаре — прозрачный,
+  // чтобы сквозь него была видна картина биома.
+  const solidBackground = options.background !== false;
+  if (solidBackground) scene.background = new THREE.Color(BG);
   scene.fog = new THREE.Fog(BG, 14, 34);
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
@@ -280,13 +283,24 @@ export function createPodium(canvas, renderer, options = {}) {
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
+  // Посадка камеры: по умолчанию как на экране выбора, но инвентарю нужен более
+  // «портретный» кадр — фигурка крупнее и снята чуть снизу, без вида сверху.
+  podium.framing = { y: 4.4, z: 9.4, lookY: 1.7, fov: 34, fovPortrait: 40, offset: 0.1 };
+  podium.setFraming = (opts = {}) => {
+    podium.framing = { ...podium.framing, ...opts };
+    camera.position.set(0, podium.framing.y, podium.framing.z);
+    camera.lookAt(0, podium.framing.lookY, 0);
+    if (podium.lastSize) podium.resize(podium.lastSize.w, podium.lastSize.h);
+  };
+
   podium.resize = (w, h) => {
+    podium.lastSize = { w, h };
     camera.aspect = w / h;
     // на узком экране постамент смещаем выше, чтобы карточка выбора не перекрывала его
     const portrait = h > w;
-    camera.fov = portrait ? 40 : 34;
+    camera.fov = portrait ? podium.framing.fovPortrait : podium.framing.fov;
     camera.updateProjectionMatrix();
-    camera.setViewOffset(w, h, 0, portrait ? h * 0.1 : 0, w, h);
+    camera.setViewOffset(w, h, 0, portrait ? h * podium.framing.offset : 0, w, h);
   };
 
   podium.update = (dt) => {

@@ -1,7 +1,7 @@
 // Экран «Инвентарь»: слизень на подиуме посередине, десять ячеек вокруг него.
 //
 // Слева — части тела (шапка, взгляд, ядро, хватка, пояс), справа — реликвии-осколки.
-// Ячейки стоят двумя колонками по краям, поэтому фигурка всегда целиком видна.
+// Ячейки стоят двумя дугами-скобками по краям, поэтому фигурка всегда целиком видна.
 // Внизу — пауза вращения (как на экране создания персонажа) и действия с выбранным предметом.
 
 import { SLOTS, RELIC_SLOTS, getSlot, slotItems, slotCost, canAfford, itemArt, slotItemRoll } from './equipment.js';
@@ -12,7 +12,14 @@ const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
 const LEFT = ['cap', 'eyes', 'core', 'hand', 'skirt'];
 const RIGHT = RELIC_SLOTS;
 
-export function createInventory({ getState, onEquip, onUpgrade, api = {}, notify = () => {} } = {}) {
+// Две дуги-скобки по краям сцены: концы подгибаются к центру, середина отходит к краю.
+// Так ячейки читаются как «(» и «)» вокруг фигурки и не лезут на неё.
+const ARC_LEFT = [
+  { x: 27, y: 15 }, { x: 13, y: 29 }, { x: 7, y: 50 }, { x: 13, y: 71 }, { x: 27, y: 85 },
+];
+const ARC_RIGHT = ARC_LEFT.map(({ x, y }) => ({ x: 100 - x, y }));
+
+export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () => {}, api = {}, notify = () => {} } = {}) {
   const root = document.getElementById('inventory');
   if (!root) return null;
   const ring = document.getElementById('invRing');
@@ -59,12 +66,21 @@ export function createInventory({ getState, onEquip, onUpgrade, api = {}, notify
       side === 'right' ? 'right' : 'left',
     ].filter(Boolean).join(' ');
     const color = roll ? `#${roll.rarity.color.toString(16).padStart(6, '0')}` : '#8a93a5';
-    const top = [14, 33, 52, 71, 90][index] || 52;
-    return `<button class="${cls}" data-slot="${id}" style="--c:${color};top:${top}%" aria-label="${slot.title}">`
+    const pos = (side === 'right' ? ARC_RIGHT : ARC_LEFT)[index] || { x: 50, y: 50 };
+    return `<button class="${cls}" data-slot="${id}" style="--c:${color};left:${pos.x}%;top:${pos.y}%" aria-label="${slot.title}">`
       + `${icon}`
       + `<b class="inv-lvl">${level ? level : '·'}</b>`
-      + `<i class="inv-name-mini">${slot.title}</i>`
       + '</button>';
+  }
+
+  // Фон сцены — картина текущего биома (те же обои, что на карточках биомов).
+  function renderStageBg() {
+    const st = getState();
+    const biome = (st && st.biome) || 'meadow';
+    const stage = document.getElementById('invStage');
+    if (!stage) return;
+    for (const cls of [...stage.classList]) if (cls.startsWith('art-')) stage.classList.remove(cls);
+    stage.classList.add(`art-${biome}`);
   }
 
   function renderRing() {
@@ -95,8 +111,9 @@ export function createInventory({ getState, onEquip, onUpgrade, api = {}, notify
     const title = affixTitle(item ? item.title : slot.title, roll);
     const color = roll ? `#${roll.rarity.color.toString(16).padStart(6, '0')}` : '#8a93a5';
 
+    // материалы в цене — кнопки-ссылки: ведут в биом, где этот трофей падает
     const mats = cost && cost.mats && cost.mats.length
-      ? cost.mats.map((r) => `${r.need} × ${matTitle(r.id)}`).join(' + ')
+      ? cost.mats.map((r) => `<button class="sc-mat link" data-mat="${r.key}">${r.need} × ${matTitle(r.id)}</button>`).join(' + ')
       : '';
 
     cardEl.innerHTML = `
@@ -130,11 +147,19 @@ export function createInventory({ getState, onEquip, onUpgrade, api = {}, notify
   }
 
   function render() {
+    renderStageBg();
     renderRing();
     renderCard();
   }
 
   // ---------- события ----------
+  cardEl.addEventListener('click', (e) => {
+    const mat = e.target.closest('[data-mat]');
+    if (!mat) return;
+    e.stopPropagation();
+    onMaterial(mat.dataset.mat);   // «где добыть этот материал»
+  });
+
   ring.addEventListener('click', (e) => {
     const cell = e.target.closest('.inv-cell');
     if (!cell) return;
@@ -162,8 +187,7 @@ export function createInventory({ getState, onEquip, onUpgrade, api = {}, notify
   spinBtn.addEventListener('click', () => {
     spin = !spin;
     api.setSpin?.(spin);
-    spinBtn.classList.toggle('paused', !spin);
-    spinBtn.textContent = spin ? '⏸' : '▶';
+    spinBtn.classList.toggle('paused', !spin);   // значок рисует PNG кита
     spinBtn.setAttribute('aria-label', spin ? 'Пауза вращения' : 'Запустить вращение');
   });
 

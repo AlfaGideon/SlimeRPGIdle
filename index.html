@@ -93,43 +93,15 @@
         </div>
         <div id="sheetUpgrades" class="pane">
           <div class="eq-tabs" role="tablist">
-            <button class="eq-tab on" data-eq="gear" role="tab">Снаряжение</button>
-            <button class="eq-tab" data-eq="skills" role="tab">Навыки</button>
+            <button class="eq-tab on" data-eq="skills" role="tab">Навыки</button>
             <button class="eq-tab eq-tab-inv" data-open-inventory type="button">Инвентарь</button>
           </div>
 
-          <!-- Снаряжение: слизень на подиуме, на нём надетые предметы, снизу инвентарь -->
-          <div id="eqGear" class="eq-gear">
-            <div class="eq-stage frame-thin">
-              <canvas id="gearCanvas"></canvas>
-              <span class="eq-hint" id="gearHint">Коснись слизня — откроется инвентарь этой части</span>
-            </div>
-            <div class="eq-inv" id="gearInv">
-              <button class="eq-inv-head" id="gearInvToggle" aria-expanded="false">
-                <span class="eq-inv-title">Инвентарь</span>
-                <b class="eq-inv-cat" id="gearInvCat">Ядро</b>
-                <i class="eq-chev"></i>
-              </button>
-              <div class="eq-cats" id="gearCats"></div>
-              <div class="eq-items hidden" id="gearItems"></div>
-            </div>
-            <!-- Скин сета: один материал и одна форма шлема на все предметы сразу -->
-            <div class="eq-skins frame-thin">
-              <div class="eq-skins-head">
-                <span class="eq-skins-title">Скин сета</span>
-                <span class="eq-skins-wallet" title="Самоцветы">
-                  <i class="gem-ico" aria-hidden="true"></i><b id="skinGems">0</b>
-                </span>
-              </div>
-              <div class="eq-skins-list" id="gearSkinList"></div>
-              <p class="eq-note" id="skinNote">Самоцветы капают за уровни слизня и за неделю дневной серии.</p>
-            </div>
-          </div>
+          <!-- Навыки: карточки улучшений -->
+          <div id="eqSkills" class="eq-skills">
 
-          <!-- Навыки: прежние карточки улучшений -->
-          <div id="eqSkills" class="eq-skills hidden">
             <p class="biome-note">Умения покупаются за золото. Ячейки снаряжения и предметы —
-              на вкладке «Снаряжение».</p>
+              в «Инвентаре».</p>
             <div id="upgrades" class="cards"></div>
           </div>
         </div>
@@ -254,22 +226,35 @@
         </div>
       </nav>
 
-      <!-- Инвентарь: слизень на подиуме посередине, десять ячеек вокруг -->
+      <!-- Инвентарь: слизень на подиуме в центре, ячейки двумя дугами по краям, фон биома -->
       <div id="inventory" class="inv hidden" aria-hidden="true">
-        <div class="inv-panel">
+        <div class="inv-panel frame">
           <div class="inv-head">
             <span class="inv-title">Инвентарь</span>
-            <button id="invClose" class="inv-x" aria-label="Закрыть">✕</button>
+            <button id="invClose" class="inv-x" aria-label="Закрыть">
+              <img src="./src/ui/kit/arrow_left.png" alt="" />
+            </button>
           </div>
           <div class="inv-stage" id="invStage">
+            <span class="inv-vignette" aria-hidden="true"></span>
             <canvas id="invCanvas"></canvas>
             <div class="inv-ring" id="invRing"></div>
             <span class="inv-hint" id="invHint">Коснись ячейки — покажу предмет и его аффиксы</span>
           </div>
+          <div class="inv-skins">
+            <div class="eq-skins-head">
+              <span class="eq-skins-title">Скин сета</span>
+              <span class="eq-skins-wallet" title="Самоцветы">
+                <i class="gem-ico" aria-hidden="true"></i><b id="invSkinGems">0</b>
+              </span>
+            </div>
+            <div class="eq-skins-list" id="invSkins"></div>
+            <p class="eq-note" id="invSkinNote">Самоцветы капают за уровни слизня и за неделю дневной серии.</p>
+          </div>
           <div class="inv-card hidden" id="invCard"></div>
           <div class="inv-bar">
-            <button class="inv-btn inv-round" id="invSpin" aria-label="Пауза вращения" title="Пауза вращения">⏸</button>
-            <button class="inv-btn inv-btn-main hidden" id="invAction">Надеть</button>
+            <button class="inv-round" id="invSpin" aria-label="Пауза вращения" title="Пауза вращения"></button>
+            <button class="inv-btn hidden" id="invAction">Надеть</button>
             <button class="inv-btn hidden" id="invUpgrade">Улучшить</button>
           </div>
         </div>

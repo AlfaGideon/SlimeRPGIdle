@@ -54,22 +54,73 @@ check('панели собраны одним набором классов', ()
   assert.ok(sheets >= 1, 'нижние листы на месте');
 });
 
-check('инвентарь: фигурка в центре, десять ячеек по краям, пауза и вращение', () => {
+check('инвентарь: две дуги ячеек по краям, картина биома, пауза и вращение', () => {
   const html = fs.readFileSync('index.html', 'utf8');
+  const inv = fs.readFileSync('src/inventory.js', 'utf8');
   for (const id of ['inventory', 'invStage', 'invCanvas', 'invRing', 'invCard', 'invSpin', 'invAction', 'invUpgrade', 'invClose']) {
     assert.ok(html.includes(`id="${id}"`), `в разметке есть #${id}`);
   }
   assert.ok(/data-open-inventory/.test(html), 'есть кнопка открытия инвентаря');
-  // ячейки стоят двумя колонками по краям — фигурка в середине не перекрыта
-  assert.match(css, /\.inv-cell\.left\s*\{[^}]*left:\s*12%/, 'левая колонка ячеек у края');
-  assert.match(css, /\.inv-cell\.right\s*\{[^}]*left:\s*88%/, 'правая колонка ячеек у края');
-  assert.ok(!/\.inv-cell[^{]*\{[^}]*left:\s*(3[5-9]|4\d|5\d|6[0-5])%/.test(css), 'ячейки не лезут в центр');
+
+  // ячейки стоят двумя дугами-скобками: координаты считает inventory.js, колонок в CSS больше нет
+  assert.match(inv, /const ARC_LEFT = \[/, 'левая дуга описана точками');
+  assert.match(inv, /const ARC_RIGHT = ARC_LEFT\.map/, 'правая дуга — зеркало левой');
+  assert.match(inv, /left:\$\{pos\.x\}%/, 'позиция ячейки берётся из дуги');
+  assert.ok(!/\.inv-cell\.left\s*\{/.test(css) && !/\.inv-cell\.right\s*\{/.test(css), 'двух вертикальных колонок нет');
+  const arcBlock = inv.slice(inv.indexOf('const ARC_LEFT'), inv.indexOf('const ARC_RIGHT'));
+  const arc = [...arcBlock.matchAll(/\{ x: (\d+), y: (\d+) \}/g)].map((m) => [Number(m[1]), Number(m[2])]);
+  assert.equal(arc.length, 5, 'пять точек на дугу');
+  for (const [x, y] of arc) {
+    assert.ok(x <= 30, `ячейка прижата к краю: x=${x}%`);
+    assert.ok(y >= 10 && y <= 90, `ячейка в пределах сцены: y=${y}%`);
+  }
+  // дуга действительно изгибается: середина ближе к краю, чем концы
+  assert.ok(arc[2][0] < arc[0][0] && arc[2][0] < arc[4][0], 'середина дуги выгнута наружу');
+
+  // за подиумом — картина текущего биома, а не пустой фон
+  assert.match(inv, /art-\$\{/, 'сцена получает класс биома');
+  assert.match(css, /\.art-meadow \{[^}]*ui\/biomes\/meadow\.jpg/, 'картина луга лежит в ui/biomes');
+  assert.match(css, /\.inv-stage \{[^}]*background-size: cover/, 'картина растянута на всю сцену');
+
   // пауза вращения и действия с предметом живут внизу панели
   assert.match(css, /\.inv-bar\s*\{/, 'есть панель кнопок');
   assert.match(css, /\.inv-round\.paused/, 'у паузы вращения есть состояние');
   // экран использует общие токены, а не свою палитру
-  assert.match(css, /\.inv-panel\s*\{[^}]*var\(--parch-grad\)/, 'панель на общем пергаменте');
-  assert.match(css, /\.inv-btn\s*\{[^}]*var\(--gold\)/, 'кнопки в общей золотой палитре');
+  assert.match(html, /class="inv-panel frame"/, 'панель на рамке кита');
+  assert.match(css, /\.frame[^{]*\{[^}]*var\(--k-parch-1\)/, 'рамка кита — на общем пергаменте');
+  assert.match(css, /\.inv-btn\s*\{[^}]*ui\/kit\/btn_primary\.png/, 'кнопки — золотая кнопка кита');
+});
+
+check('новые экраны собраны из UI-кита, а не нарисованы заново', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  // каждое окно-оверлей несёт рамку кита: углы corner*.png на классе .frame
+  for (const id of ['sheet', 'inventory', 'toast']) {
+    const tag = (html.match(new RegExp(`<[^>]*id="${id}"[^>]*>`)) || [''])[0];
+    const near = html.slice(html.indexOf(`id="${id}"`), html.indexOf(`id="${id}"`) + 500);
+    assert.ok(/\bframe\b/.test(tag) || /class="[^"]*\bframe\b/.test(near), `окно #${id} собрано на рамке кита`);
+  }
+  // сцена инвентаря не рисует свои детали: ячейка, уровень, кнопки — PNG кита
+  const invBlock = css.slice(css.indexOf('/* Инвентарь'), css.length);
+  for (const png of ['slot_frame', 'level_badge', 'btn_primary', 'btn_pause', 'btn_play']) {
+    assert.ok(invBlock.includes(`ui/kit/${png}.png`), `в инвентаре используется ${png}.png из кита`);
+  }
+  assert.ok(invBlock.length > 500, 'блок инвентаря найден в стилях');
+});
+
+check('все картинки кита, на которые ссылаются стили, лежат на месте', () => {
+  const used = new Set([...css.matchAll(/\.\/ui\/kit\/([a-z_]+)\.png/g)].map((m) => m[1]));
+  assert.ok(used.size >= 15, `элементов кита подключено: ${used.size}`);
+  const missing = [...used].filter((n) => !fs.existsSync(`src/ui/kit/${n}.png`));
+  assert.deepEqual(missing, [], `нет файлов кита: ${missing.join(', ')}`);
+  // кит подключён и из стилей, и из разметки
+  const htmlSrc = fs.readFileSync('index.html', 'utf8');
+  const jsSrc = fs.readdirSync('src').filter((f) => f.endsWith('.js'))
+    .map((f) => fs.readFileSync(`src/${f}`, 'utf8')).join('\n');
+  for (const m of `${htmlSrc}\n${jsSrc}`.matchAll(/ui\/kit\/([a-z_]+)\.png/g)) used.add(m[1]);
+  // и наоборот: каждый файл кита где-то подключён, а не лежит мёртвым грузом
+  const files = fs.readdirSync('src/ui/kit').filter((f) => f.endsWith('.png')).map((f) => f.replace(/\.png$/, ''));
+  const unused = files.filter((n) => !used.has(n));
+  assert.deepEqual(unused, [], `файлы кита без применения: ${unused.join(', ')}`);
 });
 
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));

@@ -256,74 +256,6 @@ canvas.addEventListener('pointerdown', (e) => {
   if (raycaster.ray.intersectPlane(groundPlane, hitPoint)) game.setTarget(hitPoint);
 });
 
-// ---------- снаряжение: второй подиум под вкладкой «Снаряжение» ----------
-// Создаётся лениво — при первом открытии вкладки. Пока вкладка не видна, он не рендерится.
-const gearCanvas = document.getElementById('gearCanvas');
-let gearPodium = null;
-let gearRenderer = null;
-let gearVisible = false;
-let gearLast = 0;
-let gearLoadout = { coreSkin: '' };
-let gearLook = null;
-
-function gearSize() {
-  if (!gearPodium) return;
-  const r = gearCanvas.getBoundingClientRect();
-  const w = Math.max(1, Math.round(r.width));
-  const h = Math.max(1, Math.round(r.height));
-  gearRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  gearRenderer.setSize(w, h, false);
-  gearPodium.resize(w, h);
-}
-
-function gearBuild() {
-  if (gearPodium) return;
-  gearRenderer = new THREE.WebGLRenderer({ canvas: gearCanvas, antialias: highQuality });
-  gearRenderer.toneMapping = THREE.ACESFilmicToneMapping;
-  gearRenderer.toneMappingExposure = 0.95;
-  gearRenderer.shadowMap.enabled = highQuality;
-  gearPodium = createPodium(gearCanvas, gearRenderer, {
-    body: settings.body || 'model',
-    equip: true,
-    onPart: (part) => ui.gearPickPart(part),
-  });
-  if (gearLook) gearPodium.setLook(gearLook.cls, gearLook.weapon, gearLook.eyes);
-  gearPodium.setLoadout(gearLoadout);
-  if (location.search.includes('debug')) window.__gearPodium = gearPodium; // для тестов
-}
-
-function gearLoop(now) {
-  if (!gearVisible) return;
-  const dt = gearLast ? Math.min(0.05, (now - gearLast) / 1000) : 0.016;
-  gearLast = now;
-  if (gearPodium) gearPodium.update(dt);
-  if (gearPodium) gearPodium.render();
-  requestAnimationFrame(gearLoop);
-}
-
-ui.attachGear({
-  setActive(on) {
-    if (on) {
-      if (state && state.character) gearLook = state.character;
-      gearBuild();
-      if (gearLook) gearPodium.setLook(gearLook.cls, gearLook.weapon, gearLook.eyes);
-      gearPodium.setActive(true);
-      gearVisible = true;
-      gearSize();
-      gearLast = performance.now();
-      requestAnimationFrame(gearLoop);
-    } else {
-      gearVisible = false;
-      if (gearPodium) gearPodium.setActive(false);
-    }
-  },
-  resize: gearSize,
-  setLoadout(loadout) {
-    gearLoadout = loadout || { coreSkin: '' };
-    if (gearPodium) gearPodium.setLoadout(gearLoadout);
-  },
-});
-
 // ---------- инвентарь: свой подиум, десять ячеек, пауза вращения ----------
 const invCanvas = document.getElementById('invCanvas');
 let invPodium = null;
@@ -344,7 +276,9 @@ function invPodiumReady() {
   if (invPodium) return invPodium;
   invRenderer = new THREE.WebGLRenderer({ canvas: invCanvas, antialias: highQuality, alpha: true });
   invRenderer.setClearColor(0x000000, 0);
-  invPodium = createPodium(invCanvas, invRenderer, { body: settings.body || 'model' });
+  invPodium = createPodium(invCanvas, invRenderer, { body: settings.body || 'model', background: false });
+  // кадр инвентаря: фигурка крупнее и снята чуть снизу, чтобы купол не выглядел сплюснутым
+  invPodium.setFraming({ y: 3.5, z: 7.1, lookY: 1.5, fov: 32, fovPortrait: 33, offset: 0.04 });
   const look = state && state.character ? state.character : { cls: 'guard', weapon: 'sword', eyes: 'forest' };
   invPodium.setLook(look.cls, look.weapon, look.eyes);
   return invPodium;
@@ -371,6 +305,11 @@ const inventory = createInventory({
       ui.toast(itemId ? `Надето: ${slot ? slot.item : 'предмет'}` : 'Предмет снят');
       ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
     }
+  },
+  onMaterial: (key) => {
+    // из карточки предмета — в биом, где падает этот материал; инвентарь закрываем
+    inventory.close();
+    ui.openMaterial(key);
   },
   onUpgrade: (slotId) => {
     if (!state) return;
@@ -408,6 +347,7 @@ const inventory = createInventory({
 inventory.onOpen(() => {
   const p = invPodium;
   if (p && state) p.setLoadout(inventory.currentLoadout());
+  if (state) ui.renderSkins?.(state);
   inventory.refresh();
 });
 window.addEventListener('resize', () => { if (inventoryOpen) invSize(); });
@@ -431,7 +371,6 @@ function applyFraming() {
 }
 window.addEventListener('resize', () => {
   applyFraming();
-  if (gearVisible) gearSize();
 });
 applyFraming();
 
