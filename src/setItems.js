@@ -17,6 +17,7 @@
 //  • create/update/dispose-функции — привязка к слизню и материалы.
 
 import * as THREE from 'three';
+import { SKINS, SKIN_IDS, DEFAULT_SKIN, skinFamily } from './skins.js';
 import { attachSkinShader } from './slimeModel.js';
 
 const TAU = Math.PI * 2;
@@ -791,28 +792,21 @@ export function cuffSolid({ radius = 0.22, tube = 0.07 } = {}) {
 
 // ---------- материалы ----------
 // Скин-картинки предметов остаются в инвентаре иконками, а сам предмет на слизне —
-// настоящий шоколад: густой цвет, глянец сверху и мягкий блик по краю.
-const CHOCOLATE = {
-  cap: { color: 0x4a2412, rough: 0.22, coat: 1, coatRough: 0.05 },
-  skirt: { color: 0x41200f, rough: 0.24, coat: 1, coatRough: 0.06 },
-  drop: { color: 0x532a15, rough: 0.2, coat: 1, coatRough: 0.05 },
-  rim: { color: 0x361a0c, rough: 0.2, coat: 1, coatRough: 0.05 },
-  lens: { color: 0x2a1208, rough: 0.06, coat: 1, coatRough: 0.02, opacity: 0.9, transparent: true },
-  cuff: { color: 0x4a2412, rough: 0.22, coat: 1, coatRough: 0.05 },
-  salt: { color: 0xf6ead6, rough: 0.5, coat: 0.2, coatRough: 0.3 },
-};
+// настоящий материал: у глазури густой цвет и глянец, у сплава — металл и подсветка.
+// Палитры лежат в src/skins.js: скин выбирается в инвентаре и покупается за самоцветы.
 
-export function glazeMaterial(kind, extra = {}) {
-  const cfg = CHOCOLATE[kind] || CHOCOLATE.cap;
+export function glazeMaterial(kind, extra = {}, palette = null, theme = DEFAULT_SKIN) {
+  const table = palette || SKINS[DEFAULT_SKIN].palette;
+  const cfg = table[kind] || table.cap;
   const mat = new THREE.MeshPhysicalMaterial({
     color: cfg.color,
     roughness: cfg.rough,
     metalness: 0.0,
-    clearcoat: cfg.coat,
-    clearcoatRoughness: cfg.coatRough,
+    clearcoat: cfg.coat == null ? 1 : cfg.coat,
+    clearcoatRoughness: cfg.coatRough == null ? 0.05 : cfg.coatRough,
     sheen: 0.25,
     sheenRoughness: 0.6,
-    sheenColor: new THREE.Color(0x8a4a22),
+    sheenColor: new THREE.Color(cfg.sheen == null ? 0x8a4a22 : cfg.sheen),
     transparent: !!cfg.transparent,
     opacity: cfg.transparent ? cfg.opacity : 1,
     side: THREE.FrontSide,
@@ -820,33 +814,25 @@ export function glazeMaterial(kind, extra = {}) {
   });
   if (cfg.transparent) mat.depthWrite = false;
   mat.userData.kind = kind;
+  mat.userData.theme = theme;
   return mat;
 }
 
-// ---------- темы сета ----------
+// ---------- материалы скина ----------
 // Один и тот же набор слотов собирается в разных материалах. Геометрия отличается только
-// у шлема (у неона плоский визор и антенны), остальное держится на треугольниках тела —
-// там меняются материал и подсветка.
-const NEON = {
-  cap: { color: 0x6a7d93, rough: 0.45, metal: 0.45 },
-  rim: { color: 0x8496aa, rough: 0.3, metal: 0.85 },
-  lens: { color: 0x2b5f74, rough: 0.06, metal: 0.25, transparent: true, opacity: 0.72 },
-  cuff: { color: 0x7b8da2, rough: 0.3, metal: 0.88 },
-  skirt: { color: 0x6d8199, rough: 0.38, metal: 0.7 },
-  drop: { color: 0x6d8199, rough: 0.45, metal: 0.5 },
-  salt: { color: 0xa8fbff, rough: 0.2, metal: 0.0, emissive: 0x35f0ff, emissiveIntensity: 1.2 },
-  glow: { color: 0x08262c, rough: 0.2, metal: 0.1, emissive: 0x2ff2ff, emissiveIntensity: 2.2 },
-};
-
-export const SET_THEMES = ['chocolate', 'neon'];
+// у шлема (у семейства «неон» плоский визор и антенны), остальное держится на
+// треугольниках тела — там меняются материал и подсветка.
+export const SET_THEMES = SKIN_IDS;
 
 export function themeMaterial(theme, kind, extra = {}) {
-  if (theme !== 'neon') return glazeMaterial(kind, extra);
-  const cfg = NEON[kind] || NEON.cap;
+  const skin = SKINS[theme] || SKINS[DEFAULT_SKIN];
+  const table = skin.palette;
+  if (skin.family !== 'neon') return glazeMaterial(kind, extra, table, theme);
+  const cfg = table[kind] || table.cap;
   const mat = new THREE.MeshStandardMaterial({
     color: cfg.color,
     roughness: cfg.rough,
-    metalness: cfg.metal,
+    metalness: cfg.metal == null ? 0.5 : cfg.metal,
     transparent: !!cfg.transparent,
     opacity: cfg.transparent ? cfg.opacity : 1,
     side: THREE.FrontSide,
@@ -859,6 +845,7 @@ export function themeMaterial(theme, kind, extra = {}) {
   if (cfg.transparent) mat.depthWrite = false;
   mat.userData.kind = kind;
   mat.userData.theme = theme;
+  mat.userData.family = skin.family;
   return mat;
 }
 
@@ -1035,7 +1022,8 @@ export function loadoutKey(loadout = {}) {
 // Собрать сет на слизне. loadout: { cap, eyes, hand, skirt } — что надето ('' или false — снять).
 export function setSlimeSet(sl, loadout = {}, options = {}) {
   if (!sl) return null;
-  const theme = options.theme === 'neon' ? 'neon' : 'chocolate';
+  const theme = SKINS[options.theme] ? options.theme : DEFAULT_SKIN;
+  const family = skinFamily(theme);
   const key = `${loadoutKey(loadout)}#${theme}`;
   if (SET_SLOTS.every((slot) => !loadout[slot])) {
     // всё снято — сета нет совсем
@@ -1083,14 +1071,14 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
   // спереди купол поднят над очками, с боков и на затылке опускается на голову
   // край уходит выше линз: шлем не наползает на очки
   // у неона кромка идёт почти ровно (шлем-визор), у шоколада затылок ниже
-  const capRim = clamp(eyeTop + h * (theme === 'neon' ? 0.17 : 0.21), profile.yMin + h * 0.58, profile.yMax - h * 0.08);
-  const capBack = theme === 'neon'
+  const capRim = clamp(eyeTop + h * (family === 'neon' ? 0.17 : 0.21), profile.yMin + h * 0.58, profile.yMax - h * 0.08);
+  const capBack = family === 'neon'
     ? clamp(capRim - h * 0.05, profile.yMin + h * 0.3, capRim - h * 0.03)
     : clamp(profile.yMin + h * 0.48, profile.yMin + h * 0.3, capRim - h * 0.1);
 
   // 1. Шлем-купол
   if (loadout.cap) {
-    const cap = capSolid(theme === 'neon'
+    const cap = capSolid(family === 'neon'
       ? {
         profile,
         rimY: capRim,
@@ -1109,7 +1097,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     const shell = new THREE.Mesh(cap.geo, themeMaterial(theme, 'cap'));
     shell.name = 'set_cap_shell';
     holder.add(shell);
-    if (theme === 'neon') {
+    if (family === 'neon') {
       // подсветка по кромке и две антенны на затылке — вместо потёков и крошки
       const strip = new THREE.Mesh(rimRibbon(cap, profile), themeMaterial(theme, 'glow'));
       strip.renderOrder = 4;
@@ -1123,7 +1111,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     // капли на потёках
     const dropMat = themeMaterial(theme, 'drop');
     const dropGeo = new THREE.SphereGeometry(1, 14, 10);
-    for (const d of (theme === 'neon' ? [] : cap.drops)) {
+    for (const d of (family === 'neon' ? [] : cap.drops)) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.position.set(d.pos[0], d.pos[1], d.pos[2]);
       m.scale.set(d.size[0], d.size[1], d.size[2]);
@@ -1133,7 +1121,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     const saltMat = themeMaterial(theme, 'salt');
     const saltGeo = new THREE.BoxGeometry(1, 0.28, 0.55);
     const up = new THREE.Vector3();
-    for (const f of (theme === 'neon' ? [] : cap.flakes)) {
+    for (const f of (family === 'neon' ? [] : cap.flakes)) {
       const m = new THREE.Mesh(saltGeo, saltMat);
       m.position.set(f.pos[0], f.pos[1], f.pos[2]);
       up.set(f.normal[0], f.normal[1], f.normal[2]);
@@ -1150,14 +1138,14 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
 
   // 2. Трюфельные очки
   if (loadout.eyes) {
-    const gl = glassesSolid({ fit, dirs, lensScale: theme === 'neon' ? 0.78 : 1 });
+    const gl = glassesSolid({ fit, dirs, lensScale: family === 'neon' ? 0.78 : 1 });
     const holder = new THREE.Group();
     holder.name = 'set_eyes';
     const rimMat = themeMaterial(theme, 'rim');
     for (const g of gl.lens) holder.add(new THREE.Mesh(g, themeMaterial(theme, 'lens')));
     for (const g of gl.rim) holder.add(new THREE.Mesh(g, rimMat));
     if (gl.bridge) holder.add(new THREE.Mesh(gl.bridge, rimMat));
-    if (theme === 'neon') {
+    if (family === 'neon') {
       // светящееся кольцо внутри каждой линзы
       const glowMat = themeMaterial(theme, 'glow');
       gl.centers.forEach((c, i) => {
@@ -1195,7 +1183,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
       const sleeve = new THREE.Mesh(geo, mat);
       sleeve.name = 'set_hand';
       sleeve.frustumCulled = false;
-      if (theme === 'neon' && shoulder) {
+      if (family === 'neon' && shoulder) {
         // светящийся шов посередине манжеты — той же коркой по телу, едет с рукой
         const seamGeo = sleeveShell({ geometry: surface, profile, shoulder, from: 0.2, to: 0.245, thickness: 0.07 });
         if (seamGeo) {
@@ -1238,7 +1226,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
     const dropMat = themeMaterial(theme, 'drop');
     const dropGeo = new THREE.SphereGeometry(1, 12, 8);
     if (shader && surface) shader(dropMat);
-    if (theme === 'neon') {
+    if (family === 'neon') {
       const yCore = profile.yMin + h * 0.315;
       const rCore = profile.rAt(yCore) + h * 0.055;
       const core = new THREE.Group();
@@ -1251,7 +1239,7 @@ export function setSlimeSet(sl, loadout = {}, options = {}) {
       core.position.set(profile.cx, yCore, profile.cz + rCore);
       holder.add(core);
     }
-    for (const d of (theme === 'neon' ? [] : belt.drops || [])) {
+    for (const d of (family === 'neon' ? [] : belt.drops || [])) {
       const m = new THREE.Mesh(dropGeo, dropMat);
       m.position.set(d.pos[0], d.pos[1], d.pos[2]);
       m.scale.set(d.size[0], d.size[1], d.size[2]);

@@ -204,7 +204,7 @@ export function createPodium(canvas, renderer, options = {}) {
       eyes: loadout.eyes || '',
       hand: loadout.hand || '',
       skirt: loadout.skirt || '',
-    });
+    }, { theme: loadout.skin || 'chocolate' });
   }
   podium.setLoadout = (loadout = {}) => {
     podium.loadout = loadout;

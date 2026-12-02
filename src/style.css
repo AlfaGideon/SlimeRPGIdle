@@ -2140,6 +2140,94 @@ html, body {
 .eq-note { font-size: 10px; text-align: center; color: rgba(43, 26, 12, 0.55); }
 .eq-skills { display: flex; flex-direction: column; gap: 8px; }
 
+/* ----- скин сета: материал и форма шлема на все предметы сразу ----- */
+.eq-skins {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: var(--r-md);
+  border: 2px solid rgba(138, 106, 46, 0.55);
+  background: var(--parch-grad);
+}
+.eq-skins-head { display: flex; align-items: center; gap: 8px; padding: 0 2px; }
+.eq-skins-title { font-variant: small-caps; font-weight: 700; letter-spacing: 0.06em; font-size: 13px; color: var(--ink); }
+.eq-skins-wallet {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  padding: 2px 9px 2px 6px;
+  border-radius: var(--r-pill);
+  border: 1px solid var(--bronze-deep);
+  background: rgba(255, 250, 238, 0.8);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-deep);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.eq-skins-list { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.skin-card {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px;
+  border-radius: var(--r-md);
+  border: 1px solid rgba(138, 106, 46, 0.45);
+  background: rgba(255, 255, 255, 0.5);
+  cursor: pointer;
+  text-align: left;
+  font-family: var(--font);
+  color: var(--ink);
+}
+.skin-card.on { border-color: var(--ink-deep); background: rgba(214, 168, 74, 0.28); box-shadow: inset 0 0 0 1px rgba(29, 16, 8, 0.25); }
+.skin-card.locked { opacity: 0.72; }
+.skin-card.short .skin-act { color: var(--danger); border-color: rgba(140, 47, 34, 0.6); }
+.skin-card:active { transform: translateY(1px); }
+.skin-sw {
+  flex: 0 0 30px;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--r-pill);
+  border: 2px solid var(--ink-deep);
+  box-shadow: inset -3px -4px 6px rgba(0, 0, 0, 0.35), inset 3px 4px 6px rgba(255, 255, 255, 0.35);
+}
+/* сват — тот же материал, что и на слизне: цвет крышки плюс цвет подсветки */
+.skin-sw-chocolate { --sw-a: #4a2412; --sw-b: #f6ead6; }
+.skin-sw-neon { --sw-a: #6a7d93; --sw-b: #2ff2ff; }
+.skin-sw-frost { --sw-a: #c8d8e6; --sw-b: #b7f0ff; }
+.skin-sw-honey { --sw-a: #b3761a; --sw-b: #fff1cc; }
+.skin-sw { background: radial-gradient(circle at 32% 26%, var(--sw-b), var(--sw-a) 58%); }
+.skin-body { display: flex; flex-direction: column; min-width: 0; font-size: 10.5px; line-height: 1.2; }
+.skin-body b { font-size: 12.5px; }
+.skin-body span { color: rgba(43, 26, 12, 0.7); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.skin-act {
+  margin-left: auto;
+  flex: 0 0 auto;
+  padding: 4px 8px;
+  border-radius: var(--r-md);
+  border: 1px solid var(--bronze-deep);
+  background: rgba(255, 250, 238, 0.9);
+  font-size: 10.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.skin-card.on .skin-act { color: var(--parch-light); background: linear-gradient(180deg, #a8752f, #5a3416); border-color: var(--ink-deep); }
+
+/* самоцвет: гранёный ромбик вместо картинки-иконки */
+.gem-ico {
+  display: inline-block;
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  background: linear-gradient(160deg, #bdf6ff, #2fa9d8 55%, #1b6d94);
+  clip-path: polygon(50% 0, 100% 36%, 50% 100%, 0 36%);
+  filter: drop-shadow(0 0 2px rgba(47, 169, 216, 0.6));
+}
+.hud-gems { border-color: var(--ink-deep); background: linear-gradient(180deg, #24343a, #101b1f); padding: 4px 11px 4px 9px; }
+.hud-gems b { color: #bfefff; }
+.hud-gems .gem-ico { width: 14px; height: 14px; flex-basis: 14px; }
+
 /* цена в золоте и материалах */
 .sc-cost { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .sc-mat {

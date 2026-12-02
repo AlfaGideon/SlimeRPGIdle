@@ -343,8 +343,8 @@ export function slimeCoreArt(sl) { return sl ? sl.coreArt || '' : ''; }
 
 // Шоколадный сет на теле: шлем, очки, рукав, пояс. loadout — пути скинов по ячейкам,
 // пустая строка снимает предмет. Сами предметы облегают поверхность тела (src/setItems.js).
-export function setSlimeItems(sl, loadout) {
-  return setSlimeSet(sl, loadout || {});
+export function setSlimeItems(sl, loadout, options = {}) {
+  return setSlimeSet(sl, loadout || {}, options);
 }
 
 export function updateSlime(sl, dt, t, vel) {

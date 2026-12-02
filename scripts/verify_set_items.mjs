@@ -38,6 +38,7 @@ const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
 const { registerModel } = await import('../src/assets.js');
 const S = await import('../src/slime.js');
 const SET = await import('../src/setItems.js');
+const SK = await import('../src/skins.js');
 const { newState } = await import('../src/state.js');
 const { equippedSet, equippedSkinOf, SLOTS } = await import('../src/equipment.js');
 
@@ -425,6 +426,46 @@ check('у каждого предмета сета есть картинка-и�
       assert.ok(fs.statSync(file).size > 8000, `${slot.id}: ${name} не пустой`);
     }
   }
+});
+
+// 10. Скин сета: каждый скин собирается на том же теле, у предметов свой материал
+check('каждый скин сета собирается и перекрашивает предметы', () => {
+  const sl = S.createSlime({ highQuality: false, color: 'blue', eyeStyle: 'forest', body: 'model' });
+  let prev = null;
+  const counts = {};
+  // модель грузится асинхронно в других проверках — здесь берём тело, которое уже есть
+  for (const id of SK.SKIN_IDS) {
+    const set = S.setSlimeItems(sl, LOADOUT, { theme: id });
+    assert.ok(set && set.profile, `${id}: сет собран`);
+    assert.equal(set.theme, id, `${id}: скин записан в набор`);
+    for (const key of ['cap', 'eyes', 'hand', 'skirt']) assert.ok(set.parts[key], `${id}: ${key} надет`);
+    // материал каждого предмета знает свой скин
+    const themes = new Set();
+    set.group.traverse((o) => {
+      if (o.isMesh && o.material && o.material.userData) themes.add(o.material.userData.theme);
+    });
+    assert.ok(themes.has(id), `${id}: материалы помечены скином`);
+    counts[id] = set.group.children.length;
+    if (prev) S.setSlimeItems(sl, {});
+    prev = set;
+  }
+  // семейство «неон» добавляет к шлему ленту, козырёк и антенны — деталей больше
+  const fam = (id) => SK.skinFamily(id);
+  const choco = SK.SKIN_IDS.filter((id) => fam(id) === 'chocolate').map((id) => counts[id]);
+  const neon = SK.SKIN_IDS.filter((id) => fam(id) === 'neon').map((id) => counts[id]);
+  assert.ok(Math.max(...neon) > Math.max(...choco), 'у неонового семейства больше деталей шлема');
+  // один и тот же скин не пересобирает набор, другой — пересобирает
+  const a = S.setSlimeItems(sl, LOADOUT, { theme: 'neon' });
+  assert.equal(S.setSlimeItems(sl, LOADOUT, { theme: 'neon' }), a, 'тот же скин — та же сборка');
+  const b = S.setSlimeItems(sl, LOADOUT, { theme: 'frost' });
+  assert.notEqual(b, a, 'смена скина пересобирает сет');
+  assert.equal(b.theme, 'frost');
+  S.setSlimeItems(sl, {});
+  // игра и подиум передают скин вместе с нагрузкой
+  const game = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.ok(/theme: skin/.test(game) && /this\.state\.skin/.test(game), 'игра надевает выбранный скин');
+  const podium = fs.readFileSync(new URL('../src/podium.js', import.meta.url), 'utf8');
+  assert.ok(/theme: loadout\.skin/.test(podium), 'подиум надевает выбранный скин');
 });
 
 for (const name of ok) console.log(`ok: ${name}`);

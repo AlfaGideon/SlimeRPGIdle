@@ -3,6 +3,7 @@
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem } from './equipment.js';
 import { migrateMaterials } from './materials.js';
+import { SKINS, SKIN_IDS, DEFAULT_SKIN, isSkin, skinPrice } from './skins.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
@@ -85,6 +86,9 @@ export function newState(character = null) {
     equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
     lastDaily: 0,     // номер дня (UTC), за который уже забрали дневную добычу
     dailyStreak: 0,   // сколько дней подряд заходили
+    gems: 0,          // самоцветы: за них покупаются скины сета
+    skins: [DEFAULT_SKIN], // купленные скины (базовый есть всегда)
+    skin: DEFAULT_SKIN,    // какой скин надет
   };
 }
 
@@ -166,6 +170,31 @@ export function equipItem(state, slotId, itemId) {
   return true;
 }
 
+// ---------- скины сета ----------
+// Скин покупается один раз и дальше просто переключается в инвентаре.
+export const skinOwned = (state, id) => !!state && Array.isArray(state.skins) && state.skins.includes(id);
+
+export function buySkin(state, id) {
+  if (!state || !isSkin(id)) return false;
+  state.skins = Array.isArray(state.skins) ? state.skins : [DEFAULT_SKIN];
+  if (state.skins.includes(id)) return false;      // уже куплен
+  const price = skinPrice(id);
+  if (price <= 0) return false;                    // бесплатный (базовый) не покупают
+  if ((state.gems || 0) < price) return false;
+  state.gems -= price;
+  state.skins.push(id);
+  state.skins = SKIN_IDS.filter((s) => state.skins.includes(s));
+  state.skin = id;                                 // купил — сразу надел, чтобы было видно
+  return true;
+}
+
+// Надеть купленный скин (некупленный — false)
+export function setSkin(state, id) {
+  if (!state || !isSkin(id) || !skinOwned(state, id)) return false;
+  state.skin = id;
+  return true;
+}
+
 export function buy(state, id) {
   const u = UPGRADES.find((x) => x.id === id);
   if (!u) return false;
@@ -238,6 +267,9 @@ export function sanitizeState(data) {
     equipped: {},
     lastDaily: Math.floor(num(data.lastDaily, 0, 0, 1e6)),
     dailyStreak: Math.floor(num(data.dailyStreak, 0, 0, 365)),
+    gems: Math.floor(num(data.gems, 0, 0, 1e9)),
+    skins: [],
+    skin: DEFAULT_SKIN,
   };
   for (const id of UPGRADE_IDS) st.levels[id] = Math.floor(num(data.levels && data.levels[id], 0, 0, 1e6));
   for (const id of SLOT_IDS) st.slots[id] = Math.floor(num(data.slots && data.slots[id], 0, 0, SLOT_MAX));
@@ -250,6 +282,11 @@ export function sanitizeState(data) {
   const allowed = BIOMES[st.biome].monsters;
   const picked = (Array.isArray(data.monsters) ? data.monsters : []).filter((m) => typeof m === 'string' && allowed.includes(m));
   st.monsters = picked.length ? Array.from(new Set(picked)) : allowed.slice(0, MONSTER_SLOTS);
+  // скины: только известные id, базовый есть всегда; надет только купленный
+  const owned = new Set([DEFAULT_SKIN]);
+  for (const id of (Array.isArray(data.skins) ? data.skins : [])) if (isSkin(id)) owned.add(id);
+  st.skins = SKIN_IDS.filter((id) => owned.has(id));
+  st.skin = isSkin(data.skin) && st.skins.includes(data.skin) ? data.skin : DEFAULT_SKIN;
   const eq = data.equipped && typeof data.equipped === 'object' ? data.equipped : {};
   for (const id of SLOT_IDS) {
     const first = slotItems(getSlot(id))[0];
@@ -292,6 +329,7 @@ export function offlineGold(state, seconds) {
 // перевод часов на телефоне не даёт лишних наград.
 export const DAILY_BASE = 60;
 export const DAILY_MAX_STREAK = 7;
+export const DAILY_GEMS = 3; // за неделю подряд — три самоцвета
 
 export const dayIndex = (ts = Date.now()) => Math.floor(ts / 86400000);
 
@@ -301,11 +339,13 @@ export function dailyReward(state, now = Date.now()) {
   const last = Math.max(0, Math.floor(Number(state && state.lastDaily) || 0));
   const prev = Math.max(0, Math.floor(Number(state && state.dailyStreak) || 0));
   const nextAt = (today + 1) * 86400000;
-  if (last >= today) return { available: false, streak: prev, gold: 0, nextAt };
+  if (last >= today) return { available: false, streak: prev, gold: 0, gems: 0, nextAt };
   const streak = last === today - 1 ? Math.min(DAILY_MAX_STREAK, prev + 1) : 1;
   const level = Math.max(1, Math.floor(Number(state && state.level) || 1));
   const gold = Math.round(DAILY_BASE * (1 + (level - 1) * 0.2) * (1 + (streak - 1) * 0.35));
-  return { available: true, streak, gold, nextAt };
+  // седьмой день подряд — ещё и самоцвет: скины покупаются за них
+  const gems = streak >= DAILY_MAX_STREAK ? DAILY_GEMS : 0;
+  return { available: true, streak, gold, gems, nextAt };
 }
 
 // Забрать добычу (меняет состояние) — null, если сегодня уже забирали
@@ -315,6 +355,7 @@ export function claimDaily(state, now = Date.now()) {
   state.lastDaily = dayIndex(now);
   state.dailyStreak = r.streak;
   state.gold += r.gold;
+  if (r.gems) state.gems = (state.gems || 0) + r.gems;
   return r;
 }
 

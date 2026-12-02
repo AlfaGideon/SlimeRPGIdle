@@ -18,8 +18,12 @@ import {
   saveSettings,
   claimDaily,
   DAILY_MAX_STREAK,
+  buySkin,
+  setSkin,
+  skinOwned,
 } from './state.js';
 import { getSlot, getItem } from './equipment.js';
+import { SKINS, skinPrice } from './skins.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
@@ -100,6 +104,24 @@ const ui = createUI({
       ui.toast(item ? `Надето: ${item.title}` : 'Предмет снят');
       ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
     }
+  },
+  // скин сета: не куплен — покупаем за самоцветы, куплен — просто надеваем
+  onSkin: (id) => {
+    if (!game || !SKINS[id]) return;
+    const skin = SKINS[id];
+    if (skinOwned(state, id)) {
+      if (state.skin === id) return;
+      setSkin(state, id);
+      ui.toast(`Скин сета: ${skin.title}`);
+    } else if (buySkin(state, id)) {
+      ui.toast(`Куплен скин «${skin.title}» — ${skinPrice(id)} ◆. Уже надет`);
+    } else {
+      ui.toast(`Не хватает самоцветов: нужно ${skinPrice(id)} ◆, у слизня ${state.gems || 0}`);
+      return;
+    }
+    saveState(state);
+    game.syncEquipment?.();
+    ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
   },
   onReset: () => {
     resetting = true;
@@ -211,7 +233,8 @@ async function startGame({ intro = false } = {}) {
   const daily = claimDaily(state);
   if (daily) {
     const tail = daily.streak >= DAILY_MAX_STREAK ? ' · неделя подряд!' : ` · серия ${daily.streak} из ${DAILY_MAX_STREAK}`;
-    ui.toast(`Слизень принёс дневную добычу: +${daily.gold.toLocaleString('ru-RU')} ⚜${tail}`);
+    const gems = daily.gems ? ` и +${daily.gems} ◆` : '';
+    ui.toast(`Слизень принёс дневную добычу: +${daily.gold.toLocaleString('ru-RU')} ⚜${gems}${tail}`);
   }
   game = new Game({ scene, camera, state, ui, settings });
   if (location.search.includes("debug")) window.__game = game; // для тестов
