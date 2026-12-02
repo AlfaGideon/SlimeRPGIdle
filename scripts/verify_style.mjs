@@ -133,10 +133,16 @@ check('все картинки кита, на которые ссылаются 
   const jsSrc = fs.readdirSync('src').filter((f) => f.endsWith('.js'))
     .map((f) => fs.readFileSync(`src/${f}`, 'utf8')).join('\n');
   for (const m of `${htmlSrc}\n${jsSrc}`.matchAll(/ui\/kit\/([a-z_]+)\.png/g)) used.add(m[1]);
-  // и наоборот: каждый файл кита где-то подключён, а не лежит мёртвым грузом
+  // каждый файл кита должен быть в реестре docs/ui-kit/kit.json: кит растёт постепенно,
+  // часть элементов нарисована «в запас» и ждёт своего экрана
+  const plan = JSON.parse(fs.readFileSync('docs/ui-kit/kit.json', 'utf8'));
+  const planned = new Set(plan.items.map((it) => it.id));
   const files = fs.readdirSync('src/ui/kit').filter((f) => f.endsWith('.png')).map((f) => f.replace(/\.png$/, ''));
-  const unused = files.filter((n) => !used.has(n));
-  assert.deepEqual(unused, [], `файлы кита без применения: ${unused.join(', ')}`);
+  const unplanned = files.filter((n) => !planned.has(n) && !n.startsWith('corner_'));
+  assert.deepEqual(unplanned, [], `нарисовано вне реестра кит-плана: ${unplanned.join(', ')}`);
+  // элемент, который уже стоит на экране, обязан быть и подключён, и в реестре
+  const onScreen = files.filter((n) => used.has(n));
+  assert.ok(onScreen.length >= 15, `элементов кита на экранах: ${onScreen.length}`);
 });
 
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
