@@ -21,6 +21,7 @@ globalThis.localStorage = {
 globalThis.document = { createElement: () => ({ getContext: () => null, width: 0, height: 0 }) };
 
 const S = await import('../src/state.js');
+const SK = await import('../src/skins.js');
 const { BIOME_IDS } = await import('../src/biomes.js');
 
 check('битый сейв не ломает состояние', () => {
@@ -164,6 +165,51 @@ check('дневная добыча не ломается от испорченн
   assert.equal(st.dailyStreak, 0);
   const r = S.dailyReward(st, 10 * DAY);
   assert.ok(r.available && r.gold > 0);
+});
+
+check('скины: покупка за самоцветы и переключение', () => {
+  const st = S.newState();
+  assert.deepEqual(st.skins, ['chocolate'], 'базовый скин есть сразу');
+  assert.equal(st.skin, 'chocolate');
+  assert.equal(S.setSkin(st, 'neon'), false, 'некупленный скин не надеть');
+  assert.equal(S.buySkin(st, 'neon'), false, 'без самоцветов не купить');
+  st.gems = 30;
+  assert.equal(S.buySkin(st, 'neon'), true, 'неон куплен');
+  assert.equal(st.gems, 6, 'самоцветы списаны по цене');
+  assert.equal(st.skin, 'neon', 'купленный скин сразу надет');
+  assert.equal(S.buySkin(st, 'neon'), false, 'дважды не купить');
+  assert.equal(S.setSkin(st, 'chocolate'), true, 'переключение на базовый');
+  assert.equal(st.skin, 'chocolate');
+  assert.equal(S.setSkin(st, 'honey'), false, 'чужой скин не надеть');
+  st.gems = 100;
+  assert.equal(S.buySkin(st, 'honey'), true);
+  assert.ok(st.skins.includes('honey') && st.skins.includes('chocolate'));
+});
+
+check('скины: сохранение чинит купленное и надетое', () => {
+  const st = S.sanitizeState({ skins: ['neon', '__proto__', 'нет-такого'], skin: 'neon', gems: -5 });
+  assert.deepEqual(st.skins, ['chocolate', 'neon'], 'только известные скины');
+  assert.equal(st.skin, 'neon');
+  assert.equal(st.gems, 0, 'минус самоцветов не бывает');
+  // надевать некупленное нельзя даже правкой сейва
+  const bad = S.sanitizeState({ skins: ['chocolate'], skin: 'neon' });
+  assert.equal(bad.skin, 'chocolate', 'некупленный скин снимается');
+  assert.deepEqual(S.sanitizeState({ skins: 'neon' }).skins, ['chocolate'], 'скины — только массив');
+});
+
+check('самоцветы: за уровень и за неделю дневной серии', () => {
+  assert.equal(SK.levelGems(1), 1);
+  assert.equal(SK.levelGems(9), 1);
+  assert.equal(SK.levelGems(10), 2, 'каждый десятый уровень — второй самоцвет');
+  const st = S.newState();
+  st.level = 12;
+  st.lastDaily = 699;
+  st.dailyStreak = S.DAILY_MAX_STREAK - 1;
+  const r = S.dailyReward(st, 700 * DAY);
+  assert.equal(r.streak, S.DAILY_MAX_STREAK);
+  assert.equal(r.gems, S.DAILY_GEMS, 'седьмой день приносит самоцветы');
+  S.claimDaily(st, 700 * DAY);
+  assert.equal(st.gems, S.DAILY_GEMS, 'самоцветы начислились');
 });
 
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));

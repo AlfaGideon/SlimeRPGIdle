@@ -6,6 +6,7 @@ import {
   slotItems, itemArtOf, equippedItem, equippedCoreSkin, equippedSet,
 } from './equipment.js';
 import { PALETTE } from './looks.js';
+import { SKINS, SKIN_IDS, DEFAULT_SKIN } from './skins.js';
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
 import { matTitle, matIcon, matKey, parseMatKey, tierBiome, ownedByTier, tierNumeral, biomeTier } from './materials.js';
@@ -13,7 +14,7 @@ import { matTitle, matIcon, matKey, parseMatKey, tierBiome, ownedByTier, tierNum
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {}, onSlotBuy = () => {}, onEquip = () => {} }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {}, onSlotBuy = () => {}, onEquip = () => {}, onSkin = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -197,6 +198,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   const gearInvToggle = $('gearInvToggle');
   const gearInvCat = $('gearInvCat');
   const gearHint = $('gearHint');
+  const skinListEl = $('gearSkinList');
+  const skinGemsEl = $('skinGems');
+  const skinNoteEl = $('skinNote');
 
   let eqTab = 'gear';
   let invSlot = 'core';
@@ -214,7 +218,11 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   function syncGearLoadout() {
     if (!gearApi || !cur.state) return;
-    gearApi.setLoadout({ coreSkin: equippedCoreSkin(cur.state), ...equippedSet(cur.state) });
+    gearApi.setLoadout({
+      coreSkin: equippedCoreSkin(cur.state),
+      skin: cur.state.skin || DEFAULT_SKIN,
+      ...equippedSet(cur.state),
+    });
   }
 
   // вкладки страницы «Улучшения»: снаряжение и навыки
@@ -272,6 +280,39 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     }
   });
 
+  // карточка скина: надет / надеть / купить за самоцветы
+  skinListEl.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-skin]');
+    if (!card) return;
+    onSkin(card.dataset.skin);
+    renderGear(true);
+  });
+
+  function renderSkins(st) {
+    const owned = Array.isArray(st.skins) ? st.skins : [DEFAULT_SKIN];
+    const active = st.skin || DEFAULT_SKIN;
+    const gems = st.gems || 0;
+    if (skinGemsEl) skinGemsEl.textContent = fmt(gems);
+    skinListEl.innerHTML = SKIN_IDS.map((id) => {
+      const skin = SKINS[id];
+      const has = owned.includes(id);
+      const on = id === active;
+      const short = !has && gems < skin.price;
+      const act = on ? 'надет' : has ? 'надеть' : `${skin.price} ◆`;
+      return `<button class="skin-card${on ? ' on' : ''}${has ? '' : ' locked'}${short ? ' short' : ''}"`
+        + ` data-skin="${id}" aria-pressed="${on}" title="${skin.desc}">`
+        + `<span class="skin-sw skin-sw-${id}" aria-hidden="true"></span>`
+        + `<span class="skin-body"><b>${skin.title}</b><span>${skin.desc}</span></span>`
+        + `<span class="skin-act">${act}</span>`
+        + '</button>';
+    }).join('');
+    if (skinNoteEl) {
+      skinNoteEl.textContent = owned.length >= SKIN_IDS.length
+        ? 'Все скины собраны. Самоцветы капают за уровни слизня и за неделю дневной серии.'
+        : 'Самоцветы капают за уровни слизня и за неделю дневной серии.';
+    }
+  }
+
   function renderGear(force = false) {
     const st = cur.state;
     if (!st) return;
@@ -287,9 +328,11 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       const cost = slotCost(slot, level);
       const mats = cost.mats.map((r) => `${r.key}:${st.materials[r.key] || 0}/${r.need}`).join(',');
       return `${slot.id}=${level}:${item ? item.id : '-'}:${canAfford(st, slot) ? 1 : 0}:${cost.gold}:${mats}`;
-    }), lvl].join('|');
+    }), lvl, `${st.skin || DEFAULT_SKIN}:${(st.skins || []).join(',')}:${st.gems || 0}`].join('|');
     if (!force && sig === gearSig) return;
     gearSig = sig;
+
+    renderSkins(st);
 
     // чипы категорий
     gearCatsEl.innerHTML = SLOTS.map((slot) => {
@@ -313,6 +356,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     gearInvEl.classList.toggle('open', invOpen);
     gearItemsEl.classList.toggle('hidden', !invOpen);
     gearItemsEl.innerHTML = !invOpen ? '' : renderGearItems(st, slot, level, locked, worn);
+
+    // скин сета — это материал предметов на подиуме: после смены скина превью пересобирается
+    syncGearLoadout();
 
     const hint = locked
       ? `${slot.title}: откроется на ${slot.unlock} уровне слизня`
@@ -785,6 +831,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
     $('xpFill').style.width = `${Math.min(100, (state.xp / xpNeeded(state.level)) * 100)}%`;
     $('gold').textContent = fmt(state.gold);
+    const gemsEl = $('gems');
+    if (gemsEl) gemsEl.textContent = fmt(state.gems || 0);
 
     dashBtn.classList.toggle('ready', dashProgress <= 0);
     dashBtn.style.setProperty('--p', String(dashProgress));

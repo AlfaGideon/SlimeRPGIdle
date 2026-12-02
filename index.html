@@ -76,6 +76,7 @@
         <div class="hud-right">
           <button id="settingsBtn" class="hud-medal" aria-label="Настройки" title="Настройки"><img src="./src/ui/kit/gear.png" alt="" /></button>
           <div class="hud-gold"><img src="./src/ui/kit/coin.png" alt="" /><b id="gold">0</b></div>
+          <div class="hud-gold hud-gems" title="Самоцветы"><i class="gem-ico" aria-hidden="true"></i><b id="gems">0</b></div>
         </div>
       </header>
 
@@ -110,6 +111,17 @@
               </button>
               <div class="eq-cats" id="gearCats"></div>
               <div class="eq-items hidden" id="gearItems"></div>
+            </div>
+            <!-- Скин сета: один материал и одна форма шлема на все предметы сразу -->
+            <div class="eq-skins frame-thin">
+              <div class="eq-skins-head">
+                <span class="eq-skins-title">Скин сета</span>
+                <span class="eq-skins-wallet" title="Самоцветы">
+                  <i class="gem-ico" aria-hidden="true"></i><b id="skinGems">0</b>
+                </span>
+              </div>
+              <div class="eq-skins-list" id="gearSkinList"></div>
+              <p class="eq-note" id="skinNote">Самоцветы капают за уровни слизня и за неделю дневной серии.</p>
             </div>
           </div>
 

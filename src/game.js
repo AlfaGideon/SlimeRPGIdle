@@ -7,6 +7,7 @@ import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAtta
 import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
+import { levelGems } from './skins.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
 
@@ -661,27 +662,34 @@ export class Game {
     }
     // остальные предметы сета: шлем, очки, рукав, пояс
     const set = equippedSet(this.state);
-    const key = `${set.cap}|${set.eyes}|${set.hand}|${set.skirt}`;
+    const skin = this.state.skin || 'chocolate';
+    const key = `${set.cap}|${set.eyes}|${set.hand}|${set.skirt}#${skin}`;
     if (key !== this.setKey) {
       this.setKey = key;
-      setSlimeItems(this.slime, set);
+      // скин сета — это его материал и форма шлема, поэтому он идёт вместе с нагрузкой
+      setSlimeItems(this.slime, set, { theme: skin });
     }
   }
 
   checkLevel() {
     let leveled = false;
+    let gems = 0;
     while (this.state.xp >= xpNeeded(this.state.level)) {
       this.state.xp -= xpNeeded(this.state.level);
       this.state.level++;
+      gems += levelGems(this.state.level);   // самоцветы за уровни — на скины сета
       leveled = true;
     }
+    if (gems) this.state.gems = (this.state.gems || 0) + gems;
     if (leveled) {
       this.stats = derive(this.state);
       this.slimeHp = this.stats.hpMax;
       this.spawnRing(this.slime.root.position, 0x7af0ff, 1, 8, 0.6);
       this.popup(this.slime.root.position.clone().setY(3.5), 'LEVEL UP!', 'levelup');
       slimeMood(this.slime, 'happy');
-      this.ui.toast(`Уровень ${this.state.level}! HP восстановлено`);
+      this.ui.toast(gems
+        ? `Уровень ${this.state.level}! HP восстановлено, +${gems} ◆ самоцвет`
+        : `Уровень ${this.state.level}! HP восстановлено`);
     }
   }
 
