@@ -86,10 +86,26 @@ export function newState(character = null) {
     equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
     lastDaily: 0,     // номер дня (UTC), за который уже забрали дневную добычу
     dailyStreak: 0,   // сколько дней подряд заходили
+    sinceBoss: 0,     // сколько монстров убито с прошлого босса
+    bossKills: 0,     // сколько боссов повержено
     gems: 0,          // самоцветы: за них покупаются скины сета
     skins: [DEFAULT_SKIN], // купленные скины (базовый есть всегда)
     skin: DEFAULT_SKIN,    // какой скин надет
   };
+}
+
+// ---------- боссы: раз в столько убийств выходит сильный монстр ----------
+export const BOSS_EVERY = 25;      // убийств между боссами
+export const BOSS_HP = 5;          // во сколько раз больше здоровья
+export const BOSS_DMG = 1.5;       // и урона
+export const BOSS_XP = 6;          // опыта с босса
+export const BOSS_GEMS = 3;        // самоцветов за победу
+export const BOSS_MATS = 4;        // трофеев вместо одного
+
+// Сколько ещё убить до босса (для подсказки в интерфейсе)
+export function killsToBoss(state) {
+  const left = BOSS_EVERY - ((state && state.sinceBoss) || 0);
+  return Math.max(0, Math.min(BOSS_EVERY, left));
 }
 
 // ---------- монстры: слоты, усиление, опыт ----------
@@ -267,6 +283,8 @@ export function sanitizeState(data) {
     equipped: {},
     lastDaily: Math.floor(num(data.lastDaily, 0, 0, 1e6)),
     dailyStreak: Math.floor(num(data.dailyStreak, 0, 0, 365)),
+    sinceBoss: Math.floor(num(data.sinceBoss, 0, 0, BOSS_EVERY)),
+    bossKills: Math.floor(num(data.bossKills, 0, 0, 1e6)),
     gems: Math.floor(num(data.gems, 0, 0, 1e9)),
     skins: [],
     skin: DEFAULT_SKIN,

@@ -1,4 +1,4 @@
-import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale } from './state.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
 import {
@@ -887,6 +887,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       ['Биом', (BIOMES[state.biome] || BIOMES[BIOME_IDS[0]]).title],
       ['Уровень монстров', state.monsterLevel || 1],
       ['Лучший темп', `${state.bestRate || 0} монстров/мин`],
+      ['До босса', `${killsToBoss(state)} из ${BOSS_EVERY} побед`],
+      ['Боссов повержено', state.bossKills || 0],
       ['Побед', state.kills],
       ['Нанесено урона', fmt(state.totalDamage)],
       ['Время в игре', `${Math.floor(mins / 60)} ч ${mins % 60} мин`],

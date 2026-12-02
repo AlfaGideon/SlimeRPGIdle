@@ -304,6 +304,82 @@ for (const w of ['spear', 'bow', 'staff']) {
   assert(hp0 >= 0, 'hp');
 }
 
+// Боссы и порядок на поле: раз в BOSS_EVERY побед выходит сильный монстр,
+// за него дают самоцветы, а обычные монстры больше не стоят в одной точке.
+{
+  const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const S3 = await import('../src/state.js');
+  const bs = newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' });
+  bs.level = 5;
+  const gb2 = new Game({
+    scene: new THREE.Scene(), camera, state: bs, ui,
+    settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
+  });
+  while (gb2.enemies.length) gb2.removeEnemy(gb2.enemies[0]);
+
+  // 1) босс выходит, когда накопилось достаточно побед
+  bs.sinceBoss = S3.BOSS_EVERY;
+  gb2.spawnTimer = 0;
+  gb2.updateSpawn(1 / 60);
+  const boss = gb2.enemies.find((e) => e.boss);
+  assert(boss, 'босс не вышел после нужного числа побед');
+  assert(bs.sinceBoss === 0, 'счётчик побед до босса должен обнулиться');
+  assert(boss.group.scale.x > 1.3, 'босс должен быть крупнее обычного монстра');
+  assert(boss.maxHp > boss.t.hp * 4, `у босса мало здоровья: ${boss.maxHp}`);
+  assert(boss.dmg > boss.t.dmg, 'босс должен бить сильнее');
+  assert(boss.aura, 'у босса должна быть аура');
+  assert(gb2.enemies.filter((e) => e.boss).length === 1, 'босс должен быть один');
+
+  // второй раз, пока жив первый, босс не появляется
+  bs.sinceBoss = S3.BOSS_EVERY;
+  gb2.updateSpawn(1 / 60);
+  assert(gb2.enemies.filter((e) => e.boss).length === 1, 'второй босс не должен выходить');
+
+  // 2) босс не исчезает, если слизень убежал
+  const sp0 = gb2.slime.root.position;
+  boss.pos.set(sp0.x + 120, 0, sp0.z);
+  gb2.updateEnemies(1 / 60);
+  assert(gb2.enemies.includes(boss), 'босс не должен пропадать из мира');
+  boss.pos.set(sp0.x + 6, 0, sp0.z);
+
+  // 3) награда за босса: самоцветы, трофеи и счётчик
+  const gems0 = bs.gems || 0;
+  const mats0 = Object.values(bs.materials || {}).reduce((a, b) => a + b, 0);
+  gb2.hitEnemy(boss, boss.hp + 10, false);
+  assert(!gb2.enemies.includes(boss), 'босс должен умереть от смертельного удара');
+  assert(bs.bossKills === 1, 'счётчик боссов не вырос');
+  assert((bs.gems || 0) === gems0 + S3.BOSS_GEMS, 'за босса должны дать самоцветы');
+  const mats1 = Object.values(bs.materials || {}).reduce((a, b) => a + b, 0);
+  assert(mats1 >= mats0 + S3.BOSS_MATS, 'с босса должно падать больше трофеев');
+
+  // 4) монстры расталкиваются и не слипаются в одну точку
+  while (gb2.enemies.length) gb2.removeEnemy(gb2.enemies[0]);
+  gb2.spawnTimer = 0;
+  gb2.spawnEnemy();
+  gb2.spawnEnemy();
+  const [a, b] = gb2.enemies;
+  const base = gb2.slime.root.position.clone();
+  a.pos.copy(base).setX(base.x + 0.1);
+  b.pos.copy(base);
+  for (let i = 0; i < 40; i++) gb2.updateEnemies(1 / 60);
+  const gap = Math.hypot(a.pos.x - b.pos.x, a.pos.z - b.pos.z);
+  assert(gap > 0.9, `монстры стоят друг в друге: ${gap.toFixed(2)}`);
+
+  // 5) кольцо фокуса стоит под той целью, в которую бьёт слизень, и гаснет без цели
+  gb2.attackTimer = 0;
+  for (let i = 0; i < 30 && !gb2.focus; i++) gb2.update(1 / 60);
+  assert(gb2.focus, 'слизень должен выбрать цель');
+  gb2.update(1 / 60);   // метка обновляется в следующем кадре после выбора цели
+  assert(gb2.focusRing.visible, 'кольцо фокуса должно быть видно');
+  const fr = gb2.focusRing.position;
+  const fp = gb2.focus.pos;
+  assert(Math.hypot(fr.x - fp.x, fr.z - fp.z) < 0.01, 'кольцо должно стоять под целью');
+  while (gb2.enemies.length) gb2.removeEnemy(gb2.enemies[0]);
+  gb2.updateEnemies(1 / 60);
+  assert(!gb2.focusRing.visible, 'без целей кольцо фокуса гаснет');
+  console.log('боссы: hp', boss.maxHp, '· самоцветов за победу', S3.BOSS_GEMS, '· монстры расходятся на', gap.toFixed(2));
+}
+
 if (!messages.length) throw new Error('возрождение должно сообщать игроку');
 if (!(state.totalDamage > 0)) throw new Error('слизень должен наносить урон');
 console.log('бой: враги', game.enemies.length, 'урона', Math.round(state.totalDamage), 'hp', Math.round(game.slimeHp));

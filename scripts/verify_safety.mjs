@@ -212,5 +212,23 @@ check('самоцветы: за уровень и за неделю дневно
   assert.equal(st.gems, S.DAILY_GEMS, 'самоцветы начислились');
 });
 
+check('боссы: счётчик побед и защита сохранения', () => {
+  const st = S.newState();
+  assert.equal(st.sinceBoss, 0);
+  assert.equal(st.bossKills, 0);
+  assert.equal(S.killsToBoss(st), S.BOSS_EVERY, 'в начале до босса — полный счётчик');
+  st.sinceBoss = S.BOSS_EVERY - 3;
+  assert.equal(S.killsToBoss(st), 3);
+  st.sinceBoss = S.BOSS_EVERY + 10;
+  assert.equal(S.killsToBoss(st), 0, 'перебор не уводит счётчик в минус');
+  // правка сейва руками не даёт бесконечных боссов и отрицательных счётчиков
+  const dirty = S.sanitizeState({ sinceBoss: 999, bossKills: -5 });
+  assert.equal(dirty.sinceBoss, S.BOSS_EVERY, 'счётчик зажимается по максимуму');
+  assert.equal(dirty.bossKills, 0);
+  const broken = S.sanitizeState({ sinceBoss: 'много', bossKills: NaN });
+  assert.equal(broken.sinceBoss, 0);
+  assert.equal(broken.bossKills, 0);
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);
