@@ -10,6 +10,7 @@ import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAtta
 import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
+import { rollRarity, rarityStep, RARITY } from './rarity.js';
 import { levelGems } from './skins.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
@@ -92,15 +93,29 @@ function makeArrowMesh() {
 const barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
 const barGeo = new THREE.PlaneGeometry(1.2, 0.14);
-const barBossMat = new THREE.MeshBasicMaterial({ color: 0xff5a3c });
+// Полоса здоровья и аура красятся в цвет класса редкости; материалы общие, по одному на класс.
+const rarityBarMat = {};
+const rarityAuraMat = {};
+function barMatFor(rar) {
+  const id = rar ? rar.id : 'grey';
+  if (!rarityBarMat[id]) rarityBarMat[id] = new THREE.MeshBasicMaterial({ color: rar ? rar.color : 0x6dff7a });
+  return rarityBarMat[id];
+}
+function auraMatFor(rar) {
+  const id = rar ? rar.id : 'grey';
+  if (!rarityAuraMat[id]) {
+    rarityAuraMat[id] = new THREE.MeshBasicMaterial({
+      color: rar ? rar.color : 0xffffff,
+      transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
+    });
+  }
+  return rarityAuraMat[id];
+}
 const focusGeo = new THREE.RingGeometry(0.62, 0.78, 36);
 const focusMat = new THREE.MeshBasicMaterial({
   color: 0xffe07a, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide,
 });
 const auraGeo = new THREE.RingGeometry(0.92, 1.08, 40);
-const auraMat = new THREE.MeshBasicMaterial({
-  color: 0xff7a4a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide,
-});
 
 function lerpAngle(a, b, t) {
   let d = b - a;
@@ -392,11 +407,14 @@ export class Game {
     }
   }
 
-  spawnEnemy({ boss = false } = {}) {
+  spawnEnemy({ boss = false, rarity = null } = {}) {
     const pool = this.spawnPool();
     // босс — самый сильный монстр из разрешённых в этом биоме
     const kind = boss ? pool[pool.length - 1] : pool[Math.floor(Math.random() * pool.length)];
     const t = ENEMY_TYPES[kind];
+    // класс редкости: серые выходят чаще всех, красные — единицы
+    const rar = rarity || rollRarity({ boss });
+    const step = rarityStep(rar);
     const tpl = enemyTemplate(kind);
 
     const group = new THREE.Group();
@@ -412,37 +430,45 @@ export class Game {
     const r = boss ? 12 + Math.random() * 3 : 18 + Math.random() * 8;
     group.position.set(sp.x + Math.cos(a) * r, 0, sp.z + Math.sin(a) * r);
     group.rotation.y = Math.random() * Math.PI * 2;
-    if (boss) group.scale.setScalar(1.55);
+    // редкие крупнее: красный заметно больше серого, босс — больше всех
+    const baseScale = (boss ? 1.55 : 1) * (1 + step * 0.05);
+    group.scale.setScalar(baseScale);
 
-    // враги крепнут и от обычного уровня, и от уровня монстров
+    // враги крепнут от уровня игрока, уровня монстров и класса редкости
     const mLvl = this.state.monsterLevel || 1;
-    const hpScale = boss ? BOSS_HP : 1;
+    const hpScale = (boss ? BOSS_HP : 1) * rar.hp;
     const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15) * monsterHpScale(mLvl) * hpScale);
-    const dmg = t.dmg * monsterDmgScale(mLvl) * (boss ? BOSS_DMG : 1);
+    const dmg = t.dmg * monsterDmgScale(mLvl) * (boss ? BOSS_DMG : 1) * rar.dmg;
     const enemy = {
       kind, t, group, bar, fg: bar.children[1],
       pos: group.position,
       hp: maxHp, maxHp,
       dmg,
       boss,
+      rar,
+      baseScale,
       cd: 0.6,
       hitT: 0,
       phase: Math.random() * 6,
       mixer, actions, cur: null, atkT: 0,
     };
-    if (boss) {
-      enemy.scale = 1.55;
-      // полоса здоровья шире и красная: босса видно издалека
-      bar.scale.setScalar(1.7);
-      enemy.fg.material = barBossMat;
-      // аура под ногами
-      const aura = new THREE.Mesh(auraGeo, auraMat);
+    // полоса здоровья — в цвет класса редкости, у босса шире
+    enemy.fg.material = barMatFor(rar);
+    if (boss) bar.scale.setScalar(1.7);
+    else if (step >= 2) bar.scale.setScalar(1.25);
+    // аура под ногами: у босса всегда, у обычных — с жёлтого класса и выше
+    if (boss || rar.ring) {
+      const aura = new THREE.Mesh(auraGeo, auraMatFor(rar));
       aura.rotation.x = -Math.PI / 2;
       aura.position.y = 0.04;
-      aura.scale.setScalar(t.height * 0.85);
+      aura.scale.setScalar(t.height * (boss ? 0.85 : 0.55));
       group.add(aura);
       enemy.aura = aura;
-      this.ui.toast(`Босс: ${t.title}!`);
+    }
+    if (boss) {
+      this.ui.toast(`Босс: ${t.title} (${rar.title.toLowerCase()})!`);
+    } else if (rar.id === 'pink' || rar.id === 'red') {
+      this.ui.toast(`Редкий враг: ${t.title} (${rar.title.toLowerCase()})`);
     }
     this.playEnemyAnim(enemy, t.anim.idle);
     this.scene.add(group, bar);
@@ -514,11 +540,12 @@ export class Game {
       e.hitT = Math.max(0, e.hitT - dt);
       e.group.position.y = 0;
       const squash = e.hitT > 0 ? 1 + e.hitT * 2 : 1;
-      e.group.scale.set(1 + (squash - 1) * 0.5, 1 - (squash - 1) * 0.6, 1 + (squash - 1) * 0.5);
+      const base = e.baseScale || 1; // база своя: босс и редкие крупнее обычных
+      e.group.scale.set(base * (1 + (squash - 1) * 0.5), base * (1 - (squash - 1) * 0.6), base * (1 + (squash - 1) * 0.5));
 
       const ratio = Math.max(0, e.hp / e.maxHp);
       const bob = 0;
-      e.bar.position.set(e.pos.x, e.t.height + 0.5 + bob, e.pos.z);
+      e.bar.position.set(e.pos.x, e.t.height * (e.baseScale || 1) + 0.5 + bob, e.pos.z);
       e.bar.visible = e.hp < e.maxHp;
       e.fg.scale.x = Math.max(0.001, ratio);
       e.fg.position.x = -0.6 * (1 - ratio);
@@ -609,14 +636,21 @@ export class Game {
 
   killEnemy(e) {
     this.removeEnemy(e);
+    const rar = e.rar || RARITY[0];
     this.state.kills++;
-    this.state.xp += e.t.xp * (e.boss ? BOSS_XP : 1);
+    this.state.xp += Math.round(e.t.xp * (e.boss ? BOSS_XP : 1) * rar.xp);
+    // счётчик побед по классам — для статистики
+    this.state.rarityKills = this.state.rarityKills || {};
+    this.state.rarityKills[rar.id] = (this.state.rarityKills[rar.id] || 0) + 1;
+    const gems = (e.boss ? BOSS_GEMS : 0) + rar.gems;
+    if (gems > 0) {
+      this.state.gems = (this.state.gems || 0) + gems;
+      this.popup(e.pos.clone().setY(e.t.height + 1.4), `+${gems} ◆`, 'levelup');
+      this.spawnRing(e.pos.clone().setY(0.2), rar.color, 1, 4, 0.6);
+    }
     if (e.boss) {
       this.state.bossKills = (this.state.bossKills || 0) + 1;
-      this.state.gems = (this.state.gems || 0) + BOSS_GEMS;
-      this.ui.toast(`Босс ${e.t.title} повержен: +${BOSS_GEMS} ◆`);
-      this.popup(e.pos.clone().setY(e.t.height + 1.4), `+${BOSS_GEMS} ◆`, 'levelup');
-      this.spawnRing(e.pos.clone().setY(0.2), 0xffa24a, 1, 4, 0.6);
+      this.ui.toast(`Босс ${e.t.title} (${rar.title.toLowerCase()}) повержен: +${gems} ◆`);
     } else {
       this.state.sinceBoss = Math.min(BOSS_EVERY, (this.state.sinceBoss || 0) + 1);
     }
@@ -625,14 +659,15 @@ export class Game {
     // трофей идёт тиром того биома, где убили: икра из лугов ≠ икра из пустошей
     if (e.t.mat) {
       const key = matKey(e.t.mat, biomeTier(this.state.biome));
-      this.state.materials[key] = (this.state.materials[key] || 0) + (e.boss ? BOSS_MATS : 1);
+      this.state.materials[key] = (this.state.materials[key] || 0) + (e.boss ? BOSS_MATS : 1) * rar.mats;
     }
     this.killLog.push(this.time);
     const rate = this.killsPerMinute();
     this.state.bestRate = Math.max(this.state.bestRate || 0, rate);
     this.addMonsterXp(rate);
     const count = Math.max(1, Math.min(5, Math.round(e.t.gold / 4))) * (e.boss ? 3 : 1);
-    for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, e.t.gold / count);
+    const goldValue = e.t.gold * rar.gold * (e.boss ? 3 : 1);
+    for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, goldValue / count);
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 14, 6);
     this.checkLevel();
   }

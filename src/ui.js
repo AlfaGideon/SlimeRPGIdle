@@ -889,6 +889,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       ['Лучший темп', `${state.bestRate || 0} монстров/мин`],
       ['До босса', `${killsToBoss(state)} из ${BOSS_EVERY} побед`],
       ['Боссов повержено', state.bossKills || 0],
+      ['Редких (синие и выше)', ['blue', 'pink', 'red'].reduce((sum, id) => sum + ((state.rarityKills || {})[id] || 0), 0)],
+      ['Красных монстров', (state.rarityKills || {}).red || 0],
       ['Побед', state.kills],
       ['Нанесено урона', fmt(state.totalDamage)],
       ['Время в игре', `${Math.floor(mins / 60)} ч ${mins % 60} мин`],

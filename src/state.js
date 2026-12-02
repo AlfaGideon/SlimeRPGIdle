@@ -3,6 +3,7 @@
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem } from './equipment.js';
 import { migrateMaterials } from './materials.js';
+import { RARITY_IDS } from './rarity.js';
 import { SKINS, SKIN_IDS, DEFAULT_SKIN, isSkin, skinPrice } from './skins.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
@@ -86,6 +87,7 @@ export function newState(character = null) {
     equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
     lastDaily: 0,     // номер дня (UTC), за который уже забрали дневную добычу
     dailyStreak: 0,   // сколько дней подряд заходили
+    rarityKills: {},  // id класса редкости -> сколько монстров этого класса убито
     sinceBoss: 0,     // сколько монстров убито с прошлого босса
     bossKills: 0,     // сколько боссов повержено
     gems: 0,          // самоцветы: за них покупаются скины сета
@@ -289,6 +291,9 @@ export function sanitizeState(data) {
     skins: [],
     skin: DEFAULT_SKIN,
   };
+  // победы по классам редкости: только известные id
+  st.rarityKills = {};
+  for (const id of RARITY_IDS) st.rarityKills[id] = Math.floor(num(data.rarityKills && data.rarityKills[id], 0, 0, 1e9));
   for (const id of UPGRADE_IDS) st.levels[id] = Math.floor(num(data.levels && data.levels[id], 0, 0, 1e6));
   for (const id of SLOT_IDS) st.slots[id] = Math.floor(num(data.slots && data.slots[id], 0, 0, SLOT_MAX));
   // материалы: только известные id и целые количества
