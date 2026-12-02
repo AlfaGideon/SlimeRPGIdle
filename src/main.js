@@ -277,8 +277,9 @@ function invPodiumReady() {
   invRenderer = new THREE.WebGLRenderer({ canvas: invCanvas, antialias: highQuality, alpha: true });
   invRenderer.setClearColor(0x000000, 0);
   invPodium = createPodium(invCanvas, invRenderer, { body: settings.body || 'model', background: false });
-  // кадр инвентаря: фигурка крупнее и снята чуть снизу, чтобы купол не выглядел сплюснутым
-  invPodium.setFraming({ y: 3.5, z: 7.1, lookY: 1.5, fov: 32, fovPortrait: 33, offset: 0.04 });
+  // кадр инвентаря: фигурка по центру и мельче, чем на экране выбора, а постамент
+  // целиком влезает в кадр — так видно картину биома вокруг, а не только тёмный круг
+  invPodium.setFraming({ y: 4.6, z: 10.4, lookY: 1.55, fov: 30, fovPortrait: 32, offset: 0.02 });
   const look = state && state.character ? state.character : { cls: 'guard', weapon: 'sword', eyes: 'forest' };
   invPodium.setLook(look.cls, look.weapon, look.eyes);
   return invPodium;

@@ -107,6 +107,22 @@ check('новые экраны собраны из UI-кита, а не нари
   assert.ok(invBlock.length > 500, 'блок инвентаря найден в стилях');
 });
 
+check('нижнее меню, полоски HP/XP и рама сцены — тоже из кита', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const dockStart = html.indexOf('class="hud-dock"');
+  const dock = html.slice(dockStart, html.indexOf('</nav>', dockStart));
+  // иконки меню — картинки, а не самодельные inline-SVG: иначе половина меню «своя»
+  assert.ok(!/<svg/.test(dock), 'в нижнем меню нет нарисованных вручную SVG');
+  const icons = [...dock.matchAll(/data-icon="([a-z]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(icons.sort(), ['book', 'dash', 'fight', 'map', 'upgrade'], 'у каждой кнопки меню своя картинка');
+  for (const name of icons) {
+    assert.ok(fs.existsSync(`public/icons/${name}.png`), `public/icons/${name}.png на месте`);
+  }
+  assert.match(css, /\.hud-medal \{[^}]*dock_slot\.png/, 'гнездо кнопок — из кита');
+  assert.match(css, /\.hud-bar::after[^{]*\{[^}]*bar_frame\.png/, 'полоска HP/XP в оправе кита');
+  assert.match(css, /\.inv-stage \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
+});
+
 check('все картинки кита, на которые ссылаются стили, лежат на месте', () => {
   const used = new Set([...css.matchAll(/\.\/ui\/kit\/([a-z_]+)\.png/g)].map((m) => m[1]));
   assert.ok(used.size >= 15, `элементов кита подключено: ${used.size}`);
