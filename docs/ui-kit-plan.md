@@ -3,24 +3,24 @@
 Файл собран скриптом `node scripts/kit_status.mjs --write` из `docs/ui-kit/kit.json`.
 Руками не править: меняем `kit.json`, потом пересобираем.
 
-Всего элементов: **161**. Нарисовано: **28** (из них подключено 28, в запасе 0). Осталось: **133** — это 17 партий по 10.
+Всего элементов: **161**. Нарисовано: **38** (из них подключено 35, в запасе 3). Осталось: **123** — это 17 партий по 10.
 
 Стандарт генерации и пайплайн — `docs/ui-kit/README.md`.
 
-## Партия 1 (0/10)
+## Партия 1 — готова (10/10)
 
 | элемент | название | группа | что генерируем | 9-slice | куда | статус |
 |---|---|---|---|---|---|---|
-| `window_parchment` | Окно-пергамент | окна | vertical parchment window, thick gilded baroque frame with acanthus corner flourishes and small rivets, hollow centre showing flat magenta | 11% 22% | листы профиля, настроек, дневника | нужно |
-| `window_dark` | Тёмное окно | окна | dark leather window with a thin antique-gold rim and round rivets at the corners, hollow centre | 10% 10% | тултипы, HUD-плашки, мелкие окна | нужно |
-| `frame_thin` | Тонкая рамка | окна | thin crisp antique-gold rectangular border with a hairline highlight, hollow centre, minimal ornament | 8% 8% | мини-окна, карточки, чипы | нужно |
-| `tooltip_frame` | Рамка подсказки | окна | small horizontal tooltip plaque, dark leather with gold rim and a short pointed tail at the bottom | 26% 8% | подсказки при наведении | нужно |
-| `header_band` | Шапка окна | окна | wide horizontal header band of dark walnut wood with gilded trim, rivets and a small central medallion | 20% 6% | заголовки окон | нужно |
-| `footer_band` | Подвал окна | окна | wide horizontal footer band of dark wood with gold trim and scroll ends | 20% 8% | низ окон, панель действий | нужно |
-| `tex_parchment` | Текстура пергамента | текстуры | seamless warm parchment paper texture with subtle fibres and age spots, no border, fills the whole image | — | фоны листов (tile) | нужно |
-| `tex_leather` | Текстура кожи | текстуры | seamless dark brown leather texture with fine grain, no border | — | тёмные панели (tile) | нужно |
-| `scroll_track` | Желоб прокрутки | прокрутка | vertical scroll track of dark leather with gilded caps at both ends, transparent middle | 12% 20% | прокрутка списков | нужно |
-| `scroll_thumb` | Ползунок прокрутки | прокрутка | vertical ornate scroll thumb, gilded with a small gem in the middle | 14% 14% | прокрутка списков | нужно |
+| `window_parchment` | Окно-пергамент | окна | vertical parchment window, thick gilded baroque frame with acanthus corner flourishes and small rivets, hollow centre showing flat magenta | 11% 22% | листы профиля, настроек, дневника | подключён |
+| `window_dark` | Тёмное окно | окна | dark leather window with a thin antique-gold rim and round rivets at the corners, hollow centre | 10% 10% | тултипы, HUD-плашки, мелкие окна | подключён |
+| `frame_thin` | Тонкая рамка | окна | thin crisp antique-gold rectangular border with a hairline highlight, hollow centre, minimal ornament | 8% 8% | мини-окна, карточки, чипы | подключён |
+| `tooltip_frame` | Рамка подсказки | окна | small horizontal tooltip plaque, dark leather with gold rim and a short pointed tail at the bottom | 26% 8% | подсказки при наведении | в запасе |
+| `header_band` | Шапка окна | окна | wide horizontal header band of dark walnut wood with gilded trim, rivets and a small central medallion | 20% 6% | заголовки окон | в запасе |
+| `footer_band` | Подвал окна | окна | wide horizontal footer band of dark wood with gold trim and scroll ends | 20% 8% | низ окон, панель действий | в запасе |
+| `tex_parchment` | Текстура пергамента | текстуры | seamless warm parchment paper texture with subtle fibres and age spots, no border, fills the whole image | — | фоны листов (tile) | подключён |
+| `tex_leather` | Текстура кожи | текстуры | seamless dark brown leather texture with fine grain, no border | — | тёмные панели (tile) | подключён |
+| `scroll_track` | Желоб прокрутки | прокрутка | vertical scroll track of dark leather with gilded caps at both ends, transparent middle | 12% 20% | прокрутка списков | подключён |
+| `scroll_thumb` | Ползунок прокрутки | прокрутка | vertical ornate scroll thumb, gilded with a small gem in the middle | 14% 14% | прокрутка списков | подключён |
 
 ## Партия 2 (0/10)
 

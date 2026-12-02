@@ -390,9 +390,12 @@ input[type='range']::-moz-range-thumb {
   pointer-events: none;
   max-width: 90vw;
   text-align: center;
-  background:
-    var(--parch-grad);
-  border: 2px solid var(--wood);
+  /* тёмное окно кита: кожа с золотым кантом, светлый текст */
+  color: var(--parch-light);
+  border: 10px solid transparent;
+  border-image: url("./ui/kit/window_dark.png") 10% 12% stretch;
+  border-radius: 0;
+  background: color-mix(in srgb, var(--ink-deep) 88%, transparent);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
@@ -1457,7 +1460,11 @@ html, body {
   padding: 4px 12px 4px 8px;
   border-radius: var(--r-lg);
   border: 2px solid #b8893a;
-  background: linear-gradient(180deg, #2a3436, #121a1c);
+  /* тёмная кожа кита, умноженная на стальной градиент */
+  background:
+    url("./ui/kit/tex_leather.png") center / 96px auto repeat,
+    linear-gradient(180deg, #2a3436, #121a1c);
+  background-blend-mode: multiply, normal;
   box-shadow: 0 3px 8px rgba(0, 0, 0, 0.5);
 }
 .hud-gold i { width: 20px; height: 20px; color: #f0c24b; }
@@ -1655,6 +1662,13 @@ html, body {
 
 
 /* ===== UI-кит: отдельные элементы из src/ui/kit (вырезаны из сгенерированных картинок) ===== */
+/* прокрутка: желоб и гнутый золотой ползунок из кита (Firefox — через scrollbar-color) */
+* { scrollbar-width: thin; scrollbar-color: #8c6324 transparent; }
+*::-webkit-scrollbar { width: 12px; height: 12px; }
+*::-webkit-scrollbar-track { background: url("./ui/kit/scroll_track.png") center / 100% 100% no-repeat; }
+*::-webkit-scrollbar-thumb { background: url("./ui/kit/scroll_thumb.png") center / 100% 100% no-repeat; }
+*::-webkit-scrollbar-corner { background: transparent; }
+
 /* угловые орнаменты на пергаментных панелях: 4 угла, без растяжения */
 .frame,
 .sheet.page #sheetUpgrades,
@@ -2386,9 +2400,16 @@ html, body {
   display: flex;
   flex-direction: column;
   gap: 8px;
-  padding: 14px 16px 12px;
-  border-radius: var(--r-xl);
-  border: 2px solid var(--line);
+  padding: 10px 12px 10px;
+  /* окно кита: кожаный борт с золотым кантом и заклёпками */
+  border: 16px solid transparent;
+  border-image: url("./ui/kit/window_parchment.png") 10% 14% stretch;
+  border-radius: 0;
+  /* внутри — пергамент: бесшовная текстура, умноженная на градиент листа */
+  background:
+    url("./ui/kit/tex_parchment.png") center / 220px auto repeat,
+    linear-gradient(180deg, var(--k-parch-1), var(--k-parch-2));
+  background-blend-mode: multiply, normal;
   box-shadow: 0 18px 44px rgba(29, 16, 8, 0.6);
   color: var(--ink);
 }
@@ -2526,9 +2547,10 @@ html, body {
   flex-direction: column;
   gap: 4px;
   padding: 6px 8px;
-  border-radius: var(--r-md);
+  border-radius: 0;
   background: color-mix(in srgb, var(--parch-light) 60%, transparent);
-  border: 2px solid var(--line);
+  border: 8px solid transparent;
+  border-image: url("./ui/kit/frame_thin.png") 10% stretch;
   max-height: 20%;
   overflow: hidden;
 }
