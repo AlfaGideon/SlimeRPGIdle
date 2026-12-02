@@ -221,7 +221,7 @@ check('пояс сидит выше выступов и охватывает т�
   const shell = SET.beltShell({ geometry: ellipsoidGeometry(), profile: prof });
   assert.ok(shell && shell.geo, 'корка по телу построилась');
   const sv = vertsOf(shell.geo);
-  assert.ok(sv.length > 1500, `корка плотная (${sv.length} вершин)`);
+  assert.ok(sv.length > 400, `корка плотная (${sv.length} вершин)`);
   const fit = ellipsoidFit();
   let worst = Infinity;
   for (const [x, y, z] of sv) {

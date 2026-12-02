@@ -1,0 +1,170 @@
+// Проверка устойчивости к «кривому» сохранению и сетевых обновлений.
+// node scripts/verify_safety.mjs
+//
+// Игра статическая (нет сервера), поэтому главная поверхность атаки — localStorage:
+// сейв можно отредактировать руками или притащить из старой версии. Тест подсовывает
+// заведомо испорченные данные и проверяет, что в состояние попадает только известная форма.
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+
+const ok = [];
+const check = (name, fn) => { fn(); ok.push(name); };
+
+// минимальные заглушки браузера, нужные импортам
+globalThis.localStorage = {
+  store: new Map(),
+  getItem(k) { return this.store.has(k) ? this.store.get(k) : null; },
+  setItem(k, v) { this.store.set(k, String(v)); },
+  removeItem(k) { this.store.delete(k); },
+};
+globalThis.document = { createElement: () => ({ getContext: () => null, width: 0, height: 0 }) };
+
+const S = await import('../src/state.js');
+const { BIOME_IDS } = await import('../src/biomes.js');
+
+check('битый сейв не ломает состояние', () => {
+  const st = S.sanitizeState({
+    gold: 'много',
+    level: -5,
+    xp: Number.NaN,
+    kills: Infinity,
+    playTime: -100,
+    lastSeen: 'вчера',
+    monsterLevel: 1e9,
+    bestRate: 'abc',
+    character: { cls: 'дракон', weapon: 'лазер', eyes: {} },
+    biome: 'moon',
+    monsters: ['нет-такого', 42, null],
+    levels: { dmg: -3, rate: undefined, hacker: 1e9 },
+    slots: { cap: 'три', eyes: 999 },
+    equipped: { cap: 'нет-такой', eyes: null },
+    diary: { '__proto__': { polluted: true }, 'ok-id': 3, bad: -1 },
+    materials: { '__proto__': 5, 'weird-key': 3 },
+  });
+  assert.equal(st.gold, 0, 'золото не может быть строкой');
+  assert.equal(st.level, 1, 'уровень не уходит в минус');
+  assert.equal(st.xp, 0);
+  assert.ok(Number.isFinite(st.kills), 'бесконечность не сохраняется');
+  assert.equal(st.playTime, 0);
+  assert.ok(Number.isFinite(st.lastSeen) && st.lastSeen <= Date.now() + 86400000);
+  assert.equal(st.character.cls, 'guard', 'неизвестный класс заменяется на базовый');
+  assert.equal(st.character.weapon, 'sword');
+  assert.equal(st.character.eyes, 'forest');
+  assert.equal(st.biome, BIOME_IDS[0], 'неизвестный биом — первый');
+  assert.ok(BIOME_IDS.includes(st.biome));
+  for (const m of st.monsters) assert.ok(typeof m === 'string');
+  assert.equal(st.levels.hacker, undefined, 'лишние улучшения выбрасываются');
+  assert.equal(st.levels.dmg, 0);
+  assert.equal(st.slots.cap, 0);
+  assert.equal(st.slots.eyes, 20, 'уровень ячейки зажат сверху');
+  assert.equal(st.diary.bad, undefined, 'отрицательные записи дневника не нужны');
+  assert.equal(st.diary['ok-id'], 3);
+  assert.equal(Object.prototype.hasOwnProperty.call(st.diary, '__proto__'), false, 'прототип не подменяется');
+  assert.equal({}.polluted, undefined, 'Object.prototype чист');
+  assert.equal(st.materials['weird-key'], undefined, 'неизвестные материалы не попадают в инвентарь');
+});
+
+check('пустой и мусорный сейв дают новый персонаж', () => {
+  for (const bad of [null, undefined, 42, 'строка', [], { levels: null }]) {
+    const st = S.sanitizeState(bad);
+    assert.equal(st.level, 1);
+    assert.equal(st.gold, 0);
+    assert.ok(st.monsters.length > 0, 'в бой кого-то берём');
+  }
+});
+
+check('настройки проверяются так же', () => {
+  const s = S.sanitizeSettings({ quality: 'ультра', music: 'чужой-трек', musicVolume: 99, shake: 'да', body: 'газ' });
+  assert.ok(['low', 'high'].includes(s.quality));
+  assert.ok(['dawn', 'tavern', 'deep-biome'].includes(s.music));
+  assert.equal(s.musicVolume, 1, 'громкость зажата в 0..1');
+  assert.equal(typeof s.shake, 'boolean');
+  assert.equal(s.body, 'model');
+  const base = S.defaultSettings();
+  assert.deepEqual(S.sanitizeSettings(null), base);
+});
+
+check('сохранение и загрузка идут через проверку', () => {
+  const st = S.newState();
+  st.gold = 1234;
+  S.saveState(st);
+  const back = S.loadState();
+  assert.equal(back.gold, 1234, 'нормальный сейв не портится');
+  localStorage.setItem(S.SAVE_KEY, JSON.stringify({ gold: 1e30, level: 'x', biome: 'moon' }));
+  const fixed = S.loadState();
+  assert.equal(fixed.gold, 1e12, 'золото зажато сверху');
+  assert.equal(fixed.level, 1);
+  assert.equal(fixed.biome, BIOME_IDS[0]);
+  localStorage.setItem(S.SAVE_KEY, '{это не json');
+  assert.equal(S.loadState(), null, 'битый JSON не роняет игру');
+});
+
+check('проверка обновлений не зависит от лимитов GitHub', async () => {
+  const src = fs.readFileSync('src/updater.js', 'utf8');
+  assert.ok(/VERSION_URL\s*=\s*'version\.json'/.test(src), 'номер сборки берётся из своего version.json');
+  assert.ok(/async function localBuild|function localBuild/.test(src), 'есть чтение version.json');
+  assert.ok(/noopener/.test(src), 'ссылка на APK открывается без доступа к opener');
+  assert.ok(!/window\.open\(APK_URL, '_blank'\);/.test(src), 'старый небезопасный window.open убран');
+  // version.json лежит в public — значит попадёт в сборку и будет раздаваться с Pages
+  const v = JSON.parse(fs.readFileSync('public/version.json', 'utf8'));
+  assert.ok(Number.isInteger(v.build) && v.build >= 0, 'в version.json целый номер сборки');
+  assert.ok(/releases\/latest\/download/.test(v.apk), 'ссылка на APK ведёт на релиз');
+});
+
+check('в коде нет исполнения строк и инлайновых обработчиков', () => {
+  const files = fs.readdirSync('src').filter((f) => f.endsWith('.js'));
+  for (const f of files) {
+    const code = fs.readFileSync(`src/${f}`, 'utf8');
+    assert.ok(!/\beval\s*\(/.test(code), `${f}: без eval`);
+    assert.ok(!/new Function\s*\(/.test(code), `${f}: без new Function`);
+  }
+  const html = fs.readFileSync('index.html', 'utf8');
+  assert.ok(!/\son(click|load|error|input|change)\s*=/i.test(html), 'в разметке нет inline-обработчиков');
+  assert.ok(!/target=["']_blank["'](?!.*rel=)/.test(html), 'внешние ссылки без rel=noopener');
+});
+
+
+// ---------- дневная добыча ----------
+const DAY = 86400000;
+check('дневная добыча: раз в сутки и серия до недели', () => {
+  const st = S.newState();
+  st.lastDaily = 0;
+  st.level = 1;
+  const first = S.dailyReward(st, 500 * DAY);
+  assert.equal(first.available, true);
+  assert.equal(first.streak, 1, 'первый заход — серия 1');
+  const claimed = S.claimDaily(st, 500 * DAY);
+  assert.ok(claimed && claimed.gold > 0, 'добыча начислилась');
+  assert.equal(st.gold, claimed.gold);
+  assert.equal(S.dailyReward(st, 500 * DAY).available, false, 'второй раз за день нельзя');
+  assert.equal(S.claimDaily(st, 500 * DAY), null);
+  // подряд идёт серия
+  const next = S.claimDaily(st, 501 * DAY);
+  assert.equal(next.streak, 2);
+  // пропуск сбрасывает серию
+  const afterGap = S.claimDaily(st, 510 * DAY);
+  assert.equal(afterGap.streak, 1, 'пропуск дня сбрасывает серию');
+  // серия не растёт выше недели
+  const st2 = S.newState();
+  st2.lastDaily = 599;
+  st2.dailyStreak = 7;
+  st2.level = 1;
+  const capped = S.dailyReward(st2, 600 * DAY);
+  assert.equal(capped.streak, 7, 'серия упирается в неделю');
+  // награда растёт от уровня
+  const low = S.dailyReward({ level: 1, lastDaily: 0, dailyStreak: 0 }, 700 * DAY);
+  const high = S.dailyReward({ level: 10, lastDaily: 0, dailyStreak: 0 }, 700 * DAY);
+  assert.ok(high.gold > low.gold, 'на высоком уровне добыча больше');
+});
+
+check('дневная добыча не ломается от испорченных полей', () => {
+  const st = S.sanitizeState({ lastDaily: 'вчера', dailyStreak: -4, level: 'x' });
+  assert.equal(st.lastDaily, 0);
+  assert.equal(st.dailyStreak, 0);
+  const r = S.dailyReward(st, 10 * DAY);
+  assert.ok(r.available && r.gold > 0);
+});
+
+console.log(ok.map((n) => 'ok: ' + n).join('\n'));
+console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);

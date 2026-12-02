@@ -14,6 +14,8 @@ permissions:
 
 jobs:
   apk:
+    # коммит с номером сборки не должен запускать новую сборку APK
+    if: ${{ !contains(github.event.head_commit.message, '[skip apk]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -61,3 +63,30 @@ jobs:
           name: Slime RPG Idle ${{ github.run_number }}
           files: SlimeRPG.apk
           make_latest: true
+      # Проверка обновлений в приложении читает public/version.json с Pages:
+      # так у неё нет ни CORS, ни лимита запросов к api.github.com (там 403 после 60 с IP).
+      - name: Publish build number to version.json
+        if: github.ref == 'refs/heads/main'
+        env:
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          path = 'public/version.json'
+          data = json.load(open(path, encoding='utf-8'))
+          data['build'] = int(os.environ['RUN_NUMBER'])
+          with open(path, 'w', encoding='utf-8') as f:
+              json.dump(data, f, ensure_ascii=False, indent=2)
+              f.write('\n')
+          print('version.json ->', data['build'])
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          git add public/version.json
+          if git diff --cached --quiet; then
+            echo 'номер сборки уже актуален'
+            exit 0
+          fi
+          git commit -m "Сборка $RUN_NUMBER: номер для проверки обновлений [skip apk]"
+          git pull --rebase --autostash origin main
+          git push origin HEAD:main

@@ -10,9 +10,11 @@
     "check:model": "node scripts/verify_blue_slime.mjs",
     "check:game": "node scripts/verify_game.mjs",
     "check:equip": "node scripts/verify_equipment.mjs",
-    "check": "npm run check:model && npm run check:game && npm run check:equip && npm run check:set && npm run check:music",
+    "check": "npm run check:model && npm run check:game && npm run check:equip && npm run check:set && npm run check:music && npm run check:safety && npm run check:style",
     "check:set": "node scripts/verify_set_items.mjs",
-    "check:music": "node scripts/verify_music.mjs"
+    "check:music": "node scripts/verify_music.mjs",
+    "check:safety": "node scripts/verify_safety.mjs",
+    "check:style": "node scripts/verify_style.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
