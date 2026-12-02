@@ -8,6 +8,7 @@
 import { BIOMES, BIOME_IDS } from './biomes.js';
 import { MONSTERS } from './monsters.js';
 import { matKey, tierNumeral } from './materials.js';
+import { itemAffixes, affixMods } from './affixes.js';
 
 export const TIER_STEP = 5;   // уровней ячейки на тир
 export const SLOT_MAX = 20;   // 4 тира по 5 уровней
@@ -15,37 +16,73 @@ export const SLOT_MAX = 20;   // 4 тира по 5 уровней
 export const SLOTS = [
   {
     id: 'cap', title: 'Шапка', stat: 'Броня', icon: '⛨',
-    item: 'Шоколадная глазурь', art: 'items/cap.png', itemDesc: 'Густая глазурь стекает по своду и застывает коркой',
+    item: 'Шоколадная глазурь', art: 'items/cap.png', itemDesc: 'Густая глазурь стекает по своду и застывает коркой', rarity: 'green',
     perLevel: '+2.5% брони', x: 50, y: 14, unlock: 1,
     goldBase: 30, growth: 1.5,
   },
   {
     id: 'eyes', title: 'Взгляд', stat: 'Крит', icon: '✶',
-    item: 'Трюфельные глазки', art: 'items/eyes.png', itemDesc: 'Два трюфеля в карамельной оправе: видят удар раньше удара',
+    item: 'Трюфельные глазки', art: 'items/eyes.png', itemDesc: 'Два трюфеля в карамельной оправе: видят удар раньше удара', rarity: 'blue',
     perLevel: '+1.5% шанс крита', x: 50, y: 39, unlock: 2,
     goldBase: 45, growth: 1.55,
   },
   {
     id: 'core', title: 'Ядро', stat: 'Здоровье', icon: '♥',
-    item: 'Пралине-ядро', art: 'items/core.png', itemDesc: 'Плотная начинка из пралине: держит форму и не вытекает',
+    item: 'Пралине-ядро', art: 'items/core.png', itemDesc: 'Плотная начинка из пралине: держит форму и не вытекает', rarity: 'yellow',
     perLevel: '+18 HP', x: 21, y: 55, unlock: 4,
     goldBase: 40, growth: 1.5,
   },
   {
     id: 'hand', title: 'Хватка', stat: 'Урон', icon: '⚔',
-    item: 'Какао-хватка', art: 'items/hand.png', itemDesc: 'Молочный шоколад с какао-крошкой: липнет к добыче',
+    item: 'Какао-хватка', art: 'items/hand.png', itemDesc: 'Молочный шоколад с какао-крошкой: липнет к добыче', rarity: 'red',
     perLevel: '+4.5 урона', x: 79, y: 55, unlock: 6,
     goldBase: 55, growth: 1.55,
   },
   {
     id: 'skirt', title: 'Пояс', stat: 'Скорость', icon: '»',
-    item: 'Шоколадный пояс', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по бокам выше щупалец и застывает на бегу',
+    item: 'Шоколадный пояс', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по бокам выше щупалец и застывает на бегу', rarity: 'green',
     perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
     goldBase: 50, growth: 1.45,
   },
 ];
 
+// Реликвии: пять ячеек-осколков, которые висят вокруг слизня. Они не «надеваются на тело»,
+// а летают рядом, поэтому у них нет общей формы с шлемом и поясом — только свой кристалл.
+SLOTS.push(
+  {
+    id: 'amulet', title: 'Амулет', stat: 'Здоровье', icon: '◈', relic: true,
+    item: 'Амулет слизи', art: '', itemDesc: 'Капля застывшего желе на жиле: держит тело в форме', rarity: 'grey',
+    perLevel: '+12 HP', x: 8, y: 18, unlock: 5,
+    goldBase: 60, growth: 1.5,
+  },
+  {
+    id: 'ring', title: 'Кольцо', stat: 'Крит', icon: '◉', relic: true,
+    item: 'Кольцо капли', art: '', itemDesc: 'Тонкий ободок из застывшей глазури: подсказывает момент удара', rarity: 'yellow',
+    perLevel: '+0.8% шанс крита', x: 92, y: 18, unlock: 9,
+    goldBase: 75, growth: 1.55,
+  },
+  {
+    id: 'talisman', title: 'Талисман', stat: 'Урон', icon: '✦', relic: true,
+    item: 'Талисман охоты', art: '', itemDesc: 'Зуб первого монстра, оправленный в карамель', rarity: 'pink',
+    perLevel: '+3 урона', x: 4, y: 50, unlock: 13,
+    goldBase: 90, growth: 1.55,
+  },
+  {
+    id: 'totem', title: 'Тотем', stat: 'Броня', icon: '⛨', relic: true,
+    item: 'Тотем болот', art: '', itemDesc: 'Спрессованный торф с прожилками слизи: гасит удар', rarity: 'green',
+    perLevel: '+2% брони', x: 96, y: 50, unlock: 17,
+    goldBase: 105, growth: 1.5,
+  },
+  {
+    id: 'shard', title: 'Осколок', stat: 'Скорость', icon: '❖', relic: true,
+    item: 'Осколок разлома', art: '', itemDesc: 'Кусок остывшей породы, который всё ещё дрожит', rarity: 'blue',
+    perLevel: '+0.18 скорости', x: 50, y: 92, unlock: 21,
+    goldBase: 120, growth: 1.5,
+  },
+);
+
 export const SLOT_IDS = SLOTS.map((s) => s.id);
+export const RELIC_SLOTS = SLOTS.filter((s) => s.relic).map((s) => s.id);
 export const getSlot = (id) => SLOTS.find((s) => s.id === id) || null;
 
 // Тир ячейки: 0–4 уровни — тир 1, 5–9 — тир 2 и так далее, дальше четвёртого не растёт
@@ -102,6 +139,11 @@ export function slotBonus(id, level) {
     case 'core': return { hpMax: lvl * 18 };
     case 'hand': return { dmg: lvl * 4.5 };
     case 'skirt': return { speed: lvl * 0.25 };
+    case 'amulet': return { hpMax: lvl * 12 };
+    case 'ring': return { crit: lvl * 0.008 };
+    case 'talisman': return { dmg: lvl * 3 };
+    case 'totem': return { armor: lvl * 0.02 };
+    case 'shard': return { speed: lvl * 0.18 };
     default: return {};
   }
 }
@@ -114,6 +156,36 @@ export function slotStats(slots) {
     for (const [k, v] of Object.entries(b)) out[k] = (out[k] || 0) + v;
   }
   return out;
+}
+
+// Аффиксы надетых предметов. Учитываются только те ячейки, где предмет вообще есть (уровень ≥ 1).
+export function affixStats(state) {
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, armor: 0, crit: 0 };
+  if (!state || !state.slots || !state.equipped) return out;
+  for (const slot of SLOTS) {
+    if (((state.slots[slot.id] || 0)) < 1) continue;
+    const itemId = state.equipped[slot.id];
+    if (!itemId) continue;
+    const item = getItem(slot.id, itemId);
+    if (!item) continue;
+    const mods = affixMods(itemAffixes(slot.id, itemId, item.rarity));
+    out.dmg *= mods.dmg;
+    out.hpMax *= mods.hpMax;
+    out.speed *= mods.speed;
+    out.gold *= mods.gold;
+    out.armor += mods.armor;
+    out.crit += mods.crit;
+  }
+  return out;
+}
+
+// Предмет ячейки вместе с его аффиксами — для карточек интерфейса.
+export function slotItemRoll(slotId) {
+  const slot = getSlot(slotId);
+  if (!slot) return null;
+  const item = slotItems(slot)[0] || null;
+  if (!item) return null;
+  return { item, roll: itemAffixes(slotId, item.id, item.rarity) };
 }
 
 // Хватает ли золота и материалов на следующий уровень
@@ -149,6 +221,7 @@ export function slotItems(slot) {
     desc: slot.itemDesc,
     art: slot.art,
     icon: slot.icon,
+    rarity: slot.rarity,
   }];
 }
 
@@ -198,7 +271,8 @@ export function equippedSkinOf(state, slotId) {
 export function equippedSet(state) {
   const out = {};
   for (const slot of SLOTS) {
-    if (slot.id === 'core') continue;
+    // ядро живёт внутри шара, реликвии — отдельными осколками вокруг слизня
+    if (slot.id === 'core' || slot.relic) continue;
     out[slot.id] = equippedSkinOf(state, slot.id);
   }
   return out;

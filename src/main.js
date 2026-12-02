@@ -9,6 +9,7 @@ import { createWorld } from './world.js';
 import { getBiome } from './biomes.js';
 import { loadAssets } from './assets.js';
 import { createPodium } from './podium.js';
+import { createInventory } from './inventory.js';
 import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
@@ -323,6 +324,95 @@ ui.attachGear({
   },
 });
 
+// ---------- инвентарь: свой подиум, десять ячеек, пауза вращения ----------
+const invCanvas = document.getElementById('invCanvas');
+let invPodium = null;
+let invRenderer = null;
+let inventoryOpen = false;
+
+function invSize() {
+  if (!invPodium || !invCanvas) return;
+  const r = invCanvas.getBoundingClientRect();
+  const w = Math.max(1, Math.round(r.width));
+  const h = Math.max(1, Math.round(r.height));
+  invRenderer.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
+  invRenderer.setSize(w, h, false);
+  invPodium.resize(w, h);
+}
+
+function invPodiumReady() {
+  if (invPodium) return invPodium;
+  invRenderer = new THREE.WebGLRenderer({ canvas: invCanvas, antialias: highQuality, alpha: true });
+  invRenderer.setClearColor(0x000000, 0);
+  invPodium = createPodium(invCanvas, invRenderer, { body: settings.body || 'model' });
+  const look = state && state.character ? state.character : { cls: 'guard', weapon: 'sword', eyes: 'forest' };
+  invPodium.setLook(look.cls, look.weapon, look.eyes);
+  return invPodium;
+}
+
+function invLoop() {
+  if (!inventoryOpen) return;
+  const now = performance.now();
+  const dt = Math.min(0.05, (now - (invLoop.last || now)) / 1000);
+  invLoop.last = now;
+  invPodium.update(dt);
+  invPodium.render();
+  requestAnimationFrame(invLoop);
+}
+
+const inventory = createInventory({
+  getState: () => state,
+  onEquip: (slotId, itemId) => {
+    if (!state) return;
+    if (equipItem(state, slotId, itemId)) {
+      saveState(state);
+      game?.syncEquipment?.();
+      const slot = getSlot(slotId);
+      ui.toast(itemId ? `Надето: ${slot ? slot.item : 'предмет'}` : 'Предмет снят');
+      ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
+    }
+  },
+  onUpgrade: (slotId) => {
+    if (!state) return;
+    const slot = getSlot(slotId);
+    if (buySlot(state, slotId)) {
+      saveState(state);
+      game?.syncEquipment?.();
+      ui.toast(slot ? `${slot.title}: уровень ${state.slots[slotId]}` : 'Ячейка улучшена');
+      ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
+    } else {
+      const lock = slot && (state.level || 1) < slot.unlock;
+      ui.toast(lock ? `Ячейка откроется на ${slot.unlock} уровне` : 'Не хватает золота или материалов');
+    }
+  },
+  api: {
+    setActive(on) {
+      inventoryOpen = !!on;
+      if (on) {
+        const p = invPodiumReady();
+        const look = state && state.character ? state.character : { cls: 'guard', weapon: 'sword', eyes: 'forest' };
+        p.setLook(look.cls, look.weapon, look.eyes);
+        p.setLoadout(inventory.currentLoadout());
+        p.setActive(true);
+        invSize();
+        requestAnimationFrame(invLoop);
+      } else {
+        invLoop.last = 0;
+        if (invPodium) invPodium.setActive(false);
+      }
+    },
+    setSpin(on) { invPodium?.setSpin(on); },
+    resize: invSize,
+  },
+});
+inventory.onOpen(() => {
+  const p = invPodium;
+  if (p && state) p.setLoadout(inventory.currentLoadout());
+  inventory.refresh();
+});
+window.addEventListener('resize', () => { if (inventoryOpen) invSize(); });
+
+
 // ---------- камера и кадр ----------
 const focus = new THREE.Vector3();
 const camOffset = new THREE.Vector3(0, 16, 11);
@@ -362,7 +452,7 @@ function frame(now) {
     return;
   }
 
-  if (game) {
+  if (game && !inventoryOpen) {
     game.update(dt);
     const sp = game.slime.root.position;
     world.update(sp, dt);

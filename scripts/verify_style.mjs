@@ -54,5 +54,23 @@ check('панели собраны одним набором классов', ()
   assert.ok(sheets >= 1, 'нижние листы на месте');
 });
 
+check('инвентарь: фигурка в центре, десять ячеек по краям, пауза и вращение', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  for (const id of ['inventory', 'invStage', 'invCanvas', 'invRing', 'invCard', 'invSpin', 'invAction', 'invUpgrade', 'invClose']) {
+    assert.ok(html.includes(`id="${id}"`), `в разметке есть #${id}`);
+  }
+  assert.ok(/data-open-inventory/.test(html), 'есть кнопка открытия инвентаря');
+  // ячейки стоят двумя колонками по краям — фигурка в середине не перекрыта
+  assert.match(css, /\.inv-cell\.left\s*\{[^}]*left:\s*12%/, 'левая колонка ячеек у края');
+  assert.match(css, /\.inv-cell\.right\s*\{[^}]*left:\s*88%/, 'правая колонка ячеек у края');
+  assert.ok(!/\.inv-cell[^{]*\{[^}]*left:\s*(3[5-9]|4\d|5\d|6[0-5])%/.test(css), 'ячейки не лезут в центр');
+  // пауза вращения и действия с предметом живут внизу панели
+  assert.match(css, /\.inv-bar\s*\{/, 'есть панель кнопок');
+  assert.match(css, /\.inv-round\.paused/, 'у паузы вращения есть состояние');
+  // экран использует общие токены, а не свою палитру
+  assert.match(css, /\.inv-panel\s*\{[^}]*var\(--parch-grad\)/, 'панель на общем пергаменте');
+  assert.match(css, /\.inv-btn\s*\{[^}]*var\(--gold\)/, 'кнопки в общей золотой палитре');
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: визуальный стиль — ${ok.length} проверок пройдено`);

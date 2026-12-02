@@ -1,7 +1,7 @@
 // Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
-import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem } from './equipment.js';
+import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats } from './equipment.js';
 import { migrateMaterials } from './materials.js';
 import { RARITY_IDS } from './rarity.js';
 import { SKINS, SKIN_IDS, DEFAULT_SKIN, isSkin, skinPrice } from './skins.js';
@@ -83,8 +83,8 @@ export function newState(character = null) {
     bestRate: 0,      // лучший темп убийств, монстров в минуту
     materials: {},    // id материала -> сколько выпало
     diary: {},        // открытые строки дневника: id -> сколько раз попадалась
-    slots: { cap: 0, eyes: 0, core: 0, hand: 0, skirt: 0 }, // уровни ячеек снаряжения
-    equipped: { cap: null, eyes: null, core: null, hand: null, skirt: null }, // что надето
+    slots: Object.fromEntries(SLOT_IDS.map((id) => [id, 0])),      // уровни ячеек снаряжения
+    equipped: Object.fromEntries(SLOT_IDS.map((id) => [id, null])), // что надето
     lastDaily: 0,     // номер дня (UTC), за который уже забрали дневную добычу
     dailyStreak: 0,   // сколько дней подряд заходили
     rarityKills: {},  // id класса редкости -> сколько монстров этого класса убито
@@ -131,20 +131,21 @@ export function derive(s) {
   const cls = CLASSES[s.character.cls] || CLASSES.guard;
   const wpn = WEAPONS[s.character.weapon] || WEAPONS.sword;
   const eq = slotStats(s.slots); // снаряжение: ячейки на фигуре слизня
+  const aff = affixStats(s);     // аффиксы надетых предметов: множители и добавки
   return {
-    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult,
+    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg,
     attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
     range: wpn.range + L.range * 0.4,
     style: wpn.style,
     critMult: 2 + L.critDmg * 0.25,
     dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
-    armor: Math.min(0.6, L.armor * 0.04 + eq.armor),
+    armor: Math.min(0.6, L.armor * 0.04 + eq.armor + aff.armor),
     magnet: 7 + L.magnet * 1.5,
-    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed,
-    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp,
+    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed * aff.speed,
+    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax,
     regen: 0.015 + L.regen * 0.005,
-    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit,
-    goldMult: 1 + L.gold * 0.2,
+    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit + aff.crit,
+    goldMult: (1 + L.gold * 0.2) * aff.gold,
   };
 }
 

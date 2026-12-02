@@ -271,5 +271,19 @@ check('редкость: счётчики классов в сохранении
   assert.equal(Object.values(fresh.rarityKills).reduce((a, b) => a + b, 0), 0);
 });
 
+check('снаряжение: десять ячеек и предметы проходят через санитайзер', () => {
+  const st = S.sanitizeState({
+    slots: { cap: 3, amulet: 7, ring: 999, hacked: 5 },
+    equipped: { amulet: 'amulet', hacked: 'нет-такого', ring: 'ringx' },
+  });
+  assert.equal(Object.keys(st.slots).length, 10, 'ровно десять ячеек, как в equipment.js');
+  assert.equal(st.slots.amulet, 7, 'реликвия сохраняется');
+  assert.ok(st.slots.ring <= 20, 'уровень ячейки зажат максимумом');
+  assert.equal(st.slots.hacked, undefined, 'неизвестная ячейка отбрасывается');
+  assert.equal(st.equipped.amulet, 'amulet');
+  assert.equal(st.equipped.hacked, undefined, 'неизвестный предмет отбрасывается');
+  assert.ok(!st.equipped.ring || st.equipped.ring === 'ring', 'надеть можно только существующий предмет');
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);

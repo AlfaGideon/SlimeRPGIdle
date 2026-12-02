@@ -95,6 +95,7 @@
           <div class="eq-tabs" role="tablist">
             <button class="eq-tab on" data-eq="gear" role="tab">Снаряжение</button>
             <button class="eq-tab" data-eq="skills" role="tab">Навыки</button>
+            <button class="eq-tab eq-tab-inv" data-open-inventory type="button">Инвентарь</button>
           </div>
 
           <!-- Снаряжение: слизень на подиуме, на нём надетые предметы, снизу инвентарь -->
@@ -252,6 +253,27 @@
           </button>
         </div>
       </nav>
+
+      <!-- Инвентарь: слизень на подиуме посередине, десять ячеек вокруг -->
+      <div id="inventory" class="inv hidden" aria-hidden="true">
+        <div class="inv-panel">
+          <div class="inv-head">
+            <span class="inv-title">Инвентарь</span>
+            <button id="invClose" class="inv-x" aria-label="Закрыть">✕</button>
+          </div>
+          <div class="inv-stage" id="invStage">
+            <canvas id="invCanvas"></canvas>
+            <div class="inv-ring" id="invRing"></div>
+            <span class="inv-hint" id="invHint">Коснись ячейки — покажу предмет и его аффиксы</span>
+          </div>
+          <div class="inv-card hidden" id="invCard"></div>
+          <div class="inv-bar">
+            <button class="inv-btn inv-round" id="invSpin" aria-label="Пауза вращения" title="Пауза вращения">⏸</button>
+            <button class="inv-btn inv-btn-main hidden" id="invAction">Надеть</button>
+            <button class="inv-btn hidden" id="invUpgrade">Улучшить</button>
+          </div>
+        </div>
+      </div>
 
       <div id="popups"></div>
       <div id="toast" class="frame"></div>
