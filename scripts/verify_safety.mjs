@@ -230,5 +230,33 @@ check('боссы: счётчик побед и защита сохранени�
   assert.equal(broken.bossKills, 0);
 });
 
+check('процесс: правила, шаблон PR и скрипты ревью на месте', () => {
+  const must = [
+    'AGENTS.md',
+    'docs/rules/README.md',
+    'docs/rules/testing.md',
+    'docs/rules/code-review.md',
+    'docs/rules/git-workflow.md',
+    '.github/PULL_REQUEST_TEMPLATE.md',
+    'scripts/review_packet.mjs',
+    'scripts/audit_checks.mjs',
+  ];
+  for (const f of must) assert.ok(fs.existsSync(new URL(`../${f}`, import.meta.url)), `нет файла ${f}`);
+
+  const pkg = JSON.parse(fs.readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
+  for (const name of ['review', 'audit']) assert.ok(pkg.scripts && pkg.scripts[name], `в package.json нет npm run ${name}`);
+
+  // шаблон PR обязан напоминать про падающую проверку и полный прогон
+  const tpl = fs.readFileSync(new URL('../.github/PULL_REQUEST_TEMPLATE.md', import.meta.url), 'utf8');
+  assert.match(tpl, /RED/, 'в шаблоне PR нет шага RED');
+  assert.match(tpl, /npm run check/, 'в шаблоне PR нет npm run check');
+  assert.match(tpl, /npm run review/, 'в шаблоне PR нет npm run review');
+
+  // правила должны ссылаться на реальные команды проекта, а не на чужие
+  const rules = fs.readFileSync(new URL('../docs/rules/testing.md', import.meta.url), 'utf8');
+  assert.match(rules, /verify_/, 'в правилах тестирования нет ссылок на scripts/verify_*');
+  assert.match(rules, /sanitizeState/, 'в правилах тестирования нет правила про сейв');
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);
