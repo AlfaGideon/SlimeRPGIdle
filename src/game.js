@@ -3,7 +3,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, weaponAimDir, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
@@ -125,6 +125,9 @@ export class Game {
     this.shake = 0;
     this.dashCd = 0;
     this.dashT = 0;
+    // куда доворачиваться в бою: угол на цель и сколько секунд его держим
+    this.aimYaw = 0;
+    this.aimT = 0;
     this.dashDir = new THREE.Vector3();
     this.dropTimer = 0;
     this.dead = false;
@@ -195,6 +198,16 @@ export class Game {
 
   dashProgress() {
     return this.dashCd > 0 ? this.dashCd / this.stats.dashCooldown : 0;
+  }
+
+  // Насколько монстр «впереди» слизня: 0 — прямо по курсу, pi — за спиной
+  angleTo(e) {
+    const sp = this.slime.root.position;
+    const want = Math.atan2(e.pos.x - sp.x, e.pos.z - sp.z);
+    let d = want - this.slime.pivot.rotation.y;
+    while (d > Math.PI) d -= Math.PI * 2;
+    while (d < -Math.PI) d += Math.PI * 2;
+    return d;
   }
 
   nearestEnemy(from, maxD) {
@@ -280,6 +293,18 @@ export class Game {
       this.slime.pivot.rotation.y = lerpAngle(
         this.slime.pivot.rotation.y, Math.atan2(this.dir.x, this.dir.z), Math.min(1, dt * 10)
       );
+    }
+
+    // Разворот к цели: раньше слизень оставался смотреть туда, куда шёл последний раз,
+    // и бил/стрелял вбок от собственного лица. Во время замаха доворачиваемся быстро,
+    // в паузе между атаками — спокойно и только когда стоим.
+    if (this.aimT > 0) {
+      this.aimT -= dt;
+      const swinging = (this.slime.s.attackT || 0) > 0;
+      if (swinging || !this.slimeMoving) {
+        const k = Math.min(1, dt * (swinging ? 22 : 9));
+        this.slime.pivot.rotation.y = lerpAngle(this.slime.pivot.rotation.y, this.aimYaw, k);
+      }
     }
 
     const inv = dt > 0 ? 1 / dt : 0;
@@ -400,9 +425,17 @@ export class Game {
       if (d <= e.t.range && e.cd <= 0 && this.slimeHp > 0) {
         e.cd = 1.2;
         e.atkT = 0.7;
-        this.damageSlime(e.dmg ?? e.t.dmg);
         e.hitT = 0.15;
         this.playEnemyAnim(e, e.t.anim.attack, true);
+        // урон приходит в момент удара, а не в начале замаха: без этого монстр бил
+        // «из ниоткуда», ещё только поднимая лапу
+        this.later(0.22, () => {
+          if (this.dead || this.slimeHp <= 0) return;
+          const sx = this.slime.root.position.x - e.pos.x;
+          const sz = this.slime.root.position.z - e.pos.z;
+          if (Math.hypot(sx, sz) > e.t.range * 1.4) return; // слизень успел отойти
+          this.damageSlime(e.dmg ?? e.t.dmg);
+        });
       }
       e.atkT = Math.max(0, e.atkT - dt);
       if (e.atkT <= 0) this.playEnemyAnim(e, moved ? e.t.anim.walk : e.t.anim.idle);
@@ -716,13 +749,17 @@ export class Game {
     const target = this.nearestEnemy(sp, this.stats.range);
     if (!target) return;
 
-    this.attackTimer = this.stats.attackInterval;
-    slimeSquash(this.slime, 1);
-
     // направление на цель: в мире и относительно тела слизня
     const worldAngle = Math.atan2(target.pos.x - sp.x, target.pos.z - sp.z);
     const aimLocal = worldAngle - this.slime.pivot.rotation.y;
-    slimeAttackAnim(this.slime, aimLocal, this.stats.style);
+    // Разворот к цели: удар начнётся сразу (темп боя не падает), а тело успеет
+    // довернуться за время замаха — стрела и клинок уходят туда, куда смотрит слизень.
+    this.aimYaw = worldAngle;
+    this.aimT = Math.max(0.8, this.stats.attackInterval + 0.2);
+
+    this.attackTimer = this.stats.attackInterval;
+    slimeSquash(this.slime, 1);
+    slimeAttackAnim(this.slime, worldAngle, this.stats.style, { world: true });
 
     const style = this.stats.style;
     const delay = impactDelay(this.slime);
@@ -746,10 +783,11 @@ export class Game {
         }
       });
     } else if (style === 'arrow') {
-      // стрела летит из тетивы в сторону цели в момент выстрела
+      // стрела летит из лука туда, куда он смотрит в момент выстрела
       this.later(delay, () => {
         const muzzle = weaponMuzzle(this.slime);
-        this.fireArrow(muzzle, target);
+        const dir = weaponAimDir(this.slime, new THREE.Vector3());
+        this.fireArrow(muzzle, dir);
       });
     } else if (style === 'aoe') {
       // посох: магический снаряд из орба, взрывается по области у цели
@@ -825,7 +863,8 @@ export class Game {
     this.hitEnemy(e, Math.round(this.stats.dmg * (crit ? this.stats.critMult : 1)), crit);
   }
 
-  fireArrow(from, target) {
+  // dir — куда смотрит лук; стрела летит именно туда, без подруливания к цели
+  fireArrow(from, dir) {
     const mesh = new THREE.Mesh(
       new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6),
       new THREE.MeshStandardMaterial({ color: 0x5a3b1e, roughness: 0.7 })
@@ -833,10 +872,12 @@ export class Game {
     mesh.rotation.x = Math.PI / 2;
     mesh.position.set(from.x, from.y, from.z);
     this.scene.add(mesh);
-    const dx = target.pos.x - from.x;
-    const dz = target.pos.z - from.z;
-    const d = Math.hypot(dx, dz) || 1;
-    this.arrows.push({ mesh, target, vel: new THREE.Vector3((dx / d) * 22, 0, (dz / d) * 22), life: 1.5 });
+    const len = Math.hypot(dir.x, dir.z) || 1;
+    this.arrows.push({
+      mesh,
+      vel: new THREE.Vector3((dir.x / len) * 22, (dir.y || 0) * 4, (dir.z / len) * 22),
+      life: 1.5,
+    });
   }
 
   updateArrows(dt) {

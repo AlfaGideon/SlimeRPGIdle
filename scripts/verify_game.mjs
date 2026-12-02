@@ -181,6 +181,104 @@ for (const w of ['spear', 'bow', 'staff']) {
   if (!(st.monsterLevel > 1)) throw new Error('уровень монстров должен расти от убийств');
 }
 
+// Бой: лук натягивает тетиву второй псевдоподией, тело доворачивается к цели,
+// а стрела летит туда, куда смотрит лук (а не в спину и не вбок).
+{
+  const assert = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const st = newState({ cls: 'hunter', weapon: 'bow', eyes: 'forest' });
+  const gb = new Game({
+    scene: new THREE.Scene(), camera, state: st, ui,
+    settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
+  });
+  gb.slime.pivot.rotation.y = 0;      // смотрит в +Z
+  const place = (yawDeg, dist) => {
+    while (gb.enemies.length) gb.removeEnemy(gb.enemies[0]);
+    gb.arrows.length = 0;
+    gb.spawnTimer = 999;              // новых врагов не подселяем
+    gb.spawnEnemy();
+    const e = gb.enemies[0];
+    e.hp = e.maxHp = 1e9;             // цель не должна умереть во время проверки
+    const sp = gb.slime.root.position;
+    const a = (yawDeg * Math.PI) / 180;
+    e.pos.set(sp.x + Math.sin(a) * dist, 0, sp.z + Math.cos(a) * dist);
+    gb.attackTimer = 0;
+    return e;
+  };
+
+  // 1) цель прямо по курсу: стрела летит в неё и выходит из лука
+  const front = place(0, 5);
+  let arrow = null;
+  for (let i = 0; i < 90 && !arrow; i++) { gb.update(1 / 60); arrow = gb.arrows[0] || null; }
+  assert(arrow, 'лук не выстрелил по цели перед собой');
+  const sp = gb.slime.root.position;
+  const want = new THREE.Vector3(front.pos.x - sp.x, 0, front.pos.z - sp.z).normalize();
+  const dir = arrow.vel.clone().setY(0).normalize();
+  assert(dir.dot(want) > 0.99, `стрела полетела мимо: dot=${dir.dot(want).toFixed(3)}`);
+  const muzzle = arrow.mesh.position;
+  assert(Math.hypot(muzzle.x - sp.x, muzzle.z - sp.z) < 3.2, 'стрела должна вылетать из лука у тела');
+
+  // 2) на натяжении растёт вторая псевдоподия, после спуска — убирается
+  gb.arrows.length = 0;
+  place(0, 5);
+  let maxArm = 0;
+  let drew = 0;
+  for (let i = 0; i < 20; i++) {
+    gb.update(1 / 60);
+    maxArm = Math.max(maxArm, gb.slime.armUniforms.uArmL2.value);
+    drew = Math.max(drew, gb.slime.s.draw || 0);
+    const hand = gb.slime.hand2;
+    if (hand) {
+      // кисть тянет тетиву: она не должна улетать от точки на луке
+      assert(gb.slime.bowNockWorld, 'нет точки зацепа на тетиве');
+    }
+  }
+  assert(drew > 0.6, `тетива не натянулась: draw=${drew.toFixed(2)}`);
+  assert(maxArm > 0.2, 'вторая псевдоподия не тянет тетиву');
+  for (let i = 0; i < 40; i++) gb.update(1 / 60);
+  assert(gb.slime.armUniforms.uArmL2.value < 0.02, 'после выстрела вторая рука должна убраться');
+
+  // 3) цель за спиной: к моменту выстрела слизень уже развернулся и стреляет в неё
+  const back = place(180, 5);
+  let turned = Math.PI;
+  let fired3 = false;
+  for (let i = 0; i < 90; i++) {
+    gb.update(1 / 60);
+    turned = Math.abs(gb.angleTo(back));
+    if (gb.arrows.length) { fired3 = true; break; }
+  }
+  assert(fired3, 'стрела так и не вылетела по цели за спиной');
+  assert(turned < 0.35, `к выстрелу тело не развернулось к цели: ${turned.toFixed(2)} рад`);
+  const backDir = gb.arrows[0].vel.clone().setY(0).normalize();
+  const sp2 = gb.slime.root.position;
+  const toBack = new THREE.Vector3(back.pos.x - sp2.x, 0, back.pos.z - sp2.z).normalize();
+  assert(backDir.dot(toBack) > 0.99, 'стрела ушла в сторону от цели за спиной');
+
+  // 4) со мечом вторая рука не растёт: она нужна только тетиве
+  st.character.weapon = 'sword';
+  const S2 = await import('../src/slime.js');
+  S2.setWeapon(gb.slime, 'sword');
+  place(0, 2);
+  for (let i = 0; i < 30; i++) gb.update(1 / 60);
+  assert(gb.slime.armUniforms.uArmL2.value === 0, 'со мечом второй псевдоподии быть не должно');
+
+  // 5) монстр бьёт с замахом, а не мгновенно
+  const hp0 = gb.slimeHp;
+  while (gb.enemies.length) gb.removeEnemy(gb.enemies[0]);
+  gb.spawnEnemy();
+  const foe = gb.enemies[0];
+  foe.pos.copy(gb.slime.root.position);
+  gb.slimeHp = gb.stats.hpMax;
+  let hurtAt = -1;
+  for (let i = 0; i < 120; i++) {
+    gb.updateEnemies(1 / 60);
+    gb.updateDelayed(1 / 60);
+    if (hurtAt < 0 && gb.slimeHp < gb.stats.hpMax) hurtAt = i;
+  }
+  assert(hurtAt > 3, `удар монстра должен идти с замахом, а пришёл на кадре ${hurtAt}`);
+  console.log('бой: лук натягивает тетиву, разворачивается и стреляет в цель, а не вбок; замах у монстров', hurtAt, 'кадров');
+  assert(hp0 >= 0, 'hp');
+}
+
 if (!messages.length) throw new Error('возрождение должно сообщать игроку');
 if (!(state.totalDamage > 0)) throw new Error('слизень должен наносить урон');
 console.log('бой: враги', game.enemies.length, 'урона', Math.round(state.totalDamage), 'hp', Math.round(game.slimeHp));

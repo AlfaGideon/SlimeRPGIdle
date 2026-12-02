@@ -189,12 +189,13 @@ const _vOrigin = new THREE.Vector3();
 const _vDir = new THREE.Vector3();
 
 // кисть (мировые координаты) -> локальные координаты тела -> uniforms руки
-function setArm(uni, which, mesh, worldHand, boost) {
+function setArm(uni, which, mesh, worldHand, boost, origin = null) {
   mesh.updateWorldMatrix(true, false); // кисть — из другой ветки сцены, матрицы держим свежими
   const local = mesh.worldToLocal(_vHand.copy(worldHand));
   const side = local.x >= 0 ? 1 : -1;
   // плечо — на боку тела, чуть в сторону кисти по глубине
-  _vOrigin.set(0.9 * side, 0.58, THREE.MathUtils.clamp(local.z * 0.35, -0.35, 0.35));
+  if (origin) _vOrigin.copy(origin);
+  else _vOrigin.set(0.9 * side, 0.58, THREE.MathUtils.clamp(local.z * 0.35, -0.35, 0.35));
   _vDir.subVectors(local, _vOrigin);
   const len = _vDir.length();
   const o = uni[`uArmO${which}`].value;
@@ -215,9 +216,14 @@ function updateArms(sl) {
   const mesh = sl.skinMesh;
   if (!uni || !mesh) return;
   setArm(uni, 1, mesh, sl.hand.getWorldPosition(_vHandB), sl.armBoost);
-  // вторая псевдоподия не растёт: лук держит одна рука, тетиву тянет сама поза.
-  // (второй рукой у лука тянет только старая тубусная рига желе)
-  uni.uArmL2.value = 0;
+  // Вторая псевдоподия нужна луку: она тянет тетиву. Постоянной второй руки у тела нет —
+  // отросток растёт только на натяжении и сразу убирается после спуска.
+  const draw = sl.kind === 'bow' ? (sl.s.draw || 0) : 0;
+  if (draw > 0.02 && sl.bowNockWorld) {
+    setArm(uni, 2, mesh, sl.bowNockWorld, 0.55 + 0.55 * draw, _vDrawOrigin);
+  } else {
+    uni.uArmL2.value = 0;
+  }
 }
 
 // ближайшая к плечу точка поверхности: нужна, чтобы кончик руки дошёл до кисти
@@ -235,6 +241,8 @@ function nearestSurface(mesh, x) {
 }
 
 const armFalloff = (d, r = ARM_R) => 1 - THREE.MathUtils.smoothstep(d, 0, r);
+// откуда растёт «рука на тетиве»: спереди справа, у самой груди
+const _vDrawOrigin = new THREE.Vector3(-0.72, 0.6, 0.45);
 
 export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle = 'forest' } = {}) {
   const src = getModel('blueSlime');

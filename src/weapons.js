@@ -118,17 +118,47 @@ function buildBow(group, sl) {
   addPart(group, new THREE.TorusGeometry(0.072, 0.012, 6, 14), GOLD, 0, -0.21, 0.3, Math.PI / 2, 0, 0);
   addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, 0.95, 0);
   addPart(group, new THREE.SphereGeometry(0.05, 8, 6), GOLD, 0, -0.95, 0);
-  const strGeo = new THREE.BufferGeometry();
-  strGeo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0.95, 0, 0, 0, 0, 0, -0.95, 0], 3));
-  group.add(new THREE.Line(strGeo, new THREE.LineBasicMaterial({ color: 0xf1e8cf })));
+  // Тетива — два тонких стержня от кончиков плеч к точке зацепа: линию в 1 пиксель
+  // на телефоне не видно, а натяжение без видимой тетивы не читается.
+  const strMat = new THREE.MeshBasicMaterial({ color: 0xf1e8cf });
+  const strGeo = new THREE.CylinderGeometry(0.013, 0.013, 1, 6, 1);
+  const strTop = new THREE.Mesh(strGeo, strMat);
+  const strBot = new THREE.Mesh(strGeo, strMat);
+  strTop.frustumCulled = false;
+  strBot.frustumCulled = false;
+  group.add(strTop, strBot);
   const arrow = new THREE.Group();
   addPart(arrow, new THREE.CylinderGeometry(0.018, 0.018, 1.2, 6), WOOD, 0, 0, 0.35, Math.PI / 2, 0, 0);
   addPart(arrow, new THREE.ConeGeometry(0.05, 0.16, 6), STEEL, 0, 0, 0.98, Math.PI / 2, 0, 0);
   addPart(arrow, new THREE.BoxGeometry(0.1, 0.08, 0.01), CLOTH, 0, 0, -0.2);
   arrow.visible = false;
   group.add(arrow);
-  sl.bowString = strGeo;
+  sl.bowString = { top: strTop, bottom: strBot, tips: [0.95, -0.95] };
   sl.bowArrow = arrow;
+}
+
+// Тетива из двух стержней: каждый тянется от кончика плеча к точке зацепа.
+const _vStrA = new THREE.Vector3();
+const _vStrB = new THREE.Vector3();
+const _vStrMid = new THREE.Vector3();
+const _vStrDir = new THREE.Vector3();
+const _yUp = new THREE.Vector3(0, 1, 0);
+function stretchSeg(mesh, ay, by, nockZ) {
+  _vStrA.set(0, ay, 0);
+  _vStrB.set(0, by, nockZ);
+  _vStrMid.copy(_vStrA).add(_vStrB).multiplyScalar(0.5);
+  _vStrDir.copy(_vStrB).sub(_vStrA);
+  const len = _vStrDir.length();
+  mesh.position.copy(_vStrMid);
+  mesh.scale.set(1, Math.max(0.001, len), 1);
+  mesh.quaternion.setFromUnitVectors(_yUp, _vStrDir.divideScalar(len || 1));
+}
+
+function stretchBowString(sl, nockZ) {
+  const st = sl.bowString;
+  if (!st || !st.top) return;
+  stretchSeg(st.top, st.tips[0], 0, nockZ);
+  stretchSeg(st.bottom, st.tips[1], 0, nockZ);
 }
 
 // Меч: клинок с долом, фигурная гарда, кожаная рукоять, самоцвет в навершии
@@ -269,7 +299,18 @@ const COMBOS = {
       ],
     },
   ],
-  bow: [{ dur: 0.5, keys: [[0.0, -0.95, -0.25, 0.35, 0, 0, 0], [0.5, -0.95, -0.25, 0.35, 0, 0, 0]] }],
+  // лук: рука выносит его вперёд на натяжении и чуть отдаёт назад после выстрела
+  bow: [{
+    dur: 0.5,
+    keys: [
+      [0.0, -0.95, -0.25, 0.35, 0, 0, 0],
+      // на натяжении лук поднят к центру груди: вторая рука тянет тетиву рядом с телом,
+      // а не через всё тело к вытянутой в сторону руке
+      [0.2, -0.58, 0.02, 0.58, 0.08, 0, 0],
+      [0.27, -0.62, -0.02, 0.5, 0.02, 0, 0],
+      [0.5, -0.95, -0.25, 0.35, 0, 0, 0],
+    ],
+  }],
 };
 
 const IDLE_POSE = {
@@ -413,6 +454,27 @@ function samplePose(keys, t) {
 }
 
 const _vHandTarget = new THREE.Vector3();
+const _vNock = new THREE.Vector3();
+const _vNock2 = new THREE.Vector3();
+const _qRig = new THREE.Quaternion();
+
+// угол в диапазон [-pi, pi]: без этого оружие при развороте тела крутится «длинным путём»
+function wrapPi(a) {
+  let x = a;
+  while (x > Math.PI) x -= Math.PI * 2;
+  while (x < -Math.PI) x += Math.PI * 2;
+  return x;
+}
+
+// Куда смотрит оружие в мире: им стреляют стрелы и снаряды, поэтому направление берём
+// у самой риги, а не у вектора «от слизня к цели» — иначе лук смотрит в одну сторону,
+// а стрела летит в другую.
+export function weaponAimDir(sl, out = new THREE.Vector3()) {
+  if (!sl || !sl.rig) return out.set(0, 0, 1);
+  sl.rig.updateWorldMatrix(true, false);
+  sl.rig.getWorldQuaternion(_qRig);
+  return out.set(0, 0, 1).applyQuaternion(_qRig).setY(0).normalize();
+}
 
 export function updateWeaponRig(sl, dt, t) {
   if (!sl.rig) return;
@@ -467,9 +529,16 @@ export function updateWeaponRig(sl, dt, t) {
   const k = 1 - Math.exp(-dt / tau);
   for (let i = 0; i < 6; i++) s.pose[i] += (target[i] - s.pose[i]) * k;
 
-  // поворот всего оружия к цели; в покое слизень смотрит вперёд
-  const yawGoal = attacking ? s.aim : 0;
-  s.yaw += (yawGoal - s.yaw) * (1 - Math.exp(-dt * 10));
+  // Поворот всего оружия к цели. Цель хранится мировым углом: тело доворачивается
+  // к монстру само, и оружие должно остаться наведённым, а не уехать вместе с телом.
+  const pivotYaw = sl.pivot ? sl.pivot.rotation.y : 0;
+  let yawGoal = 0;
+  if (attacking) {
+    const worldAim = s.aimWorld == null ? s.aim + pivotYaw : s.aimWorld;
+    // больше ~100° рука не заводится: за спину лук не уходит, тело успевает довернуться
+    yawGoal = THREE.MathUtils.clamp(wrapPi(worldAim - pivotYaw), -1.75, 1.75);
+  }
+  s.yaw += wrapPi(yawGoal - s.yaw) * (1 - Math.exp(-dt * 10));
   sl.rig.rotation.y = s.yaw;
 
   const [px, py, pz, rx, ry, rz] = s.pose;
@@ -505,9 +574,10 @@ export function updateWeaponRig(sl, dt, t) {
   // вторая кисть: у лука тянет тетиву, у остального оружия висит у бока
   const side2 = px >= 0 ? 1 : -1;
   let H2;
-  if (kind === 'bow') {
-    const draw = s.draw || 0;
-    H2 = new THREE.Vector3(hx * 0.3, hy + 0.12, hz - 0.2 - 0.35 * draw);
+  if (kind === 'bow' && sl.bowNockWorld) {
+    // вторая рука идёт ровно к точке зацепа на тетиве — куда бы её ни увели позой
+    sl.rig.updateWorldMatrix(true, false);
+    H2 = sl.rig.worldToLocal(_vNock2.copy(sl.bowNockWorld));
   } else {
     H2 = new THREE.Vector3(A.idle2.x * side2, A.idle2.y + Math.sin(t * 2.2 + 1) * 0.03, A.idle2.z);
   }
@@ -520,16 +590,21 @@ export function updateWeaponRig(sl, dt, t) {
     if (sl.hand2) sl.hand2.position.copy(H2);
   }
 
-  // лук: натяжение тетивы и стрела
+  // лук: натяжение тетивы, точка зацепа и стрела на ней
   if (kind === 'bow' && sl.bowString) {
     const tt = elapsed;
-    const pull = attacking ? Math.min(1, Math.max(0, (tt - 0.02) / 0.22)) : 0;
     const release = attacking && tt > 0.25;
+    const pull = attacking ? Math.min(1, Math.max(0, (tt - 0.02) / 0.22)) : 0;
     s.draw = release ? 0 : pull;
-    const nockZ = -s.draw * 0.45;
-    const pos = sl.bowString.attributes.position;
-    pos.setXYZ(1, 0, 0, nockZ);
-    pos.needsUpdate = true;
+    let nockZ = -s.draw * 0.45;
+    if (release) {
+      // после спуска тетива бьёт вперёд и успокаивается
+      nockZ = 0.05 * Math.sin(Math.min(1, (tt - 0.25) / 0.25) * Math.PI);
+    }
+    stretchBowString(sl, nockZ);
+    sl.weapon.updateWorldMatrix(true, false);
+    sl.bowNockWorld = sl.weapon.localToWorld(_vNock.set(0, 0, nockZ));
+    s.drawPoint = [sl.bowNockWorld.x, sl.bowNockWorld.y, sl.bowNockWorld.z];
     sl.bowArrow.visible = attacking && !release && s.draw > 0.02;
     sl.bowArrow.position.set(0, 0, nockZ);
   }
@@ -545,16 +620,24 @@ export function updateWeaponRig(sl, dt, t) {
 export function weaponMuzzle(sl) {
   const v = new THREE.Vector3();
   if (sl.kind === 'staff' && sl.orb) sl.orb.getWorldPosition(v);
-  else sl.hand.getWorldPosition(v);
+  else if (sl.kind === 'bow' && sl.weapon) {
+    // стрела вылетает из лука, а не из кисти: иначе она появляется за телом
+    sl.weapon.updateWorldMatrix(true, false);
+    v.set(0, 0, 0.32).applyMatrix4(sl.weapon.matrixWorld);
+  } else sl.hand.getWorldPosition(v);
   return v;
 }
 
 // Старт замаха: выбрать следующую комбинацию и включить анимацию атаки
-export function startAttack(sl, aim, style) {
+// aim — куда целится оружие. world: true — угол в мировых координатах (так зовёт игра),
+// иначе угол локальный для тела (подиум, пролог).
+export function startAttack(sl, aim, style, { world = false } = {}) {
   const s = sl.s;
   const list = COMBOS[sl.kind || 'sword'];
   s.combo = (s.combo + 1) % list.length;
   s.attackT = list[s.combo].dur;
+  const pivotYaw = sl.pivot ? sl.pivot.rotation.y : 0;
+  s.aimWorld = world ? aim : aim + pivotYaw;
   s.aim = aim;
   s.style = style;
 }
