@@ -258,5 +258,18 @@ check('процесс: правила, шаблон PR и скрипты рев�
   assert.match(rules, /sanitizeState/, 'в правилах тестирования нет правила про сейв');
 });
 
+check('редкость: счётчики классов в сохранении', () => {
+  const st = S.sanitizeState({ rarityKills: { red: 3, grey: 7, hacked: 99, blue: -2, pink: 'много' } });
+  assert.equal(st.rarityKills.red, 3);
+  assert.equal(st.rarityKills.grey, 7);
+  assert.equal(st.rarityKills.blue, 0, 'отрицательное количество не проходит');
+  assert.equal(st.rarityKills.pink, 0, 'мусор вместо числа не проходит');
+  assert.equal(st.rarityKills.hacked, undefined, 'неизвестный класс отбрасывается');
+  assert.deepEqual(Object.keys(st.rarityKills).sort(), ['blue', 'green', 'grey', 'pink', 'red', 'yellow']);
+  // пустое сохранение даёт полный набор нулей, а не дыру в объекте
+  const fresh = S.sanitizeState({});
+  assert.equal(Object.values(fresh.rarityKills).reduce((a, b) => a + b, 0), 0);
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);

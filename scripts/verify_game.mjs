@@ -304,6 +304,110 @@ for (const w of ['spear', 'bow', 'staff']) {
   assert(hp0 >= 0, 'hp');
 }
 
+// Редкость монстров: серый → зелёный → жёлтый → синий → розовый → красный.
+// Чем реже класс, тем крепче враг и тем щедрее награда.
+{
+  const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const eq = (a, b, msg) => must(a === b, `${msg}: получили ${a}, ждали ${b}`);
+  const R = await import('../src/rarity.js');
+  const order = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
+
+  eq(R.RARITY.length, order.length, 'должно быть шесть классов редкости');
+  eq(R.RARITY.map((r) => r.id).join(','), order.join(','), 'порядок классов: от серого к красному');
+  for (const r of R.RARITY) {
+    must(r.title && r.color !== undefined, `у класса ${r.id} нет названия или цвета`);
+    must(r.weight > 0, `класс ${r.id} никогда не выпадает`);
+  }
+
+  // сила и награда растут вместе с редкостью
+  for (let i = 1; i < R.RARITY.length; i++) {
+    const a = R.RARITY[i - 1];
+    const b = R.RARITY[i];
+    must(b.hp > a.hp, `здоровье ${b.id} должно быть больше ${a.id}`);
+    must(b.dmg >= a.dmg, `урон ${b.id} не должен быть меньше ${a.id}`);
+    must(b.gold > a.gold && b.xp > a.xp, `награда ${b.id} должна быть больше ${a.id}`);
+    must(b.mats >= a.mats && b.gems >= a.gems, `трофеи ${b.id} не должны быть скупее ${a.id}`);
+  }
+  must(R.RARITY[R.RARITY.length - 1].gems > 0, 'красный должен давать самоцветы');
+
+  // распределение: серых больше всех, красных меньше всех
+  const seed = (() => { let s = 20240117; return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; })();
+  const N = 20000;
+  const counts = {};
+  for (let i = 0; i < N; i++) {
+    const r = R.rollRarity({ rnd: seed });
+    counts[r.id] = (counts[r.id] || 0) + 1;
+  }
+  for (let i = 1; i < order.length; i++) {
+    must(counts[order[i]] < counts[order[i - 1]], `частота ${order[i]} должна быть ниже ${order[i - 1]}: ${JSON.stringify(counts)}`);
+  }
+  must(counts.grey > N * 0.45, `серых должно быть больше половины, а их ${counts.grey}`);
+  must((counts.red || 0) < N * 0.01, `красных должно быть меньше процента, а их ${counts.red}`);
+
+  // у боссов серых не бывает, но порядок редкости сохраняется
+  const bossCounts = {};
+  for (let i = 0; i < N; i++) {
+    const r = R.rollRarity({ boss: true, rnd: seed });
+    bossCounts[r.id] = (bossCounts[r.id] || 0) + 1;
+  }
+  must(!bossCounts.grey, 'босс не может быть серым');
+  for (let i = 2; i < order.length; i++) {
+    must(bossCounts[order[i]] < bossCounts[order[i - 1]], `у боссов ${order[i]} должен быть реже ${order[i - 1]}`);
+  }
+  console.log('редкость:', order.map((id) => `${id} ${(counts[id] / N * 100).toFixed(2)}%`).join(' · '));
+}
+
+// Класс редкости внутри игры: красный монстр крепче серого, видно по полосе и ауре,
+// а награда растёт вместе с классом.
+{
+  const must = (cond, msg) => { if (!cond) throw new Error(msg); };
+  const R = await import('../src/rarity.js');
+  const grey = R.RARITY_BY_ID.grey;
+  const red = R.RARITY_BY_ID.red;
+  const rs = newState({ cls: 'guard', weapon: 'sword', eyes: 'forest' });
+  const gc = new Game({
+    scene: new THREE.Scene(), camera, state: rs, ui,
+    settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
+  });
+  // уровень и опыт здесь не проверяем: иначе награда за уровень подмешает самоцветы
+  gc.checkLevel = () => {};
+  gc.addMonsterXp = () => {};
+  while (gc.enemies.length) gc.removeEnemy(gc.enemies[0]);
+  gc.spawnEnemy({ rarity: grey });
+  gc.spawnEnemy({ rarity: red });
+  const [a, b] = gc.enemies;
+
+  must(a.rar.id === 'grey' && b.rar.id === 'red', 'класс редкости должен сохраняться у монстра');
+  // сравниваем множители, а не абсолютные числа: виды монстров у серого и красного разные
+  const hpRatio = (b.maxHp / b.t.hp) / (a.maxHp / a.t.hp);
+  must(hpRatio > 3.5, `множитель здоровья красного должен быть втрое выше серого, а он ${hpRatio.toFixed(2)}`);
+  must(b.dmg / b.t.dmg > a.dmg / a.t.dmg, 'урон с классом должен расти');
+  must(b.baseScale > a.baseScale, 'красный должен быть крупнее');
+  must(b.aura && !a.aura, 'аура есть у редких классов, у серого её нет');
+  must(a.fg.material !== b.fg.material, 'полоса здоровья красится в цвет класса');
+
+  // squash при ударе не должен затирать масштаб класса
+  gc.updateEnemies(1 / 60);
+  must(Math.abs(b.group.scale.x - b.baseScale) < 0.06, 'масштаб редкости должен сохраняться между кадрами');
+
+  // награда: самоцветы и трофеи только у редких
+  const mats = () => Object.values(rs.materials || {}).reduce((sum, v) => sum + v, 0);
+  const gems0 = rs.gems || 0;
+  const mats0 = mats();
+  gc.hitEnemy(b, b.hp + 5, false);
+  must((rs.rarityKills.red || 0) === 1, 'победа над красным должна попасть в счётчик класса');
+  must((rs.gems || 0) === gems0 + red.gems, `красный должен дать ${red.gems} ◆, а дал ${(rs.gems || 0) - gems0}`);
+  must(mats() - mats0 >= red.mats, `с красного должно падать ${red.mats} трофея, а упало ${mats() - mats0}`);
+
+  const gems1 = rs.gems || 0;
+  const mats1 = mats();
+  gc.hitEnemy(a, a.hp + 5, false);
+  must((rs.gems || 0) === gems1, 'серый не должен давать самоцветы');
+  must(mats() - mats1 === 1, `с серого должен падать один трофей, а упало ${mats() - mats1}`);
+  must((rs.rarityKills.grey || 0) === 1, 'победа над серым должна попасть в счётчик класса');
+  console.log('редкость в игре: серый ×' + (a.maxHp / a.t.hp).toFixed(2) + ' hp · красный ×' + (b.maxHp / b.t.hp).toFixed(2) + ' hp · ◆ за красного', red.gems);
+}
+
 // Боссы и порядок на поле: раз в BOSS_EVERY побед выходит сильный монстр,
 // за него дают самоцветы, а обычные монстры больше не стоят в одной точке.
 {
@@ -316,6 +420,9 @@ for (const w of ['spear', 'bow', 'staff']) {
     settings: { quality: 'low', shake: false, damageNumbers: false, body: 'model' },
   });
   while (gb2.enemies.length) gb2.removeEnemy(gb2.enemies[0]);
+  // опыт/уровень здесь не проверяем: награда за уровень добавляет свои самоцветы
+  gb2.checkLevel = () => {};
+  gb2.addMonsterXp = () => {};
 
   // 1) босс выходит, когда накопилось достаточно побед
   bs.sinceBoss = S3.BOSS_EVERY;
@@ -348,7 +455,8 @@ for (const w of ['spear', 'bow', 'staff']) {
   gb2.hitEnemy(boss, boss.hp + 10, false);
   assert(!gb2.enemies.includes(boss), 'босс должен умереть от смертельного удара');
   assert(bs.bossKills === 1, 'счётчик боссов не вырос');
-  assert((bs.gems || 0) === gems0 + S3.BOSS_GEMS, 'за босса должны дать самоцветы');
+  const bossGems = S3.BOSS_GEMS + (boss.rar ? boss.rar.gems : 0); // босс ещё и своего класса
+  assert((bs.gems || 0) - gems0 === bossGems, `за босса должно быть ${bossGems} ◆, а дали ${(bs.gems || 0) - gems0}`);
   const mats1 = Object.values(bs.materials || {}).reduce((a, b) => a + b, 0);
   assert(mats1 >= mats0 + S3.BOSS_MATS, 'с босса должно падать больше трофеев');
 
