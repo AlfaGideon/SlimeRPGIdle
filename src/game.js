@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
+import {
+  derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded,
+  BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS,
+} from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
@@ -89,6 +92,15 @@ function makeArrowMesh() {
 const barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
 const barGeo = new THREE.PlaneGeometry(1.2, 0.14);
+const barBossMat = new THREE.MeshBasicMaterial({ color: 0xff5a3c });
+const focusGeo = new THREE.RingGeometry(0.62, 0.78, 36);
+const focusMat = new THREE.MeshBasicMaterial({
+  color: 0xffe07a, transparent: true, opacity: 0.7, depthWrite: false, side: THREE.DoubleSide,
+});
+const auraGeo = new THREE.RingGeometry(0.92, 1.08, 40);
+const auraMat = new THREE.MeshBasicMaterial({
+  color: 0xff7a4a, transparent: true, opacity: 0.55, depthWrite: false, side: THREE.DoubleSide,
+});
 
 function lerpAngle(a, b, t) {
   let d = b - a;
@@ -154,6 +166,12 @@ export class Game {
     // куда доворачиваться в бою: угол на цель и сколько секунд его держим
     this.aimYaw = 0;
     this.aimT = 0;
+    // кольцо под монстром, на котором сосредоточен слизень
+    this.focus = null;
+    this.focusRing = new THREE.Mesh(focusGeo, focusMat);
+    this.focusRing.rotation.x = -Math.PI / 2;
+    this.focusRing.visible = false;
+    this.scene.add(this.focusRing);
     this.dashDir = new THREE.Vector3();
     this.dropTimer = 0;
     this.dead = false;
@@ -359,6 +377,13 @@ export class Game {
     if (this.dead) return;
     this.spawnTimer -= dt;
     const maxAlive = 3 + this.state.level;
+    // босс выходит вместо обычной волны, как только набралось достаточно побед
+    if ((this.state.sinceBoss || 0) >= BOSS_EVERY && !this.enemies.some((e) => e.boss)) {
+      this.state.sinceBoss = 0;
+      this.spawnEnemy({ boss: true });
+      this.spawnTimer = 1.2;
+      return;
+    }
     if (this.spawnTimer <= 0 && this.enemies.length < maxAlive) {
       this.spawnEnemy();
       // иногда монстры приходят вдвоём
@@ -367,9 +392,10 @@ export class Game {
     }
   }
 
-  spawnEnemy() {
+  spawnEnemy({ boss = false } = {}) {
     const pool = this.spawnPool();
-    const kind = pool[Math.floor(Math.random() * pool.length)];
+    // босс — самый сильный монстр из разрешённых в этом биоме
+    const kind = boss ? pool[pool.length - 1] : pool[Math.floor(Math.random() * pool.length)];
     const t = ENEMY_TYPES[kind];
     const tpl = enemyTemplate(kind);
 
@@ -382,24 +408,42 @@ export class Game {
     for (const c of tpl.clips) actions[c.name] = mixer.clipAction(c);
     const sp = this.slime.root.position;
     const a = Math.random() * Math.PI * 2;
-    const r = 18 + Math.random() * 8;
+    // босс выходит ближе и на виду, обычные монстры — из тумана
+    const r = boss ? 12 + Math.random() * 3 : 18 + Math.random() * 8;
     group.position.set(sp.x + Math.cos(a) * r, 0, sp.z + Math.sin(a) * r);
     group.rotation.y = Math.random() * Math.PI * 2;
+    if (boss) group.scale.setScalar(1.55);
 
     // враги крепнут и от обычного уровня, и от уровня монстров
     const mLvl = this.state.monsterLevel || 1;
-    const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15) * monsterHpScale(mLvl));
-    const dmg = t.dmg * monsterDmgScale(mLvl);
+    const hpScale = boss ? BOSS_HP : 1;
+    const maxHp = Math.round(t.hp * (1 + (this.state.level - 1) * 0.15) * monsterHpScale(mLvl) * hpScale);
+    const dmg = t.dmg * monsterDmgScale(mLvl) * (boss ? BOSS_DMG : 1);
     const enemy = {
       kind, t, group, bar, fg: bar.children[1],
       pos: group.position,
       hp: maxHp, maxHp,
       dmg,
+      boss,
       cd: 0.6,
       hitT: 0,
       phase: Math.random() * 6,
       mixer, actions, cur: null, atkT: 0,
     };
+    if (boss) {
+      enemy.scale = 1.55;
+      // полоса здоровья шире и красная: босса видно издалека
+      bar.scale.setScalar(1.7);
+      enemy.fg.material = barBossMat;
+      // аура под ногами
+      const aura = new THREE.Mesh(auraGeo, auraMat);
+      aura.rotation.x = -Math.PI / 2;
+      aura.position.y = 0.04;
+      aura.scale.setScalar(t.height * 0.85);
+      group.add(aura);
+      enemy.aura = aura;
+      this.ui.toast(`Босс: ${t.title}!`);
+    }
     this.playEnemyAnim(enemy, t.anim.idle);
     this.scene.add(group, bar);
     this.enemies.push(enemy);
@@ -430,15 +474,15 @@ export class Game {
       const dz = sp.z - e.pos.z;
       const d = Math.hypot(dx, dz);
 
-      // далеко ушедших врагов убираем, чтобы мир не копился
-      if (d > DESPAWN_RANGE) {
+      // далеко ушедших врагов убираем, чтобы мир не копился (босс остаётся: за ним возвращаются)
+      if (d > DESPAWN_RANGE && !e.boss) {
         this.removeEnemy(e);
         continue;
       }
 
       let moved = false;
       if (d < AGGRO_RANGE && d > e.t.range * 0.8) {
-        const s = e.t.speed * dt;
+        const s = e.t.speed * (e.boss ? 0.75 : 1) * dt;
         e.pos.x += (dx / d) * s;
         e.pos.z += (dz / d) * s;
         moved = true;
@@ -480,6 +524,54 @@ export class Game {
       e.fg.position.x = -0.6 * (1 - ratio);
       e.bar.quaternion.copy(this.camera.quaternion);
     }
+    this.separateEnemies();
+    this.updateFocusRing(dt);
+  }
+
+  // Кольцо под целью: видно, на ком сосредоточен слизень (стрелы летят именно в него)
+  updateFocusRing(dt) {
+    const f = this.focus;
+    const alive = f && this.enemies.includes(f);
+    if (!alive) {
+      this.focus = null;
+      this.focusRing.visible = false;
+      return;
+    }
+    this.focusT = (this.focusT || 0) + dt;
+    const pulse = 0.85 + Math.sin(this.focusT * 6) * 0.12;
+    this.focusRing.visible = true;
+    this.focusRing.position.set(f.pos.x, 0.05, f.pos.z);
+    this.focusRing.scale.setScalar((f.boss ? 2.4 : 1.5) * pulse);
+    focusMat.opacity = 0.45 + Math.sin(this.focusT * 6) * 0.15;
+  }
+
+  // Монстры не должны собираться в одну точку: пара в одном месте выглядит как один монстр,
+  // по ней бьют оба, а игрок не понимает, откуда двойной урон. Мягко расталкиваем пары.
+  separateEnemies() {
+    const list = this.enemies;
+    for (let i = 0; i < list.length; i += 1) {
+      const a = list[i];
+      for (let j = i + 1; j < list.length; j += 1) {
+        const b = list[j];
+        const dx = b.pos.x - a.pos.x;
+        const dz = b.pos.z - a.pos.z;
+        const d = Math.hypot(dx, dz);
+        const min = (a.boss ? 2.2 : 1.1) + (b.boss ? 2.2 : 1.1);
+        if (d < 1e-3) {
+          // ровно совпали — разводим в стороны детерминированно
+          a.pos.x -= 0.05;
+          b.pos.x += 0.05;
+          continue;
+        }
+        if (d < min) {
+          const push = (min - d) * 0.5;
+          const nx = (dx / d) * push;
+          const nz = (dz / d) * push;
+          a.pos.x -= nx; a.pos.z -= nz;
+          b.pos.x += nx; b.pos.z += nz;
+        }
+      }
+    }
   }
 
   popup(pos, text, cls) {
@@ -518,19 +610,28 @@ export class Game {
   killEnemy(e) {
     this.removeEnemy(e);
     this.state.kills++;
-    this.state.xp += e.t.xp;
+    this.state.xp += e.t.xp * (e.boss ? BOSS_XP : 1);
+    if (e.boss) {
+      this.state.bossKills = (this.state.bossKills || 0) + 1;
+      this.state.gems = (this.state.gems || 0) + BOSS_GEMS;
+      this.ui.toast(`Босс ${e.t.title} повержен: +${BOSS_GEMS} ◆`);
+      this.popup(e.pos.clone().setY(e.t.height + 1.4), `+${BOSS_GEMS} ◆`, 'levelup');
+      this.spawnRing(e.pos.clone().setY(0.2), 0xffa24a, 1, 4, 0.6);
+    } else {
+      this.state.sinceBoss = Math.min(BOSS_EVERY, (this.state.sinceBoss || 0) + 1);
+    }
     // материал с монстра — задел под будущие предметы и их улучшение
     this.state.materials = this.state.materials || {};
     // трофей идёт тиром того биома, где убили: икра из лугов ≠ икра из пустошей
     if (e.t.mat) {
       const key = matKey(e.t.mat, biomeTier(this.state.biome));
-      this.state.materials[key] = (this.state.materials[key] || 0) + 1;
+      this.state.materials[key] = (this.state.materials[key] || 0) + (e.boss ? BOSS_MATS : 1);
     }
     this.killLog.push(this.time);
     const rate = this.killsPerMinute();
     this.state.bestRate = Math.max(this.state.bestRate || 0, rate);
     this.addMonsterXp(rate);
-    const count = Math.max(1, Math.min(5, Math.round(e.t.gold / 4)));
+    const count = Math.max(1, Math.min(5, Math.round(e.t.gold / 4))) * (e.boss ? 3 : 1);
     for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, e.t.gold / count);
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 14, 6);
     this.checkLevel();
@@ -773,7 +874,11 @@ export class Game {
 
     const sp = this.slime.root.position;
     const target = this.nearestEnemy(sp, this.stats.range);
-    if (!target) return;
+    if (!target) {
+      this.focus = null;
+      return;
+    }
+    this.focus = target;
 
     // направление на цель: в мире и относительно тела слизня
     const worldAngle = Math.atan2(target.pos.x - sp.x, target.pos.z - sp.z);
