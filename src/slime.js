@@ -473,8 +473,8 @@ export function slimeFlash(sl) {
   sl.s.flash = 1;
 }
 
-export function slimeAttackAnim(sl, aim, style) {
-  startAttack(sl, aim, style);
+export function slimeAttackAnim(sl, aim, style, options = {}) {
+  startAttack(sl, aim, style, options);
   if (sl.isModel) modelAttack(sl);
 }
 
@@ -485,7 +485,7 @@ export function slimeMood(sl, mood) {
 }
 
 // Оружие: меши, комбинации, точка выстрела — всё в src/weapons.js, реэкспорт для игры.
-export { setWeapon, impactDelay, weaponMuzzle, startAttack } from './weapons.js';
+export { setWeapon, impactDelay, weaponMuzzle, weaponAimDir, startAttack } from './weapons.js';
 
 // Тык по телу: вмятина в точке касания, желе пружинит обратно. worldPoint — точка на поверхности.
 export function slimePoke(sl, worldPoint, strength = 1) {
