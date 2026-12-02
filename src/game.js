@@ -3,7 +3,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
-import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, weaponAimDir, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
+import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
 import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
@@ -59,6 +59,32 @@ const coinMat = new THREE.MeshStandardMaterial({
 const particleGeo = new THREE.SphereGeometry(0.13, 6, 5);
 const ringGeo = new THREE.RingGeometry(0.85, 1, 40);
 ringGeo.rotateX(-Math.PI / 2);
+
+// Стрела: ось геометрии — +Z. Тогда lookAt разворачивает её ровно по полёту; раньше
+// цилиндр смотрел поперёк вектора скорости, и стрела «летела» боком/вертикально.
+const arrowShaftGeo = new THREE.CylinderGeometry(0.028, 0.028, 1.0, 6);
+arrowShaftGeo.rotateX(Math.PI / 2);
+const arrowTipGeo = new THREE.ConeGeometry(0.05, 0.16, 6);
+arrowTipGeo.rotateX(Math.PI / 2);
+const arrowFinGeo = new THREE.BoxGeometry(0.014, 0.13, 0.2);
+const arrowShaftMat = new THREE.MeshStandardMaterial({ color: 0x8a6231, roughness: 0.75 });
+const arrowTipMat = new THREE.MeshStandardMaterial({ color: 0xb9c0c8, roughness: 0.35, metalness: 0.7 });
+const arrowFinMat = new THREE.MeshStandardMaterial({ color: 0xe7dcc4, roughness: 0.8 });
+const _arrowAxis = new THREE.Vector3();
+
+function makeArrowMesh() {
+  const g = new THREE.Group();
+  const shaft = new THREE.Mesh(arrowShaftGeo, arrowShaftMat);
+  const tip = new THREE.Mesh(arrowTipGeo, arrowTipMat);
+  tip.position.z = 0.56;
+  const finA = new THREE.Mesh(arrowFinGeo, arrowFinMat);
+  finA.position.z = -0.42;
+  const finB = new THREE.Mesh(arrowFinGeo, arrowFinMat);
+  finB.position.z = -0.42;
+  finB.rotation.z = Math.PI / 2;
+  g.add(shaft, tip, finA, finB);
+  return g;
+}
 
 const barBgMat = new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55, depthWrite: false });
 const barFgMat = new THREE.MeshBasicMaterial({ color: 0x6dff7a });
@@ -785,9 +811,12 @@ export class Game {
     } else if (style === 'arrow') {
       // стрела летит из лука туда, куда он смотрит в момент выстрела
       this.later(delay, () => {
-        const muzzle = weaponMuzzle(this.slime);
-        const dir = weaponAimDir(this.slime, new THREE.Vector3());
-        this.fireArrow(muzzle, dir);
+        // цель могла умереть за время замаха — тогда берём ближайшую на этот момент
+        const aimTarget = this.enemies.includes(target)
+          ? target
+          : this.nearestEnemy(this.slime.root.position, this.stats.range);
+        if (!aimTarget) return;
+        this.fireArrow(weaponMuzzle(this.slime), aimTarget);
       });
     } else if (style === 'aoe') {
       // посох: магический снаряд из орба, взрывается по области у цели
@@ -863,19 +892,21 @@ export class Game {
     this.hitEnemy(e, Math.round(this.stats.dmg * (crit ? this.stats.critMult : 1)), crit);
   }
 
-  // dir — куда смотрит лук; стрела летит именно туда, без подруливания к цели
-  fireArrow(from, dir) {
-    const mesh = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.03, 0.03, 0.9, 6),
-      new THREE.MeshStandardMaterial({ color: 0x5a3b1e, roughness: 0.7 })
-    );
-    mesh.rotation.x = Math.PI / 2;
-    mesh.position.set(from.x, from.y, from.z);
+  // Стрела вылетает из лука и летит в ту цель, на которой слизень сосредоточен.
+  // Направление — от тетивы к телу монстра, поэтому попадание не зависит от того,
+  // насколько ровно тело успело довернуться.
+  fireArrow(from, target) {
+    const mesh = makeArrowMesh();
+    mesh.position.copy(from);
     this.scene.add(mesh);
-    const len = Math.hypot(dir.x, dir.z) || 1;
+    const aim = new THREE.Vector3(target.pos.x - from.x, 0.9 - from.y, target.pos.z - from.z);
+    if (aim.lengthSq() < 1e-6) aim.set(0, 0, 1);
+    aim.normalize();
+    // сразу разворачиваем по полёту, чтобы стрела не появлялась боком на первом кадре
+    mesh.lookAt(mesh.position.clone().add(aim));
     this.arrows.push({
       mesh,
-      vel: new THREE.Vector3((dir.x / len) * 22, (dir.y || 0) * 4, (dir.z / len) * 22),
+      vel: aim.clone().multiplyScalar(22),
       life: 1.5,
     });
   }
@@ -884,7 +915,8 @@ export class Game {
     for (const a of this.arrows) {
       a.life -= dt;
       a.mesh.position.addScaledVector(a.vel, dt);
-      a.mesh.lookAt(a.mesh.position.clone().add(a.vel));
+      _arrowAxis.copy(a.mesh.position).add(a.vel);
+      a.mesh.lookAt(_arrowAxis);
       // попадание: стрела долетела до цели или до любого врага по пути
       for (const e of this.enemies) {
         const d = Math.hypot(e.pos.x - a.mesh.position.x, e.pos.z - a.mesh.position.z);

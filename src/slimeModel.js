@@ -242,7 +242,7 @@ function nearestSurface(mesh, x) {
 
 const armFalloff = (d, r = ARM_R) => 1 - THREE.MathUtils.smoothstep(d, 0, r);
 // откуда растёт «рука на тетиве»: спереди справа, у самой груди
-const _vDrawOrigin = new THREE.Vector3(-0.72, 0.6, 0.45);
+const _vDrawOrigin = new THREE.Vector3(-0.55, 0.66, 0.5);
 
 export function createModelSlime({ highQuality = true, color = 'blue', eyeStyle = 'forest' } = {}) {
   const src = getModel('blueSlime');

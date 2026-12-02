@@ -205,35 +205,59 @@ for (const w of ['spear', 'bow', 'staff']) {
     return e;
   };
 
-  // 1) цель прямо по курсу: стрела летит в неё и выходит из лука
+  // 1) цель прямо по курсу: стрела летит в неё, выходит из лука и лежит по полёту
   const front = place(0, 5);
+  const hpFront = front.hp;
   let arrow = null;
   for (let i = 0; i < 90 && !arrow; i++) { gb.update(1 / 60); arrow = gb.arrows[0] || null; }
   assert(arrow, 'лук не выстрелил по цели перед собой');
   const sp = gb.slime.root.position;
-  const want = new THREE.Vector3(front.pos.x - sp.x, 0, front.pos.z - sp.z).normalize();
-  const dir = arrow.vel.clone().setY(0).normalize();
-  assert(dir.dot(want) > 0.99, `стрела полетела мимо: dot=${dir.dot(want).toFixed(3)}`);
-  const muzzle = arrow.mesh.position;
+  const muzzle = arrow.mesh.position.clone();
+  // направление — от тетивы к телу монстра, а не «куда-то вперёд»
+  const want = new THREE.Vector3(front.pos.x - muzzle.x, 0.9 - muzzle.y, front.pos.z - muzzle.z).normalize();
+  const dir = arrow.vel.clone().normalize();
+  assert(dir.dot(want) > 0.999, `стрела полетела мимо цели: dot=${dir.dot(want).toFixed(3)}`);
+  // стрела не должна лететь вертикально: ось модели совпадает с полётом
+  const axis = new THREE.Vector3(0, 0, 1).applyQuaternion(arrow.mesh.quaternion);
+  assert(axis.dot(dir) > 0.999, `стрела развёрнута не по полёту: dot=${axis.dot(dir).toFixed(3)}`);
+  assert(Math.abs(dir.y) < 0.35, `стрела ушла вверх/вниз: y=${dir.y.toFixed(2)}`);
   assert(Math.hypot(muzzle.x - sp.x, muzzle.z - sp.z) < 3.2, 'стрела должна вылетать из лука у тела');
+  // и действительно попадает: у цели падает здоровье
+  for (let i = 0; i < 60 && front.hp === hpFront; i++) gb.update(1 / 60);
+  assert(front.hp < hpFront, 'стрела пролетела мимо цели, на которой сосредоточен слизень');
 
   // 2) на натяжении растёт вторая псевдоподия, после спуска — убирается
   gb.arrows.length = 0;
   place(0, 5);
   let maxArm = 0;
   let drew = 0;
+  let snap = null;   // состояние на самом глубоком натяжении
   for (let i = 0; i < 20; i++) {
     gb.update(1 / 60);
-    maxArm = Math.max(maxArm, gb.slime.armUniforms.uArmL2.value);
-    drew = Math.max(drew, gb.slime.s.draw || 0);
-    const hand = gb.slime.hand2;
-    if (hand) {
-      // кисть тянет тетиву: она не должна улетать от точки на луке
-      assert(gb.slime.bowNockWorld, 'нет точки зацепа на тетиве');
+    const arm = gb.slime.armUniforms.uArmL2.value;
+    const draw = gb.slime.s.draw || 0;
+    if (draw >= drew) {
+      snap = {
+        draw,
+        hand: gb.slime.hand.position.clone(),
+        nock: (gb.slime.bowNockWorld || new THREE.Vector3()).clone(),
+        origin2: gb.slime.armUniforms.uArmO2.value.clone(),
+        arm,
+      };
     }
+    maxArm = Math.max(maxArm, arm);
+    drew = Math.max(drew, draw);
+    assert(gb.slime.bowNockWorld, 'нет точки зацепа на тетиве');
   }
   assert(drew > 0.6, `тетива не натянулась: draw=${drew.toFixed(2)}`);
   assert(maxArm > 0.2, 'вторая псевдоподия не тянет тетиву');
+  // лук в правой руке, вынесен вперёд перед лицом, тетиву тянет левая псевдоподия
+  assert(snap, 'не поймали момент натяжения');
+  assert(snap.hand.x > 0, 'лук должен быть в правой руке');
+  assert(snap.hand.z > 1.0, `лук должен выноситься вперёд: z=${snap.hand.z.toFixed(2)}`);
+  assert(snap.origin2.x < 0, 'тянущая рука растёт слева');
+  assert(snap.arm > 0.3, 'тянущая рука должна доставать до тетивы');
+  assert(snap.nock.z > 0.5 && snap.nock.z < snap.hand.z - 0.15, 'зацеп должен уходить назад, к груди');
   for (let i = 0; i < 40; i++) gb.update(1 / 60);
   assert(gb.slime.armUniforms.uArmL2.value < 0.02, 'после выстрела вторая рука должна убраться');
 
@@ -248,10 +272,11 @@ for (const w of ['spear', 'bow', 'staff']) {
   }
   assert(fired3, 'стрела так и не вылетела по цели за спиной');
   assert(turned < 0.35, `к выстрелу тело не развернулось к цели: ${turned.toFixed(2)} рад`);
-  const backDir = gb.arrows[0].vel.clone().setY(0).normalize();
-  const sp2 = gb.slime.root.position;
-  const toBack = new THREE.Vector3(back.pos.x - sp2.x, 0, back.pos.z - sp2.z).normalize();
-  assert(backDir.dot(toBack) > 0.99, 'стрела ушла в сторону от цели за спиной');
+  const backArrow = gb.arrows[0];
+  const m2 = backArrow.mesh.position.clone();
+  const backDir = backArrow.vel.clone().normalize();
+  const toBack = new THREE.Vector3(back.pos.x - m2.x, 0.9 - m2.y, back.pos.z - m2.z).normalize();
+  assert(backDir.dot(toBack) > 0.999, 'стрела ушла в сторону от цели за спиной');
 
   // 4) со мечом вторая рука не растёт: она нужна только тетиве
   st.character.weapon = 'sword';
