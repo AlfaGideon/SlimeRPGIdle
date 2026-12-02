@@ -54,7 +54,8 @@ export function createPodium(canvas, renderer, options = {}) {
   // чтобы сквозь него была видна картина биома.
   const solidBackground = options.background !== false;
   if (solidBackground) scene.background = new THREE.Color(BG);
-  scene.fog = new THREE.Fog(BG, 14, 34);
+  // Туман красит всё в цвет фона — на прозрачном фоне он дал бы серую пелену поверх биома.
+  if (solidBackground) scene.fog = new THREE.Fog(BG, 14, 34);
 
   const camera = new THREE.PerspectiveCamera(34, 1, 0.1, 100);
   camera.position.set(0, 4.4, 9.4);
@@ -96,13 +97,38 @@ export function createPodium(canvas, renderer, options = {}) {
   runes.rotation.x = -Math.PI / 2;
   runes.position.y = 1.02;
   scene.add(runes);
-  const floor = new THREE.Mesh(
-    new THREE.CircleGeometry(40, 48),
-    new THREE.MeshStandardMaterial({ color: 0x1f2a22, roughness: 1 })
-  );
-  floor.rotation.x = -Math.PI / 2;
-  floor.position.y = -0.01;
-  scene.add(floor);
+  // Земля под постаментом: на своём фоне — большой тёмный круг (сцена выбора),
+  // на прозрачном (инвентарь) — только мягкая тень под постаментом, иначе этот
+  // круг перекрывает картину биома и даёт жёсткую линию горизонта.
+  if (solidBackground) {
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(40, 48),
+      new THREE.MeshStandardMaterial({ color: 0x1f2a22, roughness: 1 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.position.y = -0.01;
+    scene.add(floor);
+  } else {
+    const shade = document.createElement('canvas');
+    shade.width = shade.height = 256;
+    const g2 = shade.getContext('2d');
+    const rg = g2.createRadialGradient(128, 128, 8, 128, 128, 126);
+    rg.addColorStop(0, 'rgba(12, 8, 4, 0.78)');
+    rg.addColorStop(0.55, 'rgba(12, 8, 4, 0.42)');
+    rg.addColorStop(1, 'rgba(12, 8, 4, 0)');
+    g2.fillStyle = rg;
+    g2.fillRect(0, 0, 256, 256);
+    const shadowTex = new THREE.CanvasTexture(shade);
+    shadowTex.colorSpace = THREE.SRGBColorSpace;
+    const contact = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.4, 8.4),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    contact.rotation.x = -Math.PI / 2;
+    contact.position.y = 0.004;
+    contact.renderOrder = -1;
+    scene.add(contact);
+  }
 
   const podium = {
     active: false,

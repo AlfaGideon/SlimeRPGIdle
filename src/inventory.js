@@ -118,7 +118,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
 
     cardEl.innerHTML = `
       <div class="inv-card-top">
-        <span class="inv-chip" style="--c:${color}">${slot.icon || '◈'}</span>
+        <span class="inv-chip" style="--c:${color}"><i class="inv-glyph">${slot.icon || '◈'}</i></span>
         <div class="inv-card-head">
           <b class="inv-name">${title}</b>
           <span class="inv-sub">${slot.title} · ур. ${level}${roll ? ` · ${roll.rarity.title}` : ''}</span>
