@@ -14,7 +14,9 @@
     "check:set": "node scripts/verify_set_items.mjs",
     "check:music": "node scripts/verify_music.mjs",
     "check:safety": "node scripts/verify_safety.mjs",
-    "check:style": "node scripts/verify_style.mjs"
+    "check:style": "node scripts/verify_style.mjs",
+    "review": "node scripts/review_packet.mjs",
+    "audit": "node scripts/audit_checks.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
