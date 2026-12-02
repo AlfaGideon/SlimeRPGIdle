@@ -2380,128 +2380,120 @@ html, body {
 }
 
 
-/* Инвентарь: пергаментная панель с углами кита, картина биома на сцене,
-   ячейки двумя дугами по краям, кнопки из ui-кита */
+/* ===== Инвентарь: сцена на весь экран =====
+   Картина биома — во весь экран, слизень на подиуме в центре, десять ячеек двумя
+   дугами-скобками по краям. Карточка предмета выезжает снизу, повторный тап по
+   ячейке её закрывает. Закрытие и пауза — справа сверху, периметр — рама кита. */
 .inv {
   position: fixed;
   inset: 0;
   z-index: 60;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: color-mix(in srgb, var(--ink-deep) 84%, transparent);
-  backdrop-filter: blur(6px);
+  overflow: hidden;
+  background: var(--ink-deep);
 }
 .inv.hidden { display: none; }
-.inv-panel {
-  position: relative;
-  width: min(560px, 96vw);
-  height: min(880px, 94vh);
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 10px 12px 10px;
-  /* окно кита: кожаный борт с золотым кантом и заклёпками */
-  border: 16px solid transparent;
-  border-image: url("./ui/kit/window_parchment.png") 10% 14% stretch;
-  border-radius: 0;
-  /* внутри — пергамент: бесшовная текстура, умноженная на градиент листа */
-  background:
-    url("./ui/kit/tex_parchment.png") center / 220px auto repeat,
-    linear-gradient(180deg, var(--k-parch-1), var(--k-parch-2));
-  background-blend-mode: multiply, normal;
-  box-shadow: 0 18px 44px rgba(29, 16, 8, 0.6);
-  color: var(--ink);
+
+/* сцена: картина биома + 3D-подиум поверх, всё на весь экран */
+.inv-stage {
+  position: absolute;
+  inset: 0;
+  background-color: var(--wood);
+  background-position: center;
+  background-size: cover;
 }
-.inv-head {
-  position: relative;
+.inv-scene {
+  position: absolute;
+  inset: 0;
+  transition: transform 0.28s ease;
+}
+/* открытая карточка отжимает сцену вверх и чуть уменьшает — ячейки не прячутся */
+.inv.picked .inv-scene { transform: translateY(-12%) scale(0.86); }
+.inv-scene canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
+.inv-ring { position: absolute; inset: 0; pointer-events: none; }
+.inv-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 44%, transparent 38%, rgba(29, 16, 8, 0.66) 100%),
+    linear-gradient(180deg, rgba(29, 16, 8, 0.5) 0%, transparent 22%, transparent 52%, rgba(29, 16, 8, 0.72) 100%);
+}
+
+/* периметр раздела: золочёная рама кита по краям экрана */
+.inv-frame {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 18px solid transparent;
+  border-image: url("./ui/kit/stage_frame.png") 11% 22% stretch;
+  filter: drop-shadow(0 0 18px rgba(29, 16, 8, 0.65));
+}
+
+/* шапка: название слева, пауза и закрытие справа */
+.inv-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
-  padding-bottom: 10px;
-}
-/* золотая жилка под заголовком — divider из кита, а не border */
-.inv-head::after {
-  content: "";
-  position: absolute;
-  left: 4px;
-  right: 4px;
-  bottom: 0;
-  height: 6px;
-  background: url("./ui/kit/divider.png") center / 100% 100% no-repeat;
-  opacity: 0.8;
-  pointer-events: none;
+  gap: 10px;
+  padding: calc(env(safe-area-inset-top, 0px) + 22px) 26px 0;
 }
 .inv-title {
-  font-size: 16px;
-  letter-spacing: 0.1em;
+  font-size: 15px;
+  letter-spacing: 0.12em;
   text-transform: uppercase;
-  color: var(--wood);
-  text-shadow: 0 1px 0 rgba(255, 246, 220, 0.5);
+  color: var(--parch-light);
+  text-shadow: 0 2px 4px rgba(29, 16, 8, 0.95);
 }
+.inv-controls { display: flex; align-items: center; gap: 10px; }
 .inv-x {
-  width: 44px;
-  height: 44px;
+  width: 46px;
+  height: 46px;
   display: grid;
   place-items: center;
   padding: 0;
   cursor: pointer;
   background: none;
   border: none;
-  filter: drop-shadow(0 2px 4px rgba(29, 16, 8, 0.45));
+  filter: drop-shadow(0 2px 5px rgba(29, 16, 8, 0.7));
 }
-.inv-x img { width: 26px; height: 26px; object-fit: contain; display: block; }
+.inv-x img { width: 32px; height: 32px; object-fit: contain; display: block; }
 .inv-x:active { transform: scale(0.94); }
-
-/* сцена: картина биома + виньетка, поверх — прозрачный canvas подиума */
-.inv-stage {
-  position: relative;
-  flex: 1 1 0;
-  min-height: 0;
-  overflow: hidden;
-  /* рама кита: углы и кант рисует 9-slice, картина биома остаётся внутри */
-  border: 16px solid transparent;
-  border-image: url("./ui/kit/stage_frame.png") 11% 22% stretch;
-  background-color: var(--wood);
-  background-position: center;
-  background-size: cover;
-  box-shadow: inset 0 0 34px rgba(29, 16, 8, 0.75);
+.inv-round {
+  width: 46px;
+  height: 46px;
+  flex: 0 0 46px;
+  cursor: pointer;
+  border: none;
+  background: url("./ui/kit/btn_pause.png") center / 100% 100% no-repeat;
+  filter: drop-shadow(0 2px 5px rgba(29, 16, 8, 0.7));
 }
-.inv-vignette {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  /* картина биома уходит в тень по краям, а низ сцены мягко гасит постамент:
-     стыка «фон | пол» больше нет, картинка читается как единая сцена в раме */
-  background:
-    radial-gradient(ellipse at 50% 46%, transparent 40%, rgba(29, 16, 8, 0.6) 100%),
-    linear-gradient(180deg, rgba(29, 16, 8, 0.3) 0%, transparent 20%, transparent 58%, rgba(29, 16, 8, 0.62) 100%);
-}
-.inv-stage canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
-.inv-ring { position: absolute; inset: 0; pointer-events: none; }
+.inv-round.paused { background-image: url("./ui/kit/btn_play.png"); }
 
-/* ячейка: рамка слота из ui-кита + свечение цвета класса редкости */
+/* ячейки: две дуги-скобки, координаты считает src/inventory.js */
 .inv-cell {
   position: absolute;
   pointer-events: auto;
-  width: 64px;
-  height: 64px;
+  width: clamp(50px, 14vw, 64px);
+  height: clamp(50px, 14vw, 64px);
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: pointer;
   background: url("./ui/kit/slot_frame.png") center / 100% 100% no-repeat,
-    color-mix(in srgb, var(--ink-deep) 30%, transparent);
+    color-mix(in srgb, var(--ink-deep) 34%, transparent);
   border: none;
-  filter: drop-shadow(0 0 7px color-mix(in srgb, var(--c, var(--gold)) 65%, transparent))
-    drop-shadow(0 3px 6px rgba(29, 16, 8, 0.55));
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c, var(--gold)) 70%, transparent))
+    drop-shadow(0 4px 8px rgba(29, 16, 8, 0.7));
   transform: translate(-50%, -50%);
   transition: transform 0.15s ease, filter 0.15s ease;
 }
-.inv-cell img { width: 74%; height: 74%; object-fit: contain; }
-.inv-glyph { font-size: 26px; line-height: 1; color: var(--c, var(--parch-light)); }
-.inv-cell.locked { opacity: 0.7; filter: grayscale(0.5) brightness(0.85); }
+.inv-cell img { width: 72%; height: 72%; object-fit: contain; }
+.inv-glyph { font-size: 24px; line-height: 1; font-style: normal; color: var(--c, var(--parch-light)); }
+.inv-cell.locked { opacity: 0.75; filter: grayscale(0.5) brightness(0.85); }
 .inv-cell.locked .inv-glyph { opacity: 0; }
 .inv-cell.locked::after {
   content: "";
@@ -2511,13 +2503,13 @@ html, body {
   background: url("./ui/kit/lock.png") center / contain no-repeat;
   filter: drop-shadow(0 2px 3px rgba(29, 16, 8, 0.85));
 }
-.inv-cell.on { filter: drop-shadow(0 0 12px var(--c, var(--gold))) drop-shadow(0 3px 6px rgba(29, 16, 8, 0.6)); }
-.inv-cell.sel { transform: translate(-50%, -50%) scale(1.12); }
+.inv-cell.on { filter: drop-shadow(0 0 13px var(--c, var(--gold))) drop-shadow(0 4px 8px rgba(29, 16, 8, 0.7)); }
+.inv-cell.sel { transform: translate(-50%, -50%) scale(1.14); }
 .inv-cell:active { transform: translate(-50%, -50%) scale(0.96); }
 .inv-lvl {
   position: absolute;
-  right: -4px;
-  bottom: -4px;
+  right: -5px;
+  bottom: -5px;
   min-width: 22px;
   height: 22px;
   display: grid;
@@ -2529,106 +2521,41 @@ html, body {
   text-shadow: 0 1px 2px rgba(29, 16, 8, 0.9);
 }
 .inv-hint {
-  position: absolute;
-  left: 50%;
-  bottom: 8px;
-  transform: translateX(-50%);
-  font-size: 11.5px;
-  color: var(--parch-light);
-  text-shadow: 0 1px 3px rgba(29, 16, 8, 0.95);
-  opacity: 0.9;
+  order: -1;
   text-align: center;
-  width: 72%;
+  font-size: 12px;
+  color: var(--parch-light);
+  text-shadow: 0 2px 5px rgba(29, 16, 8, 0.95);
+  opacity: 0.85;
+  transition: opacity 0.2s ease;
 }
+.inv.picked .inv-hint { display: none; }
 
-/* скин сета — прямо в инвентаре, компактной полосой */
-.inv-skins {
+/* низ экрана: карточка предмета, над ней кнопки, под ней — скины сета */
+.inv-bottom {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  padding: 6px 8px;
-  border-radius: 0;
-  background: color-mix(in srgb, var(--parch-light) 60%, transparent);
-  border: 8px solid transparent;
-  border-image: url("./ui/kit/frame_thin.png") 10% stretch;
-  max-height: 20%;
-  overflow: hidden;
-}
-.inv-skins .eq-skins-list {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  padding-bottom: 2px;
-}
-.inv-skins .skin-card { min-width: 140px; }
-
-.inv-card {
-  position: absolute;
-  left: 14px;
-  right: 14px;
-  bottom: 66px;
-  z-index: 4;
-  padding: 10px 12px;
-  border-radius: var(--r-md);
-  background: color-mix(in srgb, var(--parch-light) 94%, transparent);
-  border: 2px solid var(--line);
-  box-shadow: 0 12px 26px rgba(29, 16, 8, 0.55);
-  max-height: 48%;
-  overflow: auto;
-  animation: inv-card-in 0.14s ease-out;
-}
-@keyframes inv-card-in {
-  from { opacity: 0; transform: translateY(8px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.inv-card.hidden { display: none; }
-.inv-card-top { display: flex; gap: 10px; align-items: center; }
-.inv-chip {
-  position: relative;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--r-sm);
-  display: grid;
-  place-items: center;
-  font-size: 19px;
-  color: var(--c, var(--bronze-deep));
-  border: 2px solid var(--c, var(--bronze));
-  background: color-mix(in srgb, var(--c, var(--gold)) 16%, var(--parch-light));
-}
-/* звезда класса — PNG кита за глифом */
-.inv-chip::before {
-  content: "";
-  position: absolute;
-  inset: 2px;
-  background: url("./ui/kit/star.png") center / 118% 118% no-repeat;
-  opacity: 0.9;
+  gap: 8px;
+  padding: 0 14px calc(env(safe-area-inset-bottom, 0px) + 16px);
   pointer-events: none;
 }
-.inv-chip .inv-glyph { position: relative; font-style: normal; }
-.inv-card-head { display: flex; flex-direction: column; }
-.inv-name { font-size: 13.5px; color: var(--ink); }
-.inv-sub { font-size: 11px; color: var(--wood); }
-.inv-affixes { list-style: none; margin: 6px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 2px; }
-.inv-affixes li { font-size: 11.5px; padding-left: 14px; position: relative; color: var(--ink); }
-.inv-affixes li::before { content: '◆'; position: absolute; left: 0; top: 1px; font-size: 9px; }
-.inv-affixes .good { color: var(--bronze-deep); }
-.inv-affixes .bad { color: var(--danger); }
-.inv-affixes .bad::before { content: '▼'; }
-.inv-desc { margin: 4px 0 0; font-size: 11px; color: var(--wood); line-height: 1.35; }
-.inv-next, .inv-lock, .inv-note { margin: 5px 0 0; font-size: 11.5px; color: var(--ink); }
-.inv-lock { color: var(--danger); }
+.inv-bottom > * { pointer-events: auto; }
 
-/* кнопки: пауза вращения и действия — из кита */
 .inv-bar { display: flex; gap: 8px; }
+.inv-ball { display: flex; gap: 8px; }
 .inv-btn {
   flex: 1 1 auto;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 44px;
+  height: 46px;
   cursor: pointer;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 600;
   color: var(--ink-deep);
   background: url("./ui/kit/btn_primary.png") center / 100% 100% no-repeat;
@@ -2645,12 +2572,90 @@ html, body {
   background: url("./ui/kit/plus.png") center / contain no-repeat;
   filter: drop-shadow(0 1px 1px rgba(29, 16, 8, 0.6));
 }
-.inv-round {
-  flex: 0 0 48px;
-  height: 44px;
-  cursor: pointer;
-  border: none;
-  background: url("./ui/kit/btn_pause.png") center / 100% 100% no-repeat;
+
+/* карточка предмета: выезжает снизу, светлый пергамент на тёмной сцене */
+.inv-card {
+  padding: 12px 14px;
+  border: 8px solid transparent;
+  border-image: url("./ui/kit/frame_thin.png") 10% stretch;
+  background:
+    url("./ui/kit/tex_parchment.png") center / 200px auto repeat,
+    linear-gradient(180deg, var(--k-parch-1), var(--k-parch-2));
+  background-blend-mode: multiply, normal;
+  color: var(--ink);
+  box-shadow: 0 14px 30px rgba(29, 16, 8, 0.6);
+  max-height: 44vh;
+  overflow: auto;
+  animation: inv-card-in 0.18s ease-out;
 }
-.inv-round.paused { background-image: url("./ui/kit/btn_play.png"); }
+.inv-card.hidden { display: none; }
+@keyframes inv-card-in {
+  from { opacity: 0; transform: translateY(14px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.inv-card-top { display: flex; gap: 10px; align-items: center; }
+.inv-chip {
+  position: relative;
+  width: 42px;
+  height: 42px;
+  border-radius: var(--r-sm);
+  display: grid;
+  place-items: center;
+  font-size: 20px;
+  color: var(--c, var(--bronze-deep));
+  border: 2px solid var(--c, var(--bronze));
+  background: color-mix(in srgb, var(--c, var(--gold)) 16%, var(--parch-light));
+}
+.inv-chip::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  background: url("./ui/kit/star.png") center / 118% 118% no-repeat;
+  opacity: 0.9;
+  pointer-events: none;
+}
+.inv-chip .inv-glyph { position: relative; }
+.inv-card-head { display: flex; flex-direction: column; }
+.inv-name { font-size: 14px; color: var(--ink); }
+.inv-sub { font-size: 11px; color: var(--wood); }
+.inv-affixes { list-style: none; margin: 8px 0 2px; padding: 0; display: flex; flex-direction: column; gap: 3px; }
+.inv-affixes li { font-size: 12px; padding-left: 14px; position: relative; color: var(--ink); }
+.inv-affixes li::before { content: '◆'; position: absolute; left: 0; top: 1px; font-size: 9px; }
+.inv-affixes .good { color: var(--bronze-deep); }
+.inv-affixes .bad { color: var(--danger); }
+.inv-affixes .bad::before { content: '▼'; }
+.inv-desc { margin: 5px 0 0; font-size: 11.5px; color: var(--wood); line-height: 1.35; }
+.inv-next, .inv-lock, .inv-note { margin: 6px 0 0; font-size: 12px; color: var(--ink); }
+.inv-lock { color: var(--danger); }
+
+/* скины сета: компактная полоса внизу, пока предмет не выбран */
+.inv-skins {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 10px;
+  border: 8px solid transparent;
+  border-image: url("./ui/kit/frame_thin.png") 10% stretch;
+  background: color-mix(in srgb, var(--parch-light) 88%, transparent);
+  max-height: 20vh;
+  overflow: hidden;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+.inv.picked .inv-skins {
+  opacity: 0;
+  transform: translateY(12px);
+  pointer-events: none;
+  height: 0;
+  padding: 0;
+  border: 0;
+  max-height: 0;
+}
+.inv-skins .eq-skins-list {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding-bottom: 2px;
+}
+.inv-skins .skin-card { min-width: 132px; }
+
 .eq-tab-inv { margin-left: auto; }

@@ -215,21 +215,34 @@
         </div>
       </nav>
 
-      <!-- Инвентарь: слизень на подиуме в центре, ячейки двумя дугами по краям, фон биома -->
+      <!-- Инвентарь: сцена на весь экран — картина биома, слизень на подиуме в центре,
+           десять ячеек двумя дугами-скобками по краям, карточка предмета выезжает снизу -->
       <div id="inventory" class="inv hidden" aria-hidden="true">
-        <div class="inv-panel frame">
-          <div class="inv-head">
-            <span class="inv-title">Инвентарь</span>
-            <button id="invClose" class="inv-x" aria-label="Закрыть">
+        <div class="inv-stage art-meadow" id="invStage">
+          <div class="inv-scene">
+            <canvas id="invCanvas"></canvas>
+            <div class="inv-ring" id="invRing"></div>
+          </div>
+          <span class="inv-vignette" aria-hidden="true"></span>
+        </div>
+
+        <div class="inv-top">
+          <span class="inv-title">Инвентарь</span>
+          <div class="inv-controls">
+            <button class="inv-round" id="invSpin" aria-label="Пауза вращения" title="Пауза вращения"></button>
+            <button class="inv-x" id="invClose" aria-label="Закрыть">
               <img src="./src/ui/kit/close_x.png" alt="" />
             </button>
           </div>
-          <div class="inv-stage" id="invStage">
-            <span class="inv-vignette" aria-hidden="true"></span>
-            <canvas id="invCanvas"></canvas>
-            <div class="inv-ring" id="invRing"></div>
-            <span class="inv-hint" id="invHint">Коснись ячейки — покажу предмет и его аффиксы</span>
+        </div>
+
+        <div class="inv-bottom">
+          <span class="inv-hint" id="invHint">Коснись ячейки — покажу предмет и его аффиксы</span>
+          <div class="inv-bar">
+            <button class="inv-btn hidden" id="invAction">Надеть</button>
+            <button class="inv-btn hidden" id="invUpgrade">Улучшить</button>
           </div>
+          <div class="inv-card hidden" id="invCard"></div>
           <div class="inv-skins">
             <div class="eq-skins-head">
               <span class="eq-skins-title">Скин сета</span>
@@ -240,13 +253,10 @@
             <div class="eq-skins-list" id="invSkins"></div>
             <p class="eq-note" id="invSkinNote">Самоцветы капают за уровни слизня и за неделю дневной серии.</p>
           </div>
-          <div class="inv-card hidden" id="invCard"></div>
-          <div class="inv-bar">
-            <button class="inv-round" id="invSpin" aria-label="Пауза вращения" title="Пауза вращения"></button>
-            <button class="inv-btn hidden" id="invAction">Надеть</button>
-            <button class="inv-btn hidden" id="invUpgrade">Улучшить</button>
-          </div>
         </div>
+
+        <!-- рамочка по периметру всего раздела: ореол и золотой кант из кита -->
+        <span class="inv-frame" aria-hidden="true"></span>
       </div>
 
       <div id="popups"></div>
