@@ -16,9 +16,9 @@ export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считае
 
 // Классы слизня: задают стартовый облик и множители характеристик
 export const CLASSES = {
-  guard: { title: 'Страж', desc: 'Тяжёлое желе. +30% HP, −10% урона.', color: 'blue', hp: 1.3, dmg: 0.9, speed: 0.95, crit: 0 },
-  hunter: { title: 'Охотник', desc: 'Проворный. +20% скорости, +6% крита.', color: 'amber', hp: 1, dmg: 1, speed: 1.2, crit: 0.06 },
-  mage: { title: 'Чародей', desc: 'Хрупкий, но сильный. +20% урона, −10% HP.', color: 'violet', hp: 0.9, dmg: 1.2, speed: 1, crit: 0 },
+  guard: { title: 'Страж', desc: 'Тяжёлое желе. +30% HP, −10% урона, 8% блока.', color: 'blue', hp: 1.3, dmg: 0.9, speed: 0.95, crit: 0, block: 0.08, dodge: 0 },
+  hunter: { title: 'Охотник', desc: 'Проворный. +20% скорости, +6% крита, 6% уклонения.', color: 'amber', hp: 1, dmg: 1, speed: 1.2, crit: 0.06, block: 0, dodge: 0.06 },
+  mage: { title: 'Чародей', desc: 'Хрупкий, но сильный. +20% урона, −10% HP, 3% блока и уклонения.', color: 'violet', hp: 0.9, dmg: 1.2, speed: 1, crit: 0, block: 0.03, dodge: 0.03 },
 };
 
 // Оружие: задаёт стиль атаки, темп и дальность
@@ -172,9 +172,26 @@ export function monsterXpNeeded(lvl) {
 // что были, поэтому ранняя игра не меняется, а в поздней шанс крита не упирается
 // в сотню процентов, а скорость не разгоняется до бесконечности.
 export const SOFT_CAPS = {
-  crit: { from: 0.5, weight: 0.5, max: 0.75 },
+  crit: { from: 0.5, weight: 0.5, max: 1 },      // до 50 % как есть, выше — вдвое слабее, предел 100 %
   speed: { from: 14, weight: 0.6, max: 20 },
+  dodge: { from: 0.6, weight: 0.5, max: 0.99 },  // пределы избегания: уклонение 99 %, блок 90 %
+  block: { from: 0.6, weight: 0.5, max: 0.9 },
 };
+
+// 1 % удара всегда проходит — и сквозь уклонение, и сквозь блок. Пределы ниже 100 %
+// держат правило сами, но оно записано явно, чтобы его нельзя было «оптимизировать».
+export const HIT_GUARANTEE = 0.01;
+
+// Один удар монстра может быть полностью избежан: сначала уклонение, потом блок.
+// Возвращает 'dodge' | 'block' | ''. rnd подменяется в проверках, в бою — Math.random.
+export function avoidHit(stats, rnd = Math.random) {
+  const dodge = Math.min(SOFT_CAPS.dodge.max, Math.max(0, (stats && stats.dodge) || 0));
+  const block = Math.min(SOFT_CAPS.block.max, Math.max(0, (stats && stats.block) || 0));
+  const roll = rnd();
+  if (roll < dodge) return rnd() < 1 - HIT_GUARANTEE ? 'dodge' : '';
+  if (rnd() < block) return rnd() < 1 - HIT_GUARANTEE ? 'block' : '';
+  return '';
+}
 
 function softCap(raw, cap) {
   if (raw <= cap.from) return raw;
@@ -288,6 +305,22 @@ export function statLayers(s) {
     goldMult: chain(1, K.base, [add(K.level, (L.gold || 0) * 0.2)], [
       mul(K.affix, aff.gold), mul(K.set, setb.gold),
     ]),
+
+    // Уклонение и блок — плоские проценты из породы, ячеек, аффиксов и наборов,
+    // сверху мягкий потолок: 99 % у уклонения и 90 % у блока.
+    dodge: chain(0.02, K.base, [
+      add(K.cls, cls.dodge),
+      add(K.gear, eq.dodge),
+      add(K.affix, aff.dodge),
+      add(K.set, setb.dodge),
+    ], [], (x) => softCap(x, SOFT_CAPS.dodge)),
+
+    block: chain(0.03, K.base, [
+      add(K.cls, cls.block),
+      add(K.gear, eq.block),
+      add(K.affix, aff.block),
+      add(K.set, setb.block),
+    ], [], (x) => softCap(x, SOFT_CAPS.block)),
   };
 }
 
@@ -301,11 +334,13 @@ export function derive(s) {
 // Подписи «у потолка»: панель показывает числа, но игрок должен понимать,
 // почему последний шаг не равен простому произведению.
 const CAP_NOTE = {
-  crit: 'Выше 50 % каждый следующий процент идёт вдвое слабее. Предел — 75 %.',
+  crit: 'До 50 % крит растёт как есть, выше — вдвое слабее. Предел — 100 %.',
   speed: 'Выше 14 каждая следующая единица даёт 0,6. Предел — 20.',
   armor: 'Броня не поднимается выше 60 %: остальное урона всё равно проходит.',
   attackInterval: 'Быстрее 0,25 с бить нельзя — это предел игры.',
   dashCooldown: 'Ждать меньше 1,5 с не получится даже на максимальной прокачке.',
+  dodge: 'Выше 60 % уклонение растёт вдвое слабее. Предел — 99 %: 1 % удара всегда проходит.',
+  block: 'Выше 60 % блок растёт вдвое слабее. Предел — 90 %: 1 % удара всегда проходит.',
 };
 
 const STAT_INFO = [
@@ -323,6 +358,10 @@ const STAT_INFO = [
     why: 'Запас прочности, который держит слизня в бою.' },
   { key: 'armor', title: 'Броня', group: 'defense', fmt: 'pct',
     why: 'Доля урона, которую слизень не получает. У высоких значений прибавки слабеют.' },
+  { key: 'dodge', title: 'Уклонение', group: 'defense', fmt: 'pct',
+    why: 'Шанс полностью уйти от удара монстра. Часть атак всё равно проходит: 1 % — всегда.' },
+  { key: 'block', title: 'Блок', group: 'defense', fmt: 'pct',
+    why: 'Шанс погасить удар монстра полностью. Как и у уклонения, 1 % удара проходит всегда.' },
   { key: 'regen', title: 'Регенерация', group: 'defense', fmt: 'pct',
     why: 'Как быстро здоровье возвращается само, долей в секунду.' },
   { key: 'speed', title: 'Скорость', group: 'mobility', fmt: 'num',

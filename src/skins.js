@@ -44,7 +44,7 @@ export const SKINS = {
     drawn: true,
     bonus: [
       { need: 3, text: '+5% крита', mods: { crit: 0.05 } },
-      { need: 5, text: '+6% скорости', mods: { speed: 1.06 } },
+      { need: 5, text: '+6% скорости и +4% уклонения', mods: { speed: 1.06, dodge: 0.04 } },
       { need: 8, text: '+7% урона', mods: { dmg: 1.07 } },
       { need: 10, text: 'весь набор: +3% крита и +8% урона', mods: { crit: 0.03, dmg: 1.08 } },
     ],
@@ -66,7 +66,7 @@ export const SKINS = {
   frost: {
     drawn: true,
     bonus: [
-      { need: 3, text: '+5% брони', mods: { armor: 0.05 } },
+      { need: 3, text: '+5% брони и +5% блока', mods: { armor: 0.05, block: 0.05 } },
       { need: 5, text: '+6% здоровья', mods: { hpMax: 1.06 } },
       { need: 8, text: '+5% скорости', mods: { speed: 1.05 } },
       { need: 10, text: 'весь набор: +8% брони и +6% здоровья', mods: { armor: 0.08, hpMax: 1.06 } },

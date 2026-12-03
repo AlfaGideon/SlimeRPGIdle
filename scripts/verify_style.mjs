@@ -176,8 +176,12 @@ check('все картинки кита, на которые ссылаются 
   assert.deepEqual(missing, [], `нет файлов кита: ${missing.join(', ')}`);
   // кит подключён и из стилей, и из разметки
   const htmlSrc = fs.readFileSync('index.html', 'utf8');
-  const jsSrc = fs.readdirSync('src').filter((f) => f.endsWith('.js'))
-    .map((f) => fs.readFileSync(`src/${f}`, 'utf8')).join('\n');
+  // включая вложенные src/ui/*: панель характеристик теперь там
+  const jsFiles = [
+    ...fs.readdirSync('src').filter((f) => f.endsWith('.js')),
+    ...fs.readdirSync('src/ui').filter((f) => f.endsWith('.js')).map((f) => `ui/${f}`),
+  ];
+  const jsSrc = jsFiles.map((f) => fs.readFileSync(`src/${f}`, 'utf8')).join('\n');
   for (const m of `${htmlSrc}\n${jsSrc}`.matchAll(/ui\/kit\/([a-z_]+)\.png/g)) used.add(m[1]);
   // каждый файл кита должен быть в реестре docs/ui-kit/kit.json: кит растёт постепенно,
   // часть элементов нарисована «в запас» и ждёт своего экрана
@@ -195,6 +199,7 @@ check('все картинки кита, на которые ссылаются 
 check('характеристики: кнопка у профиля, панель и подсказки «?» на месте', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const ui = fs.readFileSync('src/ui.js', 'utf8');
+  const panel = fs.readFileSync('src/ui/statsPanel.js', 'utf8');
   for (const id of ['statsBtn', 'statsPanel', 'statsList', 'statsClose']) {
     assert.ok(new RegExp(`id="${id}"`).test(html), `в разметке есть #${id}`);
   }
@@ -202,8 +207,17 @@ check('характеристики: кнопка у профиля, панел�
   const from = html.indexOf('<div class="hud-profile"');
   const hud = html.slice(from, html.indexOf('</header>', from));
   assert.ok(hud.includes('id="statsBtn"'), 'кнопка характеристик стоит рядом с профилем');
-  assert.ok(ui.includes('data-why'), 'у каждой строки есть значок «?»');
-  assert.ok(/explainStats\(/.test(ui), 'панель берёт числа из state.js, а не считает свои');
+  assert.ok(panel.includes('data-why'), 'у каждой строки есть значок «?»');
+  assert.ok(/explainStats\(/.test(panel), 'панель берёт числа из state.js, а не считает свои');
+  // одна функция на имя: панель одно время объявляла свой renderStats и молча
+  // перекрывала рендер профиля — проверка держит эти два экрана раздельно
+  assert.equal((ui.match(/function renderStats\(/g) || []).length, 1,
+    'renderStats профиля не перекрыт панелью характеристик');
+  // «?» открывает отдельное окно разбивки: заголовок, описание, источник, слои, итог
+  for (const id of ['statModal', 'statModalTitle', 'statModalText', 'statModalSrc', 'statModalCalc', 'statModalSum', 'statModalOk']) {
+    assert.ok(new RegExp(`id="${id}"`).test(html), `в разметке есть #${id}`);
+  }
+  assert.ok(/function openStat\(key\)/.test(panel), 'разбивка собирается в окне');
 });
 
 check('характеристики: каждый слой с числом, и счёт сходится с итогом', () => {
@@ -214,7 +228,7 @@ check('характеристики: каждый слой с числом, и �
     gold: 2, armor: 3, dash: 1, range: 1, magnet: 1, regen: 2,
   };
   const rows = explainStats(st);
-  assert.equal(rows.length, 12, `характеристик в панели: ${rows.length}`);
+  assert.equal(rows.length, 14, `характеристик в панели: ${rows.length}`);
   for (const row of rows) {
     const steps = row.layers;
     assert.ok(steps.length >= 2, `${row.key}: слоёв ${steps.length}`);

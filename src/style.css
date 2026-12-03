@@ -3097,18 +3097,6 @@ html, body {
 .stat-q img { width: 16px; height: 16px; object-fit: contain; display: block; }
 .stat-q:hover { opacity: 1; transform: scale(1.1); }
 .stat-q[aria-expanded="true"] { opacity: 1; }
-.stat-why {
-  grid-column: 1 / -1;
-  margin-top: 5px;
-  padding-top: 5px;
-  border-top: 1px dashed rgba(122, 90, 42, 0.4);
-}
-.stat-why-main {
-  margin: 0 0 4px;
-  font-size: 12px;
-  line-height: 1.35;
-  color: #4a3a22;
-}
 /* Расчёт слоями: слева название, в середине вклад (или множитель), справа —
    что получилось после шага. Числа моноширинные, чтобы столбец читался. */
 .stat-calc {
@@ -3179,4 +3167,78 @@ html, body {
 @media (max-height: 620px) {
   .stats-panel { max-height: 72vh; }
   .stats-note { display: none; }
+}
+
+/* ---------- окно разбивки характеристики ----------
+   Тёмное окно поверх панели: заголовок, описание, источник и счёт слоями.
+   Числа — моноширинные, чтобы столбцы читались; потолок — отдельной строкой. */
+.stat-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(6, 10, 12, 0.62);
+  backdrop-filter: blur(2px);
+  z-index: 46;
+}
+.stat-modal {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  width: min(420px, calc(100vw - 24px));
+  max-height: min(76vh, 640px);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 12px;
+  border-radius: var(--r-lg);
+  pointer-events: auto;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 47;
+}
+.stat-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--wood);
+  text-shadow: 0 1px 0 rgba(255, 245, 215, 0.6);
+}
+.stat-modal-text {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  color: #3a2f20;
+}
+.stat-modal-src {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.35;
+  color: #6a5334;
+  opacity: 0.9;
+}
+.stat-modal-calc { display: flex; flex-direction: column; gap: 8px; }
+.stat-block { display: flex; flex-direction: column; gap: 2px; }
+.stat-block-title {
+  font-size: 10px;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+  color: #8a7444;
+  margin-bottom: 2px;
+}
+.stat-modal-foot {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 2px;
+  position: sticky;
+  bottom: 0;
+}
+.pop.dodge { color: #9fd6e8; }
+.pop.block { color: #cfe0ee; }
+
+/* кнопка «Понятно» в окне разбивки — по размеру текста, справа */
+.stat-modal-foot .btn-main {
+  width: auto;
+  margin-top: 6px;
+  padding: 9px 22px;
+  font-size: 15px;
 }

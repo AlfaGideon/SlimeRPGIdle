@@ -16,13 +16,14 @@ import {
 import { SKINS, SKIN_IDS, SET_IDS, SET_PIECES, setTiers, DEFAULT_SKIN } from '../src/skins.js';
 import { activeRelicIds } from '../src/relics.js';
 import {
-  AFFIX_BASE, AFFIX_STATS, RARITY_ORDER, affixRange, itemAffixes, affixMods, affixLines, statDelta,
+  AFFIX_BASE, AFFIX_STATS, RARITY_ORDER, affixRange, itemAffixes, affixMods, affixLines, statDelta, seeded,
 } from '../src/affixes.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import {
   CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
   DROP_WEIGHTS, COLLECTION_LIMIT, dropPool, collectionInfo,
   itemTier, dismantleGems, dismantleItem, sellItem, DISMANTLE_GEMS, SELL_GEMS,
+  SOFT_CAPS, HIT_GUARANTEE, avoidHit,
 } from '../src/state.js';
 import {
   matKey, matTitle, parseMatKey, tierBiome, ownedByTier, migrateMaterials, biomeTier, tierNumeral,
@@ -326,13 +327,56 @@ check('derive() учитывает уровни ячеек', () => {
   assert.ok(derive(tank).armor <= 0.6);
 });
 
+// 7б. Уклонение и блок: пределы и гарантия 1 % — удар всегда может пройти
+check('уклонение и блок: пределы 99 % и 90 %, один процент проходит всегда', () => {
+  assert.equal(SOFT_CAPS.crit.max, 1, 'предел шанса крита — 100 %');
+  assert.equal(SOFT_CAPS.dodge.max, 0.99, 'предел уклонения — 99 %');
+  assert.equal(SOFT_CAPS.block.max, 0.9, 'предел блока — 90 %');
+  assert.equal(HIT_GUARANTEE, 0.01, 'гарантия прохода удара — 1 %');
+
+  // крит: мягкий потолок, но выше 100 % не поднимается никогда
+  const st = newState();
+  st.levels.crit = 400;
+  assert.ok(derive(st).crit <= 1 + 1e-12, `крит ${derive(st).crit} не переваливает за 100 %`);
+
+  // пределы держатся, даже если пришло больше положенного
+  const always = () => 0;
+  const never = () => 0.999999;
+  assert.equal(avoidHit({ dodge: 9, block: 9 }, always), 'dodge', 'уклонение срабатывает первым');
+  assert.equal(avoidHit({ dodge: 9, block: 9 }, never), '', 'при неудачных бросках удар проходит');
+
+  // гарантия: удача на уклонении ещё не значит, что удар не пройдёт
+  const luckyThenGuarantee = (calls => () => (calls += 1) === 1 ? 0 : 0.995)();
+  assert.equal(avoidHit({ dodge: 0.99, block: 0.9 }, luckyThenGuarantee), '',
+    '1 % ударов проходит сквозь уклонение');
+
+  // статистика: полное избегание не выходит за 99 %
+  const rand = seeded(777);
+  let avoided = 0;
+  const N = 20000;
+  for (let i = 0; i < N; i += 1) if (avoidHit({ dodge: 0.99, block: 0.9 }, rand)) avoided += 1;
+  const share = avoided / N;
+  assert.ok(share < 0.99, `избеганий ${(share * 100).toFixed(2)} % — не 100 %`);
+  assert.ok(share > 0.95, `избеганий ${(share * 100).toFixed(2)} % — пределы работают`);
+
+  // бой обязан спрашивать уклонение и блок, иначе статы останутся только на бумаге
+  const game = readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
+  assert.match(game, /avoidHit\(this\.stats\)/, 'удар монстра проходит через уклонение и блок');
+
+  // без вложений уклонение и блок маленькие, но не нулевые
+  const bare = derive(newState());
+  assert.ok(bare.dodge > 0 && bare.dodge <= 0.99, `уклонение по умолчанию ${bare.dodge}`);
+  assert.ok(bare.block > 0 && bare.block <= 0.9, `блок по умолчанию ${bare.block}`);
+});
+
 // 8. Подписи прибавки для карточки ячейки
 check('подписи прибавки в карточке', () => {
-  assert.equal(slotBonusText(SLOTS[0], 4), '+10.0% брони');
+  // шапка и пояс дают ещё и второй параметр: блок и уклонение
+  assert.equal(slotBonusText(SLOTS[0], 4), '+10.0% брони, +1.6% блока');
   assert.equal(slotBonusText(SLOTS[1], 0), '+0.0% крита');
   assert.equal(slotBonusText(SLOTS[2], 5), '+90 HP');
   assert.equal(slotBonusText(SLOTS[3], 2), '+9.0 урона');
-  assert.equal(slotBonusText(SLOTS[4], 4), '+1.00 скорости');
+  assert.equal(slotBonusText(SLOTS[4], 4), '+1.00 скорости, +1.6% уклонения');
 });
 
 // 9. Сохранение: старые сейвы без `slots` не ломают фигуру
@@ -1018,8 +1062,9 @@ check('экземпляры: полосы по параметрам, целые 
   // полоса своя у КАЖДОГО параметра: шанс крита — мелкая единица с потолком 100%,
   // урон крита ничем не ограничен, поэтому его полоса в разы шире
   const stats = AFFIX_STATS;
-  assert.equal(stats.length, 7, `семь параметров, а не ${stats.length}`);
+  assert.equal(stats.length, 9, `девять параметров, а не ${stats.length}`);
   assert.ok(stats.includes('crit') && stats.includes('critDmg'), 'шанс и урон крита — разные параметры');
+  assert.ok(stats.includes('dodge') && stats.includes('block'), 'уклонение и блок — отдельные параметры');
   assert.deepEqual(stats, Object.keys(AFFIX_BASE), 'AFFIX_BASE знает все параметры');
 
   // границы — целые числа, класс всегда шире нуля

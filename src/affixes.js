@@ -15,6 +15,8 @@ export const PREFIXES = [
   { id: 'greedy', title: 'Жадный', stat: 'gold', value: 0.12 },
   { id: 'plated', title: 'Клёпаный', stat: 'armor', value: 0.04 },
   { id: 'brutal', title: 'Сокрушительный', stat: 'critDmg', value: 0.1 },
+  { id: 'elusive', title: 'Увёртливый', stat: 'dodge', value: 0.02 },
+  { id: 'shielded', title: 'Щитовой', stat: 'block', value: 0.025 },
 ];
 
 // Суффиксы: слабее префикса, зато их видно в названии («… силы»).
@@ -26,6 +28,8 @@ export const SUFFIXES = [
   { id: 'of_blood', title: 'крови', stat: 'hpMax', value: 0.05 },
   { id: 'of_eye', title: 'глаза', stat: 'crit', value: 0.012 },
   { id: 'of_ruin', title: 'расправы', stat: 'critDmg', value: 0.07 },
+  { id: 'of_sway', title: 'уклонения', stat: 'dodge', value: 0.012 },
+  { id: 'of_bulwark', title: 'оплота', stat: 'block', value: 0.015 },
 ];
 
 // Проклятия: минус к одному параметру в обмен на то, что предмет выше классом.
@@ -39,7 +43,7 @@ export const CURSES = [
 
 export const STAT_TITLES = {
   dmg: 'урон', hpMax: 'здоровье', speed: 'скорость', gold: 'золото', armor: 'броня',
-  crit: 'шанс крита', critDmg: 'урон крита',
+  crit: 'шанс крита', critDmg: 'урон крита', dodge: 'уклонение', block: 'блок',
 };
 
 // Детерминированный хеш (FNV-1a): одинаковый предмет — одинаковый набор аффиксов.
@@ -88,6 +92,8 @@ export const AFFIX_BASE = {
   armor: { band: [2, 3], step: 1.4 },    // плоские проценты к броне, потолок 60%
   crit: { band: [1, 2], step: 1.35 },    // ШАНС крита: мелкая единица, потолок 100%
   critDmg: { band: [5, 10], step: 1.9 }, // УРОН крита: без потолка, разброс в разы шире
+  dodge: { band: [1, 2], step: 1.35 }, // уклонение: предел 99 %, полоса мелкая, как у крита
+  block: { band: [1, 2], step: 1.35 }, // блок: предел 90 %, полоса такая же мелкая
 };
 
 export const RARITY_ORDER = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
@@ -203,12 +209,12 @@ export function affixTitle(baseTitle, roll) {
 
 // Плоские параметры: они складываются (проценты брони и шанса крита), остальные —
 // множители, которые перемножаются. От этого зависит и сравнение вещей.
-export const FLAT_STATS = new Set(['armor', 'crit']);
+export const FLAT_STATS = new Set(['armor', 'crit', 'dodge', 'block']);
 
 // Вклад аффиксов в характеристики: множители для урона/HP/скорости/золота/урона крита
 // и плоские проценты для брони и шанса крита.
 export function affixMods(roll) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0, dodge: 0, block: 0 };
   if (!roll) return out;
   for (const a of [roll.prefix, roll.suffix, roll.curse]) {
     if (!a) continue;
