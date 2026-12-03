@@ -5,6 +5,7 @@
 // (explainStats), своих формул здесь нет: панель показывает то же, что и бой.
 
 import { explainStats } from '../state.js';
+import { gearScore } from '../equipment.js';
 
 // Контейнеры разметки: список, окно, подложка окна
 const $ = (id) => document.getElementById(id);
@@ -43,6 +44,8 @@ export function createStatsPanel({ getState }) {
     'аффиксы': 'аффиксы надетых вещей',
     'набор': 'бонусы набора',
     'затухание': 'мягкий потолок',
+    'ячейки': 'уровни ячеек на слизне',
+    'предметы': 'класс надетых вещей',
   };
 
   // Числа показываем в тех же единицах, что и итог: % , ×, секунды, штуки.
@@ -52,6 +55,22 @@ export function createStatsPanel({ getState }) {
     const str = x.toFixed(d);
     return (str.includes('.') ? str.replace(/\.?0+$/, '') : str).replace('.', ',');
   };
+  // Крупные числа в списке показываем коротко: 12.4K, 2.91M, 3.97B.
+  // В окне разбивки числа остаются точными — там по ним считают.
+  function shortNum(v) {
+    const abs = Math.abs(v);
+    if (abs >= 1e9) return `${num(v / 1e9, 2)}B`;
+    if (abs >= 1e6) return `${num(v / 1e6, 2)}M`;
+    if (abs >= 1e4) return `${num(v / 1e3, 2)}K`;
+    return num(v, abs >= 100 ? 0 : 1);
+  }
+  function unitShort(v, fmt) {
+    if (fmt === 'pct') return `${num(v * 100, 1)}%`;
+    if (fmt === 'x') return `×${num(v, 2)}`;
+    if (fmt === 'sec') return `${num(v, 2)} с`;
+    return shortNum(v);
+  }
+
   function unitVal(v, fmt) {
     if (fmt === 'pct') return `${num(v * 100, 1)}%`;
     if (fmt === 'x') return `×${num(v, 2)}`;
@@ -77,10 +96,39 @@ export function createStatsPanel({ getState }) {
     ? Math.abs(step.value - 1) < 1e-9
     : Math.abs(step.value) < 1e-9);
 
+  // Очки снаряжения — не боевая характеристика, но один номер прогресса:
+  // показываем первой строкой, по «?» — из чего сложились.
+  function gearRow() {
+    const g = gearScore(getState());
+    return {
+      key: 'gear',
+      title: 'Очки снаряжения',
+      fmt: 'num',
+      why: 'Один номер прогресса: уровни ячеек и класс надетых вещей.',
+      value: g.value,
+      raw: g.value,
+      capped: false,
+      capNote: '',
+      layers: [
+        { kind: 'ячейки', op: 'add', value: g.slots, after: g.slots },
+        { kind: 'предметы', op: 'add', value: g.items, after: g.slots + g.items },
+      ],
+    };
+  }
+
+  // Значение в списке: у урона — диапазон, у срезанного потолком — сырое в скобках
+  function rowValue(row) {
+    if (row.range) return `${unitShort(row.range[0], row.fmt)} – ${unitShort(row.range[1], row.fmt)}`;
+    const shown = unitShort(row.value, row.fmt);
+    if (!row.capped) return shown;
+    return `${shown} <span class="stat-cap-mark">(${unitShort(row.raw, row.fmt)})</span>`;
+  }
+
   function renderList() {
     if (!statsList || !getState()) return;
     const rows = explainStats(getState());
-    const sig = rows.map((r) => `${r.key}:${r.value.toFixed(4)}`).join('|');
+    const gear = gearRow();
+    const sig = `${gear.value}|` + rows.map((r) => `${r.key}:${r.value.toFixed(4)}`).join('|');
     if (sig === statsSig) return;
     statsSig = sig;
 
@@ -90,13 +138,22 @@ export function createStatsPanel({ getState }) {
       byGroup.get(row.group).push(row);
     }
 
-    statsList.innerHTML = [...byGroup].map(([group, list]) => `
+    statsList.innerHTML = `
+      <div class="stat-group stat-gear">
+        <div class="stat-row" data-stat="gear">
+          <span class="stat-name">${gear.title}</span>
+          <b class="stat-val">${rowValue(gear)}</b>
+          <button class="stat-q" data-why="gear" aria-label="Разбивка: ${gear.title}">
+            <img src="./ui/kit/icon_help.png" alt="" />
+          </button>
+        </div>
+      </div>` + [...byGroup].map(([group, list]) => `
       <div class="stat-group">
         <div class="stat-group-title">${STAT_GROUPS[group] || group}</div>
         ${list.map((row) => `
           <div class="stat-row" data-stat="${row.key}">
             <span class="stat-name">${row.title}</span>
-            <b class="stat-val">${unitVal(row.value, row.fmt)}</b>
+            <b class="stat-val">${rowValue(row)}</b>
             <button class="stat-q" data-why="${row.key}" aria-label="Разбивка: ${row.title}">
               <img src="./ui/kit/icon_help.png" alt="" />
             </button>
@@ -113,7 +170,9 @@ export function createStatsPanel({ getState }) {
 
   function openStat(key) {
     if (!statModal || !getState()) return;
-    const row = explainStats(getState()).find((r) => r.key === key);
+    const row = key === 'gear'
+      ? gearRow()
+      : explainStats(getState()).find((r) => r.key === key);
     if (!row) return;
     const steps = row.layers;
     const adds = steps.filter((st) => st.op === 'add');
@@ -140,7 +199,9 @@ export function createStatsPanel({ getState }) {
       block('Потолок', caps.map((st) => stepRow(st, row.fmt)).join('')),
     ].join('');
 
-    statSum.innerHTML = `Итого: <b>${unitVal(row.value, row.fmt)}</b>`;
+    statSum.innerHTML = row.range
+      ? `Итого: <b>${unitVal(row.value, row.fmt)}</b> · удар <b>${unitVal(row.range[0], row.fmt)} – ${unitVal(row.range[1], row.fmt)}</b>`
+      : `Итого: <b>${unitVal(row.value, row.fmt)}</b>`;
     statCap.textContent = row.capNote;
     statCap.classList.toggle('hidden', !row.capNote);
 

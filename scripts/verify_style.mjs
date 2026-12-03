@@ -218,6 +218,11 @@ check('характеристики: кнопка у профиля, панел�
     assert.ok(new RegExp(`id="${id}"`).test(html), `в разметке есть #${id}`);
   }
   assert.ok(/function openStat\(key\)/.test(panel), 'разбивка собирается в окне');
+  // короткие числа только в списке: в окне разбивки числа остаются точными
+  assert.ok(/function shortNum\(/.test(panel), 'крупные числа в списке показываются коротко');
+  assert.ok(/function rowValue\(/.test(panel), 'значение строки собирается в одном месте');
+  // очки снаряжения — первый номер прогресса в панели
+  assert.ok(/gearScore/.test(panel), 'очки снаряжения приходят из equipment.js');
 });
 
 check('характеристики: каждый слой с числом, и счёт сходится с итогом', () => {
@@ -247,6 +252,13 @@ check('характеристики: каждый слой с числом, и �
     assert.ok(Math.abs(cur - row.value) < 1e-9,
       `${row.key}: пересчёт по слоям ${cur} ≠ итог ${row.value}`);
   }
+  // урон ходит парой: нижняя граница — обычный удар, верхняя — критический
+  const dmg = rows.find((r) => r.key === 'dmg');
+  const cm = rows.find((r) => r.key === 'critMult');
+  assert.ok(Array.isArray(dmg.range) && dmg.range.length === 2, 'у урона есть диапазон удара');
+  assert.equal(dmg.range[0], dmg.value, 'нижняя граница — обычный удар');
+  assert.ok(Math.abs(dmg.range[1] - dmg.value * cm.value) < 1e-9, 'верхняя граница — критический удар');
+
   // у потолка игрок видит не только число, но и правило
   const crit = rows.find((r) => r.key === 'crit');
   assert.ok(crit.capped, 'на высоком крите виден слой затухания');

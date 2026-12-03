@@ -5,7 +5,7 @@ import { inflateSync } from 'node:zlib';
 import { BIOMES, BIOME_IDS } from '../src/biomes.js';
 import { MONSTERS } from '../src/monsters.js';
 import {
-  SLOTS, SLOT_MAX, RELIC_SLOTS, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
+  SLOTS, SLOT_MAX, RELIC_SLOTS, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText, gearScore,
   affixStats, slotItemRoll,
   itemArt, itemSkin, equippedCoreArt, equippedCoreSkin, slotItems, getItem, equippedItem,
   itemArtOf, itemSkinOf, bagItems, bagPageItems, BAG_PAGE, BAG_COLS, BAG_ROWS, isEquipped,
@@ -16,7 +16,7 @@ import {
 import { SKINS, SKIN_IDS, SET_IDS, SET_PIECES, setTiers, DEFAULT_SKIN } from '../src/skins.js';
 import { activeRelicIds } from '../src/relics.js';
 import {
-  AFFIX_BASE, AFFIX_STATS, RARITY_ORDER, affixRange, itemAffixes, affixMods, affixLines, statDelta, seeded,
+  AFFIX_BASE, AFFIX_STATS, RARITY_ORDER, affixRange, itemAffixes, affixMods, affixLines, statDelta, seeded, instanceRarity,
 } from '../src/affixes.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import {
@@ -367,6 +367,37 @@ check('уклонение и блок: пределы 99 % и 90 %, один п�
   const bare = derive(newState());
   assert.ok(bare.dodge > 0 && bare.dodge <= 0.99, `уклонение по умолчанию ${bare.dodge}`);
   assert.ok(bare.block > 0 && bare.block <= 0.9, `блок по умолчанию ${bare.block}`);
+});
+
+// 7в. Очки снаряжения: один номер прогресса — уровни ячеек и класс вещей
+check('очки снаряжения: уровни ячеек и класс надетых вещей', () => {
+  const st = newState();
+  assert.equal(gearScore(st).value, 0, 'на старте очков нет');
+  st.slots.cap = 3;
+  assert.deepEqual(gearScore(st), { value: 30, slots: 30, items: 0 }, '3 уровня ячейки — 30 очков');
+  st.slots.core = 7;
+  assert.equal(gearScore(st).value, 100, 'уровни складываются: 30 + 70');
+
+  // вещь добавляет по классу: серая — ноль, красная — максимум
+  const slot = SLOTS.find((x) => x.id === 'cap');
+  const item = slotItems(slot)[0];
+  const seedOf = (want) => {
+    for (let seed = 1; seed < 5000; seed += 1) if (instanceRarity(seed).id === want) return seed;
+    return 1;
+  };
+  const wear = (seed) => {
+    const st2 = newState();
+    st2.slots.cap = 1;
+    grantItem(st2, item.id, { seed });
+    equipItem(st2, 'cap', item.id);
+    return gearScore(st2);
+  };
+  const grey = wear(seedOf('grey'));
+  const red = wear(seedOf('red'));
+  assert.equal(grey.value, 10, 'серая вещь очков не добавляет');
+  assert.ok(red.value > grey.value, `красная вещь дороже серой (${red.value} против ${grey.value})`);
+  assert.equal(red.items, 25, 'красная вещь — 5 класс × 5');
+  assert.equal(red.value, 10 + 25, 'уровень и вещь складываются');
 });
 
 // 8. Подписи прибавки для карточки ячейки

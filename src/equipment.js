@@ -8,7 +8,8 @@
 import { BIOMES, BIOME_IDS } from './biomes.js';
 import { MONSTERS } from './monsters.js';
 import { matKey, tierNumeral } from './materials.js';
-import { itemAffixes, affixMods } from './affixes.js';
+import { itemAffixes, affixMods, instanceRarity } from './affixes.js';
+import { RARITY_INDEX } from './rarity.js';
 import { SKINS, SET_IDS, DEFAULT_SKIN, SET_PIECES, setTiers, skinTitle } from './skins.js';
 
 export const TIER_STEP = 5;   // уровней ячейки на тир
@@ -85,6 +86,23 @@ SLOTS.push(
 export const SLOT_IDS = SLOTS.map((s) => s.id);
 export const RELIC_SLOTS = SLOTS.filter((s) => s.relic).map((s) => s.id);
 export const getSlot = (id) => SLOTS.find((s) => s.id === id) || null;
+
+// Очки снаряжения (GS): один номер прогресса вместо десятка цифр.
+// Считаются уровни ячеек (по 10 за уровень) и класс надетых вещей (0–5 класс → +0–25).
+// Полоса — чтобы игрок видел, за что именно выросло число.
+export function gearScore(state) {
+  let slots = 0;
+  let items = 0;
+  for (const slot of SLOTS) {
+    const level = Math.max(0, (state && state.slots && state.slots[slot.id]) || 0);
+    slots += level * 10;
+    if (level < 1) continue;
+    const inst = equippedInstance(state, slot.id);
+    if (!inst) continue;
+    items += (RARITY_INDEX[instanceRarity(inst.seed).id] || 0) * 5;
+  }
+  return { value: slots + items, slots, items };
+}
 
 // Тир ячейки: 0–4 уровни — тир 1, 5–9 — тир 2 и так далее, дальше четвёртого не растёт
 export function slotTier(level) {
