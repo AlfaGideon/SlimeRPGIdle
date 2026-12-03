@@ -1,5 +1,5 @@
 {
-  "build": 69,
+  "build": 71,
   "apk": "https://github.com/AlfaGideon/SlimeRPGIdle/releases/latest/download/SlimeRPG.apk",
   "notes": "Номер сборки APK: его обновляет workflow «Build Android APK» после публикации релиза."
 }
