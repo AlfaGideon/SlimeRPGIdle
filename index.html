@@ -72,6 +72,10 @@
             <div class="hud-hp"><img class="hud-hp-ico" data-icon="hp" alt="" /><div class="hud-bar hp"><div id="hpFill"></div><span id="hpText" class="hud-bar-txt"></span></div></div>
             <div class="hud-bar xp"><div id="xpFill"></div></div>
           </div>
+          <button id="statsBtn" class="hud-stats" aria-label="Характеристики" title="Характеристики"
+                  aria-expanded="false" aria-controls="statsPanel">
+            <img src="./src/ui/kit/icon_stats.png" alt="" />
+          </button>
         </div>
         <i class="hud-divider" aria-hidden="true"></i>
         <div class="hud-right">
@@ -80,6 +84,17 @@
           <div class="hud-gold hud-gems" title="Самоцветы"><i class="gem-ico" aria-hidden="true"></i><b id="gems">0</b></div>
         </div>
       </header>
+
+      <section id="statsPanel" class="stats-panel frame hidden" aria-label="Характеристики персонажа">
+        <div class="stats-head">
+          <span class="stats-title">Характеристики</span>
+          <button id="statsClose" class="stats-close" aria-label="Закрыть">
+            <img src="./src/ui/kit/close_x.png" alt="" />
+          </button>
+        </div>
+        <div id="statsList" class="stats-list"></div>
+        <p class="stats-note">Значок «?» рядом с характеристикой объясняет, из каких слоёв она складывается.</p>
+      </section>
 
       <section id="sheet" class="sheet frame hidden">
         <div class="page-head">

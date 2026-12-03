@@ -191,5 +191,28 @@ check('все картинки кита, на которые ссылаются 
   assert.ok(onScreen.length >= 15, `элементов кита на экранах: ${onScreen.length}`);
 });
 
+check('характеристики: кнопка у профиля, панель и подсказки «?» на месте', () => {
+  const html = fs.readFileSync('index.html', 'utf8');
+  const ui = fs.readFileSync('src/ui.js', 'utf8');
+  const state = fs.readFileSync('src/state.js', 'utf8');
+  for (const id of ['statsBtn', 'statsPanel', 'statsList', 'statsClose']) {
+    assert.ok(new RegExp(`id="${id}"`).test(html), `в разметке есть #${id}`);
+  }
+  // кнопка живёт у профиля, а не отдельным пунктом меню: иначе она «теряется»
+  const from = html.indexOf('<div class="hud-profile"');
+  const hud = html.slice(from, html.indexOf('</header>', from));
+  assert.ok(hud.includes('id="statsBtn"'), 'кнопка характеристик стоит рядом с профилем');
+  // числа и слои берутся из state.js: своей математики у панели нет
+  assert.ok(/export function explainStats/.test(state), 'explainStats экспортируется из state.js');
+  assert.ok(/explainStats\(/.test(ui), 'панель считает через explainStats');
+  assert.ok(ui.includes('data-why'), 'у каждой строки есть значок «?»');
+  // подсказка — словами: ни формул, ни знаков действий
+  const why = state.slice(state.indexOf('const LAYER_WHY'), state.indexOf('// Прокачка ячейки снаряжения'));
+  const texts = [...why.matchAll(/'([^']*[а-яА-Я][^']*)'/g)].map((m) => m[1]);
+  assert.ok(texts.length >= 20, `текстов подсказок: ${texts.length}`);
+  const formulaic = texts.filter((t) => /[=+×÷*/^%]/.test(t));
+  assert.deepEqual(formulaic, [], `в подсказках есть формулы: ${formulaic.join(' | ')}`);
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: визуальный стиль — ${ok.length} проверок пройдено`);
