@@ -140,7 +140,10 @@ for (const w of ['spear', 'bow', 'staff']) {
   for (const id of Object.keys(BIOMES)) {
     world.setBiome(id);
     world.update(new THREE.Vector3(2, 0, 1), 1 / 60);
-    if (wScene.background.getHex() !== BIOMES[id].sky) throw new Error(`небо биома ${id} не совпало`);
+    // фон и туман теперь берутся у линии горизонта панорамы биома (src/biomes.js, far.fog)
+    const sky = BIOMES[id].far ? BIOMES[id].far.fog : BIOMES[id].sky;
+    if (wScene.background.getHex() !== sky) throw new Error(`небо биома ${id} не совпало`);
+    if (wScene.fog.color.getHex() !== sky) throw new Error(`туман биома ${id} не совпало`);
   }
   if (meadowSky === wScene.background.getHex()) throw new Error('смена биома должна менять небо');
   console.log('мир: биомы', Object.keys(BIOMES).join(', '), '· погода и палитра переключаются');

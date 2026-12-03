@@ -14,9 +14,10 @@ Idle-RPG про слизня: `three.js` + `vite`, без фреймворков
 |---|---|
 | `npm install` | обязательно перед первой проверкой: `three` нужен для импортов |
 | `npm run dev` | дев-сервер на `0.0.0.0:8000` |
-| `npm run check` | 10 наборов проверок (`scripts/verify_*.mjs`) — главный гейт |
+| `npm run check` | 11 наборов проверок (`scripts/verify_*.mjs`) — главный гейт |
 | `npm run check:cache` | офлайн-кеш: service worker, version.json мимо кеша, прогрев |
 | `npm run check:preload` | предзагрузка картинок: список адресов, файлы, ожидание на заставке |
+| `npm run check:world` | вид мира: дальний слой горизонта, две камеры, туман из панорамы |
 | `npm run build` | сборка в `dist/` |
 | `npm run review` | пакет для ревью свежим контекстом → `.tmp/review.md` |
 | `npm run audit` | инвентаризация проверок: время, падения, сироты, непокрытые модули |

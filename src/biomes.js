@@ -15,6 +15,10 @@ export const BIOMES = {
     monsters: ['frog', 'slime', 'slimePink', 'goblin', 'wolf'],
     sky: 0x6d7f9e,
     fog: [45, 130],
+    // дальний слой: размытая панорама (scripts/make_skies.py). horizon — где в ней
+    // проходит линия горизонта, fog — цвет у этой линии: им же красится туман сцены,
+    // поэтому земля уходит в картинку без шва.
+    far: { horizon: 0.45, fog: 0x616548 },
     ground: {
       base: '#5aa846',
       tint: 0x8e9c7a,
@@ -40,6 +44,10 @@ export const BIOMES = {
     monsters: ['slime', 'slimePink', 'wolf', 'goblin', 'bear'],
     sky: 0xa9c2d8,
     fog: [26, 92],
+    // дальний слой: размытая панорама (scripts/make_skies.py). horizon — где в ней
+    // проходит линия горизонта, fog — цвет у этой линии: им же красится туман сцены,
+    // поэтому земля уходит в картинку без шва.
+    far: { horizon: 0.45, fog: 0x557180 },
     ground: {
       base: '#dfe9f2',
       tint: 0xb9cfe0,
@@ -65,6 +73,10 @@ export const BIOMES = {
     monsters: ['goblin', 'wolf', 'bear', 'frog', 'slimePink'],
     sky: 0x3a1a16,
     fog: [22, 80],
+    // дальний слой: размытая панорама (scripts/make_skies.py). horizon — где в ней
+    // проходит линия горизонта, fog — цвет у этой линии: им же красится туман сцены,
+    // поэтому земля уходит в картинку без шва.
+    far: { horizon: 0.42, fog: 0x391f19 },
     ground: {
       base: '#4a2b25',
       tint: 0x6a3a2c,
@@ -90,6 +102,10 @@ export const BIOMES = {
     monsters: ['frog', 'slime', 'slimePink', 'goblin', 'bear'],
     sky: 0x2f3b45,
     fog: [16, 68],
+    // дальний слой: размытая панорама (scripts/make_skies.py). horizon — где в ней
+    // проходит линия горизонта, fog — цвет у этой линии: им же красится туман сцены,
+    // поэтому земля уходит в картинку без шва.
+    far: { horizon: 0.55, fog: 0x34433d },
     ground: {
       base: '#3d4b3a',
       tint: 0x51604a,

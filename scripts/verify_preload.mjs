@@ -29,20 +29,25 @@ check('список картинок предметов собирается и�
   }
   assert.equal(missing, 0, `не в списке предзагрузки: ${missing}`);
 
-  // скины ядра-шара: у нательных вещей они обязаны быть в списке, иначе на сфере
-  // на секунду появляются чёрные углы прозрачности
+  // скин ядра-шара: у вещей ячейки «ядро» он обязан быть в списке, иначе на сфере
+  // на секунду появляются чёрные углы прозрачности. У остальных ячеек «-skin» —
+  // это только имя набора в ключе сета, такой файл в игре не показывается.
   const skinMissing = [];
+  const skinExtra = [];
   for (const slot of SLOTS) {
-    if (slot.relic) continue;
     for (const item of slotItems(slot)) {
       if (!item.art || ART_PENDING.has(item.id)) continue;
       const skin = `./${item.art.replace(/\.png$/, '-skin.png')}`;
       const onDisk = `public/${skin.slice(2)}`;
-      if (fs.existsSync(onDisk) && !urls.includes(skin)) skinMissing.push(skin);
+      const listed = urls.includes(skin);
+      if (slot.id === 'core' && fs.existsSync(onDisk) && !listed) skinMissing.push(skin);
+      if (slot.id !== 'core' && listed) skinExtra.push(skin);
     }
   }
-  assert.deepEqual(skinMissing, [], `скины не в списке: ${skinMissing.join(', ')}`);
+  assert.deepEqual(skinMissing, [], `скины ядра не в списке: ${skinMissing.join(', ')}`);
+  assert.deepEqual(skinExtra, [], `лишние скины в предзагрузке: ${skinExtra.slice(0, 4).join(', ')}`);
 });
+
 
 check('все адреса предзагрузки существуют на диске', () => {
   const urls = itemImageUrls();

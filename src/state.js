@@ -811,8 +811,10 @@ export function defaultSettings() {
   const weak = typeof navigator !== 'undefined' && navigator.hardwareConcurrency && navigator.hardwareConcurrency <= 4;
   // body: 'model' — тело из public/models/blue_slime.glb, 'jelly' — процедурное желе
   // music — какой из треков играет (public/music), musicVolume 0..1, musicOn — включена ли музыка
+  // view: 'wide' — низкая камера с горизонтом и панорамой биома, 'top' — прежний вид сверху
   return {
     quality: weak ? 'low' : 'high',
+    view: 'wide',
     shake: true,
     damageNumbers: true,
     body: 'model',
@@ -830,6 +832,7 @@ export function sanitizeSettings(raw) {
   const vol = Number(raw.musicVolume);
   return {
     quality: raw.quality === 'low' || raw.quality === 'high' ? raw.quality : base.quality,
+    view: raw.view === 'top' || raw.view === 'wide' ? raw.view : base.view,
     shake: bool(raw.shake, base.shake),
     damageNumbers: bool(raw.damageNumbers, base.damageNumbers),
     body: raw.body === 'jelly' || raw.body === 'model' ? raw.body : base.body,

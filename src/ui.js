@@ -1,4 +1,6 @@
 import { createStatsPanel } from './ui/statsPanel.js';
+import toastOkIcon from './ui/kit/toast_ok.png';
+import toastWarnIcon from './ui/kit/toast_warn.png';
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters, explainStats } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
@@ -557,6 +559,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   $('reset').addEventListener('click', () => {
     if (confirm('Начать заново? Слизень и прогресс будут потеряны.')) onReset();
   });
+  for (const b of document.querySelectorAll('#setView button')) {
+    b.addEventListener('click', () => onSettings({ view: b.dataset.v }));
+  }
   for (const b of document.querySelectorAll('#setQuality button')) {
     b.addEventListener('click', () => onSettings({ quality: b.dataset.v }));
   }
@@ -578,6 +583,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   }
 
   function syncSettings(s) {
+    for (const b of document.querySelectorAll('#setView button')) {
+      b.classList.toggle('on', b.dataset.v === (s.view || 'wide'));
+    }
     for (const b of document.querySelectorAll('#setQuality button')) {
       b.classList.toggle('on', b.dataset.v === s.quality);
     }
@@ -713,7 +721,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   // панель характеристик и окно разбивки живут в своём модуле
   const statsPanel = createStatsPanel({ getState: () => cur.state });
 
-  const TOAST_ICON = { ok: './ui/kit/toast_ok.png', warn: './ui/kit/toast_warn.png' };
+  const TOAST_ICON = { ok: toastOkIcon, warn: toastWarnIcon };
   const escText = (v) => String(v).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
   }[c]));

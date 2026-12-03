@@ -18,9 +18,11 @@ export function itemImageUrls() {
     for (const item of slotItems(slot)) {
       const art = itemArt(item);
       if (art) urls.push(art);
-      // скин ядра есть только у вещей, которые надеваются на тело: реликвии
-      // летают рядом и сферы не получают
-      if (!slot.relic) {
+      // Скин нужен только ядру: он натягивается на шар внутри слизня
+      // (src/coreItem.js). У шлема, очков, рукава и пояса «-skin» — это лишь имя
+      // набора в ключе сета: их 15 файлов на 2.5 МБ никогда не показываются,
+      // поэтому в предзагрузку не идут.
+      if (slot.id === 'core') {
         const skin = itemSkin(item);
         if (skin) urls.push(skin);
       }
