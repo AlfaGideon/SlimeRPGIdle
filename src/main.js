@@ -16,11 +16,11 @@ import { createUI } from './ui.js';
 import { createMusic } from './music.js';
 import {
   SAVE_KEY, buy, buySlot, equipItem, loadState, newState, offlineGold, saveState, loadSettings,
-  saveSettings,
+  saveSettings, dismantleItem, sellItem,
   claimDaily,
   DAILY_MAX_STREAK,
 } from './state.js';
-import { getSlot, getItem } from './equipment.js';
+import { getSlot, getItem, itemById } from './equipment.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
@@ -310,6 +310,35 @@ const inventory = createInventory({
       const lock = slot && (state.level || 1) < slot.unlock;
       ui.toast(lock ? `Ячейка откроется на ${slot.unlock} уровне` : 'Не хватает золота или материалов');
     }
+  },
+  // разбор и продажа вещи из сумки: самоцветы по тиру, вещь уходит из коллекции
+  onDismantle: (itemId) => {
+    if (!state) return false;
+    const item = itemById(itemId);
+    const gems = dismantleItem(state, itemId);
+    if (!gems) {
+      ui.toast('Сначала сними предмет — надетое не разбирают');
+      return false;
+    }
+    saveState(state);
+    invPodium?.setLoadout(inventory.currentLoadout());
+    ui.toast(`Разобрано: ${item ? item.title : 'предмет'} — +${gems} ◆`);
+    ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
+    return gems;
+  },
+  onSell: (itemId) => {
+    if (!state) return false;
+    const item = itemById(itemId);
+    const gems = sellItem(state, itemId);
+    if (!gems) {
+      ui.toast('Сначала сними предмет — надетое не продаётся');
+      return false;
+    }
+    saveState(state);
+    invPodium?.setLoadout(inventory.currentLoadout());
+    ui.toast(`Продано: ${item ? item.title : 'предмет'} — +${gems} ◆`);
+    ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
+    return gems;
   },
   api: {
     setActive(on) {

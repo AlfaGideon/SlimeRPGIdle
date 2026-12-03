@@ -13,7 +13,7 @@ import {
   itemSet, itemSetTitle, setProgress, setLines, dominantSet, getItem,
 } from './equipment.js';
 import { SET_IDS } from './skins.js';
-import { collectionInfo } from './state.js';
+import { collectionInfo, dismantleGems, SELL_GEMS } from './state.js';
 import { affixLines, affixTitle, itemAffixes } from './affixes.js';
 import { matTitle } from './materials.js';
 const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -39,7 +39,10 @@ const plural = (n) => {
   return `${n} предметов`;
 };
 
-export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () => {}, api = {}, notify = () => {} } = {}) {
+export function createInventory({
+  getState, onEquip, onUpgrade, onMaterial = () => {}, onDismantle = () => {}, onSell = () => {},
+  api = {}, notify = () => {},
+} = {}) {
   const root = document.getElementById('inventory');
   if (!root) return null;
   const ring = document.getElementById('invRing');
@@ -63,6 +66,8 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   const bagLimit = document.getElementById('bagLimit');
   const bagCardEl = document.getElementById('bagCard');
   const bagActionBtn = document.getElementById('bagAction');
+  const bagDismantleBtn = document.getElementById('bagDismantle');
+  const bagSellBtn = document.getElementById('bagSell');
   const bagCloseBtn = document.getElementById('bagClose');
 
   let open = false;
@@ -158,8 +163,8 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     for (const btn of openButtons()) btn.classList.toggle('has-new', info.owned > seenOwned);
     if (bagLimit) {
       bagLimit.textContent = info.full
-        ? `Коллекция полна: ${info.limit} из ${info.limit} — новые вещи продаются за ◆`
-        : `Собрано ${info.owned} из ${info.total} · место в коллекции: ${info.free} из ${info.limit}`;
+        ? `Сумка полна: ${info.limit} из ${info.limit} — новые вещи продаются за ◆`
+        : `Собрано ${info.owned} из ${info.total} · в сумке ${info.bag} из ${info.limit}, свободно ${info.free}`;
     }
     if (!bagGrid) return;
     const view = bagPageItems(st, bagPage);
@@ -233,7 +238,9 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     const st = getState();
     const slot = selected ? slotOf(selected.slot) : null;
     for (const el of [cardEl, bagCardEl]) if (el) el.classList.add('hidden');
-    for (const el of [actionBtn, bagActionBtn, upgradeBtn]) if (el) el.classList.add('hidden');
+    for (const el of [actionBtn, bagActionBtn, upgradeBtn, bagDismantleBtn, bagSellBtn]) {
+      if (el) el.classList.add('hidden');
+    }
     if (!slot || !st) {
       root.classList.remove('picked');
       if (hintEl) hintEl.classList.remove('hidden');
@@ -259,6 +266,18 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       action.classList.remove('hidden');
       action.textContent = equipped ? 'Снять' : 'Надеть';
       action.disabled = level < 1 || !item;
+    }
+    // разбор и продажа — только для вещей из сумки: надетое сначала снимают
+    if (view === 'bag' && item && !equipped) {
+      if (bagDismantleBtn) {
+        bagDismantleBtn.classList.remove('hidden');
+        bagDismantleBtn.textContent = `Разобрать: +${dismantleGems(st, item.id)} ◆`;
+        bagDismantleBtn.title = 'Предмет из сумки: рубины по тиру ячейки';
+      }
+      if (bagSellBtn) {
+        bagSellBtn.classList.remove('hidden');
+        bagSellBtn.textContent = `Продать за ${SELL_GEMS} ◆`;
+      }
     }
     // улучшают ячейку на фигуре; в сумке кнопки «улучшить» нет — там только «надеть»
     if (upgrade) {
@@ -359,6 +378,27 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   }
   actionBtn.addEventListener('click', doEquip);
   if (bagActionBtn) bagActionBtn.addEventListener('click', doEquip);
+
+  // разбор и продажа выбранной вещи из сумки
+  const bagSelectedId = () => (selected && selected.from === 'bag' ? selected.item : null);
+  if (bagDismantleBtn) {
+    bagDismantleBtn.addEventListener('click', () => {
+      const id = bagSelectedId();
+      if (!id) return;
+      const gems = onDismantle?.(id);
+      if (gems) selected = null;
+      render();
+    });
+  }
+  if (bagSellBtn) {
+    bagSellBtn.addEventListener('click', () => {
+      const id = bagSelectedId();
+      if (!id) return;
+      const gems = onSell?.(id);
+      if (gems) selected = null;
+      render();
+    });
+  }
 
   upgradeBtn.addEventListener('click', () => {
     if (!selected) return;
