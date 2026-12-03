@@ -146,6 +146,16 @@ npm run check                             # 7 наборов, включая ver
 
 ## 6. Как элемент попадает на экран
 
+0. **Плитка под подписью должна быть плотной.** У кнопок и вкладок кита середина
+   вырезана под текст, поэтому под `border-image` нужна своя подложка
+   (`background: linear-gradient(...)`), а `border-image` обязан заливать центр
+   (`border-image-slice: … fill`) там, где в PNG нарисована кожа. Без этого сквозь
+   кнопку видно сцену и ячейки инвентаря — это самая заметная «неэстетичность».
+   `verify_style` проверяет каждый блок с `border-image`: `background: none` без
+   `fill` считается ошибкой. И следите за `border`: `border: 5px 26px solid transparent`
+   — невалидный шорткат, браузер выбрасывает его целиком, `border-style` остаётся
+   `none`, ширина нулевая и **рамка не рисуется вообще**. Пишите отдельно
+   `border-style`, `border-color`, `border-width`.
 1. **Рамки и панели** — `border-image` с 9-slice из реестра:
    ```css
    .win { border: 16px solid transparent;
