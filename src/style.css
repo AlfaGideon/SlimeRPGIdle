@@ -1760,10 +1760,14 @@ html, body {
   padding: 0;
   filter: drop-shadow(0 3px 5px rgba(0, 0, 0, 0.5));
 }
-#prevItem { background-image: url("./ui/kit/arrow_left.png"); }
+/* Левая стрелка — отражённая правая: своя PNG (arrow_left) вышла квадратной плашкой
+   и рядом с голой правой смотрелась чужим элементом. Вернём arrow_left, когда её
+   перерисуют, и уберём scaleX(-1). */
+#prevItem { background-image: url("./ui/kit/arrow_right.png"); transform: scaleX(-1); }
 #nextItem { background-image: url("./ui/kit/arrow_right.png"); }
 #prevItem .chev, #nextItem .chev { display: none; }
-#prevItem:active, #nextItem:active { transform: scale(0.92); }
+#prevItem:active { transform: scaleX(-1) scale(0.92); }
+#nextItem:active { transform: scale(0.92); }
 
 /* кнопка подиума: play и пауза — отдельные PNG, переключаются классом paused */
 .spin-btn {
@@ -2447,10 +2451,11 @@ html, body {
 .inv-scene {
   position: absolute;
   inset: 0;
-  transition: transform 0.28s ease;
+  /* Сцена всегда одна и та же — и с открытой карточкой, и без неё: масштаб и сдвиг
+     не зависят от состояния, поэтому ячейки у краёв не обрезаются, а карточка просто
+     ложится поверх нижней части. */
+  transform: translateY(-10%) scale(0.86);
 }
-/* открытая карточка отжимает сцену вверх и чуть уменьшает — ячейки не прячутся */
-.inv.picked .inv-scene { transform: translateY(-12%) scale(0.86); }
 .inv-scene canvas { position: absolute; inset: 0; width: 100% !important; height: 100% !important; }
 .inv-ring { position: absolute; inset: 0; pointer-events: none; }
 .inv-vignette {
@@ -2689,36 +2694,6 @@ html, body {
 .inv-next, .inv-lock, .inv-note { margin: 6px 0 0; font-size: 12px; color: var(--ink); }
 .inv-lock { color: var(--danger); }
 
-/* наборы: компактная полоса внизу, пока предмет не выбран */
-.inv-sets {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding: 8px 10px;
-  border: 8px solid transparent;
-  border-image: url("./ui/kit/frame_thin.png") 10% stretch;
-  background: color-mix(in srgb, var(--parch-light) 88%, transparent);
-  max-height: 20vh;
-  overflow: hidden;
-  transition: opacity 0.18s ease, transform 0.18s ease;
-}
-.inv.picked .inv-sets {
-  opacity: 0;
-  transform: translateY(12px);
-  pointer-events: none;
-  height: 0;
-  padding: 0;
-  border: 0;
-  max-height: 0;
-}
-.inv-set-list {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  overflow-y: auto;
-  padding-bottom: 2px;
-}
-
 .eq-tab-inv { margin-left: auto; }
 
 
@@ -2829,22 +2804,25 @@ html, body {
 .bag-close:active { transform: scale(0.94); }
 
 /* сетка: ровно пять на пять, пустые места тоже в рамках */
+/* Сетка не растягивается по высоте: размер ячейки задаёт ширина колонки, а не
+   свободное место в панели — иначе без карточки ряды разъезжаются. */
 .bag-grid {
-  flex: 1 1 auto;
+  flex: 0 0 auto;
   min-height: 0;
   display: grid;
   grid-template-columns: repeat(5, 1fr);
-  grid-template-rows: repeat(5, 1fr);
   gap: 7px;
   place-items: center;
+  align-content: start;
+  overflow-y: auto;
 }
 .bag-cell {
   position: relative;
-  height: 100%;
-  width: auto;
-  aspect-ratio: 1;          /* ячейка всегда квадратная, размер задаёт сетка */
-  max-height: 72px;
-  max-width: 100%;
+  height: auto;
+  width: 100%;
+  aspect-ratio: 1;          /* ячейка всегда квадратная, размер задаёт колонка сетки */
+  max-height: none;
+  max-width: 72px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -2891,12 +2869,15 @@ html, body {
   padding: 0;
   border: none;
   cursor: pointer;
-  background: url("./ui/kit/arrow_left.png") center / contain no-repeat;
+  /* та же история, что у #prevItem: отражаем правую стрелку */
+  background: url("./ui/kit/arrow_right.png") center / contain no-repeat;
+  transform: scaleX(-1);
   filter: drop-shadow(0 2px 4px rgba(29, 16, 8, 0.8));
 }
-.bag-arrow.next { background-image: url("./ui/kit/arrow_right.png"); }
+.bag-arrow.next { transform: none; }
 .bag-arrow:disabled { opacity: 0.28; cursor: default; }
-.bag-arrow:active:not(:disabled) { transform: scale(0.92); }
+.bag-arrow:active:not(:disabled) { transform: scaleX(-1) scale(0.92); }
+.bag-arrow.next:active:not(:disabled) { transform: scale(0.92); }
 .bag-pages {
   min-width: 64px;
   text-align: center;
@@ -2904,7 +2885,15 @@ html, body {
   color: var(--parch-light);
   text-shadow: 0 1px 3px rgba(29, 16, 8, 0.9);
 }
-.bag-card { max-height: 30vh; overflow: auto; }
+.bag-card { max-height: 30vh; overflow: auto; margin-top: auto; }
+/* подсказка на месте карточки: занимает низ панели, а не оставляет пустоту */
+.bag-hint {
+  margin: auto 0 0;
+  text-align: center;
+  font-size: 12px;
+  color: var(--parch-light);
+  opacity: 0.7;
+}
 .bag-bar { display: flex; }
 .bag-bar .inv-btn { border-image-source: url("./ui/kit/btn_secondary.png"); }
 

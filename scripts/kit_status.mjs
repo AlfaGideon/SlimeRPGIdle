@@ -54,8 +54,12 @@ const v2 = items.filter((it) => it.v === 2);
 const v2done = v2.filter((it) => it.exists);
 const legacy = items.filter((it) => it.v === 1);
 
-// партии: сначала приоритет 0, внутри — порядок из плана; по 10 штук
-const ordered = [...items].sort((a, b) => (a.p - b.p) || (a.order - b.order));
+// Партии: сначала приоритет 0, внутри — порядок из плана; по 10 штук.
+// Старый кит (v1) стоит на экранах прямо сейчас, поэтому его замену рисуем раньше
+// новых элементов: игрок видит разницу сразу, а не «когда-нибудь».
+const needsWork = (it) => !it.exists || it.v === 1;
+const ordered = [...items].sort((a, b) => ((a.v === 1 ? 0 : 1) - (b.v === 1 ? 0 : 1))
+  || (a.p - b.p) || (a.order - b.order));
 const batches = [];
 for (let i = 0; i < ordered.length; i += BATCH) batches.push(ordered.slice(i, i + BATCH));
 
@@ -65,17 +69,17 @@ function batchNumber(it) {
   return batches.findIndex((b) => b.some((x) => x.id === it.id)) + 1;
 }
 
-function printBatch(n, onlyMissing = false) {
+function printBatch(n, onlyTodo = false) {
   const list = batches[n - 1];
   if (!list) {
     console.log(`Партии ${n} нет: всего ${batches.length}.`);
     return;
   }
-  const todo = onlyMissing ? list.filter((it) => !it.exists) : list;
+  const todo = onlyTodo ? list.filter(needsWork) : list;
   console.log(`\nПартия ${n} из ${batches.length} — ${todo.length} элементов`
-    + `${todo.length < list.length ? ` (в партии всего ${list.length}, часть уже нарисована)` : ''}\n`);
+    + `${todo.length < list.length ? ` (в партии всего ${list.length}, часть уже готова)` : ''}\n`);
   todo.forEach((it, i) => {
-    console.log(`${i + 1}) ${it.id} — ${it.title}`);
+    console.log(`${i + 1}) ${it.id} — ${it.title}${it.v === 1 && it.exists ? ' · ЗАМЕНА старого v1' : ''}`);
     console.log(`   группа: ${it.group} · приоритет: ${it.p} · куда: ${it.use || 'в запас'}`);
     console.log(`   файл: ui-src/${it.id}.png → src/ui/kit/${it.id}.png`);
     console.log(`   ПРОМПТ: ${promptOf(it)}\n`);
@@ -93,7 +97,8 @@ if (arg === '--json') {
     missing: missing.length,
     batches: batches.map((b, i) => ({
       n: i + 1,
-      remaining: b.filter((it) => !it.exists).map((it) => it.id),
+      remaining: b.filter(needsWork).map((it) => it.id),
+    replace: b.filter((it) => it.exists && it.v === 1).map((it) => it.id),
     })),
     items: items.map(({ id, title, group, p, exists, wired, use, slice }) => ({
       id, title, group, p, exists, wired, use, slice,
@@ -101,14 +106,16 @@ if (arg === '--json') {
   }, null, 2));
 } else if (arg === '--next' || arg === '--batch') {
   const n = arg === '--next'
-    ? batches.findIndex((b) => b.some((it) => !it.exists)) + 1
+    ? batches.findIndex((b) => b.some(needsWork)) + 1
     : Number(process.argv[3] || 1);
   printBatch(n, true);
 } else if (arg === '--list') {
   for (const b of batches) {
     console.log(`\n— партия ${batches.indexOf(b) + 1} —`);
     for (const it of b) {
-      const mark = it.exists ? (it.wired ? '✔ подключён' : '✔ нарисован, в запасе') : '· нужно';
+      const mark = it.v === 1 && it.exists
+        ? '↻ заменить (v1)'
+        : (it.exists ? (it.wired ? '✔ подключён' : '✔ нарисован, в запасе') : '· нужно');
       console.log(`  ${it.id.padEnd(22)} ${it.title.padEnd(26)} ${mark}`);
     }
   }
@@ -124,9 +131,10 @@ if (arg === '--json') {
   }
   console.log(`Новый стандарт (v2): ${v2done.length} из ${v2.length} нарисовано, `
     + `${v2.length - v2done.length} в плане.`);
-  console.log(`Старый кит (v1, до реестра): ${legacy.length} элементов — стоят на экранах и ждут замены.`);
+  console.log(`Старый кит (v1, до реестра): ${legacy.length} элементов — стоят на экранах `
+    + `и идут на замену первыми.`);
   console.log(`Партий по ${BATCH}: ${batches.length}. Следующая — `
-    + `${batches.findIndex((b) => b.some((it) => !it.exists)) + 1}.`);
+    + `${batches.findIndex((b) => b.some(needsWork)) + 1}.`);
   console.log(`В запасе (нарисовано, но пока без места): ${spare.length}.`);
   console.log('\nпо группам:');
   for (const [g, v] of [...byGroup].sort((a, b) => b[1].total - a[1].total)) {
@@ -149,18 +157,20 @@ function writePlan() {
     + `по ${BATCH}.`);
   lines.push('');
   lines.push(`Старый кит (v1, нарисован до реестра): ${legacy.length} элементов. Они стоят на экранах, `
-    + `но в очереди на замену: новые элементы рисуем только по стандарту и по старым PNG не сверяем.`);
+    + `поэтому их замена идёт ПЕРВОЙ — пока в партии есть \`v1 · заменить\`, новые элементы не начинаем.`);
   lines.push('');
   lines.push('Стандарт генерации и пайплайн — `docs/ui-kit/README.md`.');
   lines.push('');
   for (const [i, b] of batches.entries()) {
-    const left = b.filter((it) => !it.exists).length;
+    const left = b.filter(needsWork).length;
     lines.push(`## Партия ${i + 1}${left ? '' : ' — готова'} (${b.length - left}/${b.length})`);
     lines.push('');
     lines.push('| элемент | название | группа | что генерируем | 9-slice | куда | статус |');
     lines.push('|---|---|---|---|---|---|---|');
     for (const it of b) {
-      const status = it.exists ? (it.wired ? 'подключён' : 'в запасе') : 'нужно';
+      const status = it.v === 1 && it.exists
+        ? 'заменить'
+        : (it.exists ? (it.wired ? 'подключён' : 'в запасе') : 'нужно');
       const ver = it.v === 2 ? 'v2' : 'v1';
       lines.push(`| \`${it.id}\` | ${it.title} | ${it.group} | ${it.subject} | ${it.slice || '—'} `
         + `| ${it.use || 'в запас'} | ${ver} · ${status} |`);

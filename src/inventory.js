@@ -62,6 +62,7 @@ export function createInventory({
   const bagGrid = document.getElementById('bagGrid');
   const bagCount = document.getElementById('bagCount');
   const bagNote = document.getElementById('bagNote');
+  const bagHint = document.getElementById('bagHint');
   const bagPagesEl = document.getElementById('bagPages');
   const bagPrev = document.getElementById('bagPrev');
   const bagNext = document.getElementById('bagNext');
@@ -184,6 +185,8 @@ export function createInventory({
     while (cells.length < BAG_PAGE) cells.push(null);   // сетка всегда 5 × 5
     bagGrid.innerHTML = cells.map((entry) => bagCellHtml(entry)).join('');
     if (bagNote) bagNote.classList.toggle('hidden', view.total > 0);
+    // вещь не выбрана — на месте карточки висит подсказка, а не пустота
+    if (bagHint) bagHint.classList.toggle('hidden', view.total === 0);
     if (bagPagesEl) bagPagesEl.textContent = `${view.page + 1} / ${view.pages}`;
     if (bagPrev) bagPrev.disabled = view.page <= 0;
     if (bagNext) bagNext.disabled = view.page >= view.pages - 1;
@@ -261,6 +264,7 @@ export function createInventory({
     const st = getState();
     const slot = selected ? slotOf(selected.slot) : null;
     for (const el of [cardEl, bagCardEl]) if (el) el.classList.add('hidden');
+    if (bagHint && getState() && bagItems(getState()).length) bagHint.classList.remove('hidden');
     for (const el of [actionBtn, bagActionBtn, upgradeBtn, bagDismantleBtn, bagSellBtn]) {
       if (el) el.classList.add('hidden');
     }
@@ -281,6 +285,7 @@ export function createInventory({
     if (host) {
       host.innerHTML = cardHtml(selected);
       host.classList.remove('hidden');
+      if (bagHint && view === 'bag') bagHint.classList.add('hidden');
     }
     root.classList.add('picked');
     if (hintEl) hintEl.classList.add('hidden');
@@ -316,32 +321,10 @@ export function createInventory({
     }
   }
 
-  // ---------- панель наборов ----------
-  // Скин больше не покупается: он у предмета. Здесь только видно, сколько частей
-  // каждого набора надето и что даёт следующая ступень.
-  function renderSets() {
-    const list = document.getElementById('invSetList');
-    if (!list) return;
-    const st = getState();
-    if (!st) { list.innerHTML = ''; return; }
-    list.innerHTML = SET_IDS.map((setId) => {
-      const prog = setProgress(st, setId);
-      const next = prog.next;
-      const tail = next ? `дальше ${next.need}: ${next.text}` : 'набор собран целиком';
-      const cls = ['set-row', prog.count >= prog.pieces ? 'full' : ''].filter(Boolean).join(' ');
-      return `<div class="${cls}">
-        <span class="skin-sw skin-sw-${setId}" aria-hidden="true"></span>
-        <span class="set-body"><b>${itemSetTitle({ set: setId })}</b><span>${tail}</span></span>
-        <span class="set-count">${prog.count}/${prog.pieces}</span>
-      </div>`;
-    }).join('');
-  }
-
   function render() {
     renderStageBg();
     renderRing();
     renderBag();
-    renderSets();
     renderCard();
   }
 
