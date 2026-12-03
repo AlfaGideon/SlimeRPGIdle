@@ -3,7 +3,7 @@
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import {
   SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats,
-  itemById, isOwned, setStats, allItems, missingItems,
+  itemById, isOwned, setStats, allItems, missingItems, itemRoll,
 } from './equipment.js';
 import { migrateMaterials } from './materials.js';
 import { RARITY_IDS } from './rarity.js';
@@ -244,14 +244,65 @@ export function grantItem(state, itemId) {
   return true;
 }
 
-// Выбрать добычу: случайный предмет, которого у игрока ещё нет.
+// ---------- добыча ----------
+// Шансы по классу вещи: чем реже класс, тем меньше вес. Красный почти не выпадает —
+// поэтому «бесконечного» потока лучших вещей не бывает, а редкие вещи остаются событием.
+export const DROP_WEIGHTS = {
+  grey: 100, green: 45, yellow: 16, blue: 5, pink: 1.2, red: 0.25,
+};
+// Повторная вещь не пропадает: её выкупают за самоцветы по классу
+export const DUP_GEMS = {
+  grey: 1, green: 2, yellow: 4, blue: 8, pink: 15, red: 30,
+};
+// Потолок коллекции: дальше вещи не падают, а сразу уходят в продажу
+export const COLLECTION_LIMIT = 100;
+
+// Пул добычи: все вещи выкованных ячеек со своим весом по классу
+export function dropPool(state) {
+  const out = [];
+  if (!state) return out;
+  for (const slot of SLOTS) {
+    if ((((state.slots || {})[slot.id]) || 0) < 1) continue;   // нечего носить — нечего и ронять
+    for (const item of slotItems(slot)) {
+      const wrap = itemRoll(slot.id, item.id);
+      if (!wrap) continue;
+      const weight = DROP_WEIGHTS[wrap.roll.rarity.id] || 0;
+      if (weight <= 0) continue;
+      out.push({ slotId: slot.id, slot, item, rarity: wrap.roll.rarity, weight });
+    }
+  }
+  return out;
+}
+
+// Одна попытка добычи. Возвращает вещь и то, что с ней стало: fresh — легла в коллекцию,
+// иначе её выкупили за gems самоцветов (повтор или коллекция уже полна).
 // rnd — подставляемый генератор, чтобы проверки были детерминированными.
-export function rollDrop(state, rnd = Math.random, { forgedOnly = true } = {}) {
-  const pool = missingItems(state, { forgedOnly });
+export function rollDrop(state, rnd = Math.random) {
+  const pool = dropPool(state);
   if (!pool.length) return null;
-  const pick = pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
-  grantItem(state, pick.item.id);
-  return pick;
+  const total = pool.reduce((sum, e) => sum + e.weight, 0);
+  let r = Math.max(0, Math.min(0.9999999, Number(rnd()) || 0)) * total;
+  let picked = pool[pool.length - 1];
+  for (const entry of pool) {
+    r -= entry.weight;
+    if (r < 0) { picked = entry; break; }
+  }
+  const owned = Array.isArray(state.owned) ? state.owned : [];
+  const full = owned.length >= COLLECTION_LIMIT;
+  if (!full && !owned.includes(picked.item.id)) {
+    grantItem(state, picked.item.id);
+    return { ...picked, fresh: true, gems: 0, reason: 'new' };
+  }
+  const gems = DUP_GEMS[picked.rarity.id] || 1;
+  state.gems = (state.gems || 0) + gems;
+  return { ...picked, fresh: false, gems, reason: full ? 'full' : 'dup' };
+}
+
+// Сколько вещей собрано из скольких возможных и есть ли ещё место
+export function collectionInfo(state) {
+  const total = allItems().length;
+  const owned = Array.isArray(state && state.owned) ? state.owned.length : 0;
+  return { owned, total, limit: COLLECTION_LIMIT, free: Math.max(0, COLLECTION_LIMIT - owned), full: owned >= COLLECTION_LIMIT };
 }
 
 export function buy(state, id) {

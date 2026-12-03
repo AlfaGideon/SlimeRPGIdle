@@ -2001,25 +2001,43 @@ html, body {
 
 /* вкладки сверху */
 .eq-tabs { display: flex; gap: 6px; margin: 2px 0 8px; }
+/* вкладка — язык кита: рамка и кожа, активная подсвечена золотом.
+   border-image с round, поэтому длинная подпись не растягивает завитушки торцов */
 .eq-tab {
+  position: relative;
   flex: 1 1 0;
-  padding: 8px 6px;
+  padding: 2px 6px 4px;
   cursor: pointer;
   font-family: var(--font);
   font-size: 12.5px;
   font-weight: 700;
   font-variant: small-caps;
   letter-spacing: 0.06em;
-  color: #f3e2bd;
-  border: 2px solid var(--ink-deep);
-  border-radius: var(--r-md);
-  background: linear-gradient(180deg, #6d4a22, var(--wood));
-  box-shadow: 0 2px 0 var(--ink-deep);
+  color: var(--parch-light);
+  text-shadow: 0 1px 2px rgba(29, 16, 8, 0.85);
+  border: 11px 20px solid transparent;
+  border-image: url("./ui/kit/tab_top.png") 26% 12% round;
+  background: none;
+  border-radius: 0;
+  box-shadow: none;
+  filter: brightness(0.88) saturate(0.92);
 }
 .eq-tab.on {
   color: var(--ink);
-  background: linear-gradient(180deg, #f6ead0, #d9bd8c);
-  box-shadow: inset 0 1px 0 #fff8e6, 0 2px 0 var(--ink-deep);
+  text-shadow: 0 1px 0 rgba(255, 244, 214, 0.5);
+  border-image-source: url("./ui/kit/tab_top_active.png");
+  filter: drop-shadow(0 0 10px rgba(255, 196, 92, 0.4));
+}
+/* точка «новое» на кнопке инвентаря: есть вещи, которых игрок ещё не видел */
+.eq-tab-inv.has-new::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 13px;
+  height: 13px;
+  background: url("./ui/kit/tab_new_dot.png") center / contain no-repeat;
+  filter: drop-shadow(0 1px 2px rgba(29, 16, 8, 0.8));
 }
 
 /* сцена: слизень на подиуме */
@@ -2249,16 +2267,15 @@ html, body {
 /* самоцвет: гранёный ромбик вместо картинки-иконки */
 .gem-ico {
   display: inline-block;
-  width: 12px;
-  height: 12px;
-  flex: 0 0 12px;
-  background: linear-gradient(160deg, #bdf6ff, #2fa9d8 55%, #1b6d94);
-  clip-path: polygon(50% 0, 100% 36%, 50% 100%, 0 36%);
-  filter: drop-shadow(0 0 2px rgba(47, 169, 216, 0.6));
+  width: 14px;
+  height: 14px;
+  flex: 0 0 14px;
+  background: url("./ui/kit/icon_gem.png") center / contain no-repeat;
+  filter: drop-shadow(0 0 3px rgba(255, 92, 92, 0.45));
 }
 .hud-gems { border-color: var(--ink-deep); background: linear-gradient(180deg, #24343a, #101b1f); padding: 4px 11px 4px 9px; }
 .hud-gems b { color: #bfefff; }
-.hud-gems .gem-ico { width: 14px; height: 14px; flex-basis: 14px; }
+.hud-gems .gem-ico { width: 15px; height: 15px; flex-basis: 15px; }
 
 /* цена в золоте и материалах */
 .sc-cost { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
@@ -2504,18 +2521,18 @@ html, body {
 }
 .inv-cell img { width: 72%; height: 72%; object-fit: contain; }
 .inv-glyph { font-size: 24px; line-height: 1; font-style: normal; color: var(--c, var(--parch-light)); }
-.inv-cell.locked { opacity: 0.75; filter: grayscale(0.5) brightness(0.85); }
-.inv-cell.locked .inv-glyph { opacity: 0; }
-.inv-cell.locked::after {
-  content: "";
-  position: absolute;
-  width: 46%;
-  height: 46%;
-  background: url("./ui/kit/lock.png") center / contain no-repeat;
-  filter: drop-shadow(0 2px 3px rgba(29, 16, 8, 0.85));
+/* закрытая ячейка — своя картинка кита: цепь и замок уже нарисованы на ней */
+.inv-cell.locked {
+  background-image: url("./ui/kit/slot_locked.png");
+  opacity: 0.9;
+  filter: grayscale(0.25) brightness(0.9) drop-shadow(0 3px 7px rgba(29, 16, 8, 0.65));
 }
+.inv-cell.locked .inv-glyph { opacity: 0; }
 .inv-cell.on { filter: drop-shadow(0 0 13px var(--c, var(--gold))) drop-shadow(0 4px 8px rgba(29, 16, 8, 0.7)); }
-.inv-cell.sel { transform: translate(-50%, -50%) scale(1.14); }
+.inv-cell.sel {
+  background-image: url("./ui/kit/slot_selected.png");
+  transform: translate(-50%, -50%) scale(1.14);
+}
 .inv-cell:active { transform: translate(-50%, -50%) scale(0.96); }
 .inv-lvl {
   position: absolute;
@@ -2813,9 +2830,13 @@ html, body {
   transition: transform 0.15s ease;
 }
 .bag-cell.has img { width: 74%; height: 74%; object-fit: contain; }
-.bag-cell.has.sel { transform: scale(1.08); }
+.bag-cell.has.sel {
+  background-image: url("./ui/kit/slot_selected.png");
+  transform: scale(1.08);
+}
 .bag-cell.has:active { transform: scale(0.94); }
 .bag-note { margin: 0; font-size: 12px; text-align: center; color: var(--parch-light); opacity: 0.8; }
+.bag-limit { margin: 0; font-size: 10.5px; text-align: center; color: var(--parch-light); opacity: 0.6; }
 .bag-note.hidden { display: none; }
 
 /* листалка страниц: стрелки кита, счётчик по центру */

@@ -689,9 +689,16 @@ export class Game {
     const drop = rollDrop(st, Math.random);
     if (!drop) return null;
     const title = `${itemSetTitle(drop.item)} · ${drop.item.title}`;
-    this.ui.toast(`Добыча: ${title} — в сумке`);
-    this.popup(e.pos.clone().setY(e.t.height + 2.2), '★', 'levelup');
-    this.spawnRing(e.pos.clone().setY(0.2), 0xffd36b, 1, 5, 0.7);
+    if (drop.fresh) {
+      this.ui.toast(`Добыча: ${title} — в сумке`);
+      this.popup(e.pos.clone().setY(e.t.height + 2.2), '★', 'levelup');
+      this.spawnRing(e.pos.clone().setY(0.2), 0xffd36b, 1, 5, 0.7);
+    } else {
+      // повтор или коллекция полна: вещь выкупают за самоцветы, а не копят бесконечно
+      const why = drop.reason === 'full' ? 'Коллекция полна' : 'Повтор';
+      this.ui.toast(`${why}: ${title} — продано за ${drop.gems} ◆`);
+      this.popup(e.pos.clone().setY(e.t.height + 2.2), `+${drop.gems} ◆`, 'levelup');
+    }
     return drop;
   }
 
