@@ -919,14 +919,14 @@ check('наборы на предметах: у ячейки по вещи на 
     ['items/cap.png', 'items/cap-neon.png', 'items/cap-frost.png', 'items/cap-honey.png'],
     'картинка на каждый скин');
   assert.deepEqual(caps.map((i) => itemSet(i)), SET_IDS, 'набор записан в предмете');
-  // у каждого набора — по предмету на каждую ячейку; арта ждёт только осколок мёда
+  // у каждого набора — по предмету на каждую ячейку, и у всех есть картинка
   for (const setId of SET_IDS) {
     const items = allItems().filter(({ item }) => item.set === setId);
     assert.equal(items.length, SLOTS.length, `${setId}: по предмету на каждую ячейку`);
     const noArt = items.filter(({ item }) => !item.art).map(({ item }) => item.id);
-    assert.deepEqual(noArt, setId === 'honey' ? ['shard-honey'] : [], `${setId}: что ждёт арта`);
+    assert.deepEqual(noArt, [], `${setId}: у всех предметов есть арт`);
   }
-  assert.deepEqual([...ART_PENDING], ['shard-honey'], 'в очереди на рисование ровно он');
+  assert.equal(ART_PENDING.size, 0, 'очередь на рисование пуста');
   // у всех предметов, кроме ждущих арта, файл на месте — иначе игрок увидит битую картинку
   for (const { item } of allItems()) {
     if (ART_PENDING.has(item.id)) continue;

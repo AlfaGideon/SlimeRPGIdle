@@ -2535,6 +2535,9 @@ html, body {
   transition: transform 0.15s ease, filter 0.15s ease;
 }
 .inv-cell img { width: 72%; height: 72%; object-fit: contain; }
+/* в рамке класса рисунок мельче: её борт толще, чем у slot_frame, иначе арт лезет на камни */
+.inv-cell.r-common img, .inv-cell.r-rare img,
+.inv-cell.r-epic img, .inv-cell.r-legendary img { width: 54%; height: 54%; }
 .inv-glyph { font-size: 24px; line-height: 1; font-style: normal; color: var(--c, var(--parch-light)); }
 /* закрытая ячейка — своя картинка кита: цепь и замок уже нарисованы на ней */
 .inv-cell.locked {
@@ -2544,6 +2547,15 @@ html, body {
 }
 .inv-cell.locked .inv-glyph { opacity: 0; }
 .inv-cell.on { filter: drop-shadow(0 0 13px var(--c, var(--gold))) drop-shadow(0 4px 8px rgba(29, 16, 8, 0.7)); }
+/* рамка по классу вещи: шесть классов редкости делят четыре нарисованные рамки кита */
+.inv-cell.r-common { background: url("./ui/kit/slot_rarity_common.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 34%, transparent); }
+.inv-cell.r-rare { background: url("./ui/kit/slot_rarity_rare.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 34%, transparent); }
+.inv-cell.r-epic { background: url("./ui/kit/slot_rarity_epic.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 34%, transparent); }
+.inv-cell.r-legendary { background: url("./ui/kit/slot_rarity_legendary.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 34%, transparent); }
 .inv-cell.sel {
   background-image: url("./ui/kit/slot_selected.png");
   transform: translate(-50%, -50%) scale(1.14);
@@ -2851,6 +2863,17 @@ html, body {
   transition: transform 0.15s ease;
 }
 .bag-cell.has img { width: 74%; height: 74%; object-fit: contain; }
+.bag-cell.has.r-common img, .bag-cell.has.r-rare img,
+.bag-cell.has.r-epic img, .bag-cell.has.r-legendary img { width: 56%; height: 56%; }
+/* та же логика рамок в сумке: класс вещи видно ещё до открытия карточки */
+.bag-cell.has.r-common { background: url("./ui/kit/slot_rarity_common.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 40%, transparent); }
+.bag-cell.has.r-rare { background: url("./ui/kit/slot_rarity_rare.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 40%, transparent); }
+.bag-cell.has.r-epic { background: url("./ui/kit/slot_rarity_epic.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 40%, transparent); }
+.bag-cell.has.r-legendary { background: url("./ui/kit/slot_rarity_legendary.png") center / 100% 100% no-repeat,
+  color-mix(in srgb, var(--ink-deep) 40%, transparent); }
 .bag-cell.has.sel {
   background-image: url("./ui/kit/slot_selected.png");
   transform: scale(1.08);
