@@ -390,10 +390,13 @@ input[type='range']::-moz-range-thumb {
   pointer-events: none;
   max-width: 90vw;
   text-align: center;
-  /* тёмное окно кита: кожа с золотым кантом, светлый текст */
+  /* плашка уведомления кита: золотой кант, кожа внутри, светлый текст.
+     9-slice — короткий тост не растягивает завитушки торцов */
   color: var(--parch-light);
-  border: 10px solid transparent;
-  border-image: url("./ui/kit/window_dark.png") 10% 12% stretch;
+  /* слева у плашки круглое гнездо под значок: левый срез шире, чтобы гнездо
+     осталось целым и не сплющилось в полоску */
+  border: 9px 16px 9px 30px solid transparent;
+  border-image: url("./ui/kit/toast_frame.png") 28% 12% 28% 30% round;
   border-radius: 0;
   background: color-mix(in srgb, var(--ink-deep) 88%, transparent);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.5);
@@ -907,6 +910,17 @@ input[type='range']::-moz-range-thumb {
   stroke: #fff3cf;
   stroke-width: 0.6;
   filter: drop-shadow(0 1px 0 rgba(255, 240, 200, 0.6));
+}
+/* золотое кольцо кита вокруг кнопки рывка: середина у картинки прозрачная,
+   поэтому значок и заливка перезарядки остаются видны */
+.dash::before {
+  content: "";
+  position: absolute;
+  inset: -6px;
+  border-radius: 50%;
+  background: url("./ui/kit/dash_ring.png") center / contain no-repeat;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
+  pointer-events: none;
 }
 .dash-ring {
   position: absolute;
