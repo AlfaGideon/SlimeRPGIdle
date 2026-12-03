@@ -11,6 +11,7 @@
 
 Требуется: pip install pillow numpy
 """
+import json
 import pathlib
 
 import numpy as np
@@ -112,9 +113,58 @@ def cut(path: pathlib.Path):
             print(OUT / (name + ".png"), r.size)
 
 
+# доля меньшей стороны основы, в которую вписывается накладка
+OVERLAY_SCALE = 0.5
+
+
+def overlay(base: Image.Image, arg: str) -> Image.Image:
+    """Накладка (галочка на чекбоксе и т.п.): берём готовый знак из кита и кладём
+    его на готовую основу. Корпус, фаска и свет остаются ровно те же — меняется
+    только знак, поэтому пара выглядит одним дизайном."""
+    sign = Image.open(OUT / f"{arg}.png").convert("RGBA")
+    side = int(min(base.size) * OVERLAY_SCALE)
+    sign.thumbnail((side, side), Image.LANCZOS)
+    out = base.copy()
+    out.alpha_composite(sign, ((out.width - sign.width) // 2, (out.height - sign.height) // 2))
+    return out
+
+
+DERIVE_OPS = {
+    "flip-x": lambda im, _arg: im.transpose(Image.FLIP_LEFT_RIGHT),
+    "flip-y": lambda im, _arg: im.transpose(Image.FLIP_TOP_BOTTOM),
+    "rotate-180": lambda im, _arg: im.transpose(Image.ROTATE_180),
+    "overlay": overlay,
+}
+
+
+def build_derived():
+    """Производные элементы (`derive_from` + `derive_op` в kit.json) не генерируются.
+    Пара в интерфейсе (стрелки влево/вправо, значки вверх/вниз) должна быть одним
+    дизайном, а не двумя рисунками «в одном стиле»: второй — это поворот или отражение
+    первого, поэтому силуэт и фаска совпадают попиксельно."""
+    plan = json.loads(pathlib.Path("docs/ui-kit/kit.json").read_text(encoding="utf-8"))
+    for it in plan["items"]:
+        src_id = it.get("derive_from")
+        if not src_id:
+            continue
+        op = DERIVE_OPS.get(it.get("derive_op", "flip-x"))
+        if op is None:
+            raise SystemExit(f"{it['id']}: неизвестная операция {it.get('derive_op')}")
+        src = OUT / f"{src_id}.png"
+        if not src.exists():
+            raise SystemExit(f"{it['id']}: нет исходного {src} для производной")
+        made = op(Image.open(src).convert("RGBA"), it.get("derive_arg"))
+        dst = OUT / f"{it['id']}.png"
+        made.save(dst, optimize=True)
+        arg = f" + {it['derive_arg']}" if it.get("derive_arg") else ""
+        print(f"{dst} — {made.size[0]}×{made.size[1]}, производная ({it.get('derive_op')}"
+              f" от {src_id}{arg})")
+
+
 if __name__ == "__main__":
     for p in sorted(SRC.glob("*.png")):
         if p.stem.startswith("tex_"):
             cut_texture(p)
         else:
             cut(p)
+    build_derived()

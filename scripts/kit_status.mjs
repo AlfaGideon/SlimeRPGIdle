@@ -33,6 +33,57 @@ const SHAPE = {
   tall: 'Tall vertical proportions.',
 };
 
+// ---------- форма: из чего элемент состоит ----------
+// Стиль у всех один, а вот «конструкция» — разная, и если её не назвать вслух,
+// генератор придумывает свою: стрелка вправо выходит голым знаком, стрелка влево —
+// плашкой. Поэтому у каждого элемента в реестре есть поле `form`, а промпт получает
+// жёсткое правило сборки.
+const FORM_NAME = {
+  glyph: 'знак',
+  plaque: 'табличка',
+  medallion: 'медальон',
+  frame: 'рамка',
+  bar: 'полоса',
+  fitting: 'фурнитура',
+  icon: 'иконка предмета',
+  texture: 'текстура',
+  effect: 'эффект',
+  ornament: 'орнамент',
+};
+const FORM_RULE = {
+  glyph: 'The object is ONLY the symbol itself. Nothing behind it: no plate, no plaque, '
+    + 'no frame, no square background, no border, no socket — the symbol floats alone.',
+  plaque: 'The object is ONLY a plate: a rim and an empty middle (flat magenta). '
+    + 'No symbol, no icon, no text inside.',
+  medallion: 'The object is ONLY a round medallion: a circular bevelled rim with an empty '
+    + 'engraved centre (flat magenta). The square corners of the image stay empty.',
+  frame: 'The object is ONLY a frame of even thickness around a completely empty centre '
+    + '(flat magenta). Nothing inside the frame.',
+  bar: 'The object is ONLY a hollow groove or ring: a rim with an empty middle (flat magenta). '
+    + 'No fill, no liquid, no gradient inside.',
+  fitting: 'The object is ONLY one small piece of hardware. No plate, no frame around it.',
+  icon: 'The object is ONLY the item itself, floating alone: no plate, no frame, '
+    + 'no background behind it.',
+  texture: 'Full-bleed seamless texture: no border, nothing drawn on top of it.',
+  effect: 'The object is ONLY the effect itself: no plate, no frame; it fades to nothing '
+    + 'at the edges.',
+  ornament: 'The object is ONLY the ornament, floating alone: no plate, no frame behind it.',
+};
+// Мастер формы: эталон, на который ссылаемся при генерации, чтобы материалы и сборка
+// совпадали у всех элементов одной формы (generate_image принимает его в `images`).
+const FORM_MASTER = {
+  plaque: 'btn_primary',
+  medallion: 'btn_pause',
+  glyph: 'arrow_right',
+  frame: 'slot_empty',
+  bar: 'bar_frame',
+  fitting: 'bar_cap',
+  icon: 'icon_gem',
+  ornament: 'crest',
+  effect: 'glow_gold',
+  texture: 'tex_wood',
+};
+
 // ---------- состояние ----------
 const sources = ['src/style.css', 'index.html']
   .concat(fs.readdirSync(path.join(ROOT, 'src')).filter((f) => f.endsWith('.js')).map((f) => `src/${f}`))
@@ -57,13 +108,18 @@ const legacy = items.filter((it) => it.v === 1);
 // Партии: сначала приоритет 0, внутри — порядок из плана; по 10 штук.
 // Старый кит (v1) стоит на экранах прямо сейчас, поэтому его замену рисуем раньше
 // новых элементов: игрок видит разницу сразу, а не «когда-нибудь».
-const needsWork = (it) => !it.exists || it.v === 1;
-const ordered = [...items].sort((a, b) => ((a.v === 1 ? 0 : 1) - (b.v === 1 ? 0 : 1))
+// Канон важнее «сначала v1»: элемент, который уже стоит на экране и выбивается из стиля
+// (флаг `redraw` из verify_kit_consistency), перерисовываем первым.
+const needsWork = (it) => !it.exists || it.v === 1 || Boolean(it.redraw);
+const rank = (it) => (it.redraw ? 0 : (it.v === 1 ? 1 : 2));
+const ordered = [...items].sort((a, b) => (rank(a) - rank(b))
   || (a.p - b.p) || (a.order - b.order));
 const batches = [];
 for (let i = 0; i < ordered.length; i += BATCH) batches.push(ordered.slice(i, i + BATCH));
 
-const promptOf = (it) => [BASE, it.subject + '.', SHAPE[it.shape] || SHAPE.square, TECH].join(' ');
+const promptOf = (it) => [BASE, it.subject + '.', FORM_RULE[it.form] || '',
+  SHAPE[it.shape] || SHAPE.square, TECH].join(' ');
+const masterOf = (it) => (it.derive_from ? null : FORM_MASTER[it.form]);
 
 function batchNumber(it) {
   return batches.findIndex((b) => b.some((x) => x.id === it.id)) + 1;
@@ -79,9 +135,18 @@ function printBatch(n, onlyTodo = false) {
   console.log(`\nПартия ${n} из ${batches.length} — ${todo.length} элементов`
     + `${todo.length < list.length ? ` (в партии всего ${list.length}, часть уже готова)` : ''}\n`);
   todo.forEach((it, i) => {
-    console.log(`${i + 1}) ${it.id} — ${it.title}${it.v === 1 && it.exists ? ' · ЗАМЕНА старого v1' : ''}`);
-    console.log(`   группа: ${it.group} · приоритет: ${it.p} · куда: ${it.use || 'в запас'}`);
+    console.log(`${i + 1}) ${it.id} — ${it.title}`
+      + `${it.redraw ? ` · ПЕРЕРИСОВАТЬ (${it.redraw})` : (it.v === 1 && it.exists ? ' · ЗАМЕНА старого v1' : '')}`);
+    console.log(`   группа: ${it.group} · форма: ${FORM_NAME[it.form] || it.form}`
+      + ` · приоритет: ${it.p} · куда: ${it.use || 'в запас'}`);
+    if (it.derive_from) {
+      console.log(`   НЕ ГЕНЕРИРОВАТЬ: это производная (${it.derive_op}) от ${it.derive_from} —`
+        + ' файл соберёт `python3 scripts/cut_ui_kit.py`.\n');
+      return;
+    }
     console.log(`   файл: ui-src/${it.id}.png → src/ui/kit/${it.id}.png`);
+    const master = masterOf(it);
+    if (master) console.log(`   ЭТАЛОН ФОРМЫ: src/ui/kit/${master}.png — передать в generate_image как reference`);
     console.log(`   ПРОМПТ: ${promptOf(it)}\n`);
   });
   console.log('Дальше: сгенерировать каждую картинку отдельно в ui-src/<id>.png,');
@@ -100,8 +165,8 @@ if (arg === '--json') {
       remaining: b.filter(needsWork).map((it) => it.id),
     replace: b.filter((it) => it.exists && it.v === 1).map((it) => it.id),
     })),
-    items: items.map(({ id, title, group, p, exists, wired, use, slice }) => ({
-      id, title, group, p, exists, wired, use, slice,
+    items: items.map(({ id, title, group, form, derive_from, derive_op, p, exists, wired, use, slice }) => ({
+      id, title, group, form, derive_from, derive_op, p, exists, wired, use, slice,
     })),
   }, null, 2));
 } else if (arg === '--next' || arg === '--batch') {
@@ -113,9 +178,12 @@ if (arg === '--json') {
   for (const b of batches) {
     console.log(`\n— партия ${batches.indexOf(b) + 1} —`);
     for (const it of b) {
-      const mark = it.v === 1 && it.exists
-        ? '↻ заменить (v1)'
-        : (it.exists ? (it.wired ? '✔ подключён' : '✔ нарисован, в запасе') : '· нужно');
+      const mark = it.derive_from
+        ? `⇄ ${it.derive_op} от ${it.derive_from}`
+        : (it.redraw ? `⟳ перерисовать: ${it.redraw}`
+        : (it.v === 1 && it.exists
+          ? '↻ заменить (v1)'
+          : (it.exists ? (it.wired ? '✔ подключён' : '✔ нарисован, в запасе') : '· нужно')));
       console.log(`  ${it.id.padEnd(22)} ${it.title.padEnd(26)} ${mark}`);
     }
   }
@@ -131,6 +199,8 @@ if (arg === '--json') {
   }
   console.log(`Новый стандарт (v2): ${v2done.length} из ${v2.length} нарисовано, `
     + `${v2.length - v2done.length} в плане.`);
+  console.log(`Не по канону (флаг redraw): ${items.filter((it) => it.redraw).length} элементов — `
+    + 'перерисовываем раньше всего остального.');
   console.log(`Старый кит (v1, до реестра): ${legacy.length} элементов — стоят на экранах `
     + `и идут на замену первыми.`);
   console.log(`Партий по ${BATCH}: ${batches.length}. Следующая — `
@@ -165,15 +235,17 @@ function writePlan() {
     const left = b.filter(needsWork).length;
     lines.push(`## Партия ${i + 1}${left ? '' : ' — готова'} (${b.length - left}/${b.length})`);
     lines.push('');
-    lines.push('| элемент | название | группа | что генерируем | 9-slice | куда | статус |');
-    lines.push('|---|---|---|---|---|---|---|');
+    lines.push('| элемент | название | группа | форма | что генерируем | 9-slice | куда | статус |');
+    lines.push('|---|---|---|---|---|---|---|---|');
     for (const it of b) {
-      const status = it.v === 1 && it.exists
-        ? 'заменить'
-        : (it.exists ? (it.wired ? 'подключён' : 'в запасе') : 'нужно');
+      const status = it.redraw
+        ? `перерисовать: ${it.redraw}`
+        : (it.v === 1 && it.exists
+          ? 'заменить'
+          : (it.exists ? (it.wired ? 'подключён' : 'в запасе') : 'нужно'));
       const ver = it.v === 2 ? 'v2' : 'v1';
-      lines.push(`| \`${it.id}\` | ${it.title} | ${it.group} | ${it.subject} | ${it.slice || '—'} `
-        + `| ${it.use || 'в запас'} | ${ver} · ${status} |`);
+      lines.push(`| \`${it.id}\` | ${it.title} | ${it.group} | ${FORM_NAME[it.form] || it.form}`
+        + ` | ${it.subject} | ${it.slice || '—'} | ${it.use || 'в запас'} | ${ver} · ${status} |`);
     }
     lines.push('');
   }
