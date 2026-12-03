@@ -3109,24 +3109,65 @@ html, body {
   line-height: 1.35;
   color: #4a3a22;
 }
-.stat-layers {
-  list-style: none;
-  margin: 0;
-  padding: 0;
+/* Расчёт слоями: слева название, в середине вклад (или множитель), справа —
+   что получилось после шага. Числа моноширинные, чтобы столбец читался. */
+.stat-calc {
   display: flex;
   flex-direction: column;
-  gap: 3px;
+  gap: 2px;
+  padding: 3px 4px 4px;
+  border-radius: var(--r-sm);
+  background: rgba(255, 252, 240, 0.45);
+  border: 1px solid rgba(122, 90, 42, 0.22);
 }
-.stat-layers li {
+.stat-step {
   display: grid;
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 1fr 4.4em 4.8em;
   gap: 6px;
   align-items: baseline;
   font-size: 11.5px;
-  line-height: 1.3;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
 }
-.stat-layers i { font-style: normal; color: #7a5a2a; white-space: nowrap; }
-.stat-layers span { color: #3a2f20; opacity: 0.92; }
+.stat-step > i {
+  font-style: normal;
+  color: #7a5a2a;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.stat-step > b { font-weight: 600; color: #2f2416; text-align: right; }
+.stat-step > span { color: #5a4526; text-align: right; }
+.stat-step.dim > b,
+.stat-step.dim > span { opacity: 0.45; }
+.stat-step.cap > i { color: #8a4a1c; }
+.stat-step.cap > b { color: #8a4a1c; }
+.stat-step.head {
+  font-size: 9.5px;
+  letter-spacing: 0.7px;
+  text-transform: uppercase;
+  color: #8a7444;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed rgba(122, 90, 42, 0.35);
+}
+.stat-step.head > i,
+.stat-step.head > b,
+.stat-step.head > span { color: inherit; font-weight: 400; }
+.stat-sum {
+  margin: 5px 0 0;
+  font-size: 12px;
+  color: #4a3a22;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.stat-sum b { color: var(--wood); }
+.stat-cap {
+  margin: 3px 0 0;
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: #8a4a1c;
+  opacity: 0.9;
+}
 .stats-note {
   margin: 6px 0 0;
   font-size: 10.5px;

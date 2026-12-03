@@ -725,19 +725,43 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     attack: 'Атака', defense: 'Защита', mobility: 'Движение', economy: 'Добыча',
   };
 
-  function fmtStat(row) {
-    const v = row.value;
-    if (row.fmt === 'pct') return `${Math.round(v * 100)}%`;
-    if (row.fmt === 'x') return `×${v.toFixed(2)}`;
-    if (row.fmt === 'sec') return `${v.toFixed(2).replace('.', ',')} с`;
-    if (v >= 100) return String(Math.round(v));
-    return v.toFixed(1).replace('.', ',');
+  // Числа показываем в тех же единицах, что и итог: % , ×, секунды, штуки.
+  // Задача панели — чтобы игрок мог пересчитать итог на бумаге и получить то же.
+  const num = (v, d = 1) => {
+    const x = Math.abs(v) < 5e-7 ? 0 : v;
+    const str = x.toFixed(d);
+    return (str.includes('.') ? str.replace(/\.?0+$/, '') : str).replace('.', ',');
+  };
+  function unitVal(v, fmt) {
+    if (fmt === 'pct') return `${num(v * 100, 1)}%`;
+    if (fmt === 'x') return `×${num(v, 2)}`;
+    if (fmt === 'sec') return `${num(v, 2)} с`;
+    return num(v, v >= 100 ? 0 : 1);
   }
+  function deltaVal(v, fmt) {
+    if (fmt === 'pct') return `${num(v * 100, 1)}%`;
+    if (fmt === 'sec') return `${num(v, 2)} с`;
+    return num(v, fmt === 'x' ? 2 : (Math.abs(v) >= 100 ? 0 : 1));
+  }
+  // Плоская прибавка — со знаком, множитель — с «×», потолок — просто результат.
+  function stepVal(step, fmt) {
+    if (step.op === 'mul') return `×${num(step.value, 2)}`;
+    // потолок показывает, насколько он срезал (или поднял) число — это и есть шаг счёта
+    if (step.op === 'cap') {
+      const d = step.delta === undefined ? 0 : step.delta;
+      return `${d < 0 ? '−' : '+'}${deltaVal(Math.abs(d), fmt)}`;
+    }
+    const sign = step.op === 'add' ? (step.value < 0 ? '−' : '+') : '';
+    return `${sign}${deltaVal(Math.abs(step.value), fmt)}`;
+  }
+  const neutral = (step) => (step.op === 'mul'
+    ? Math.abs(step.value - 1) < 1e-9
+    : Math.abs(step.value) < 1e-9);
 
   function renderStats() {
     if (!statsList || !cur.state) return;
     const rows = explainStats(cur.state);
-    const sig = rows.map((r) => `${r.key}:${r.value.toFixed(3)}:${r.layers.length}`).join('|')
+    const sig = rows.map((r) => `${r.key}:${r.value.toFixed(4)}:${r.layers.map((l) => l.after.toFixed(4)).join(',')}`).join('|')
       + `#${[...whyOpen].join(',')}`;
     if (sig === statsSig) return;
     statsSig = sig;
@@ -756,16 +780,21 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     return `
           <div class="stat-row${open ? ' open' : ''}" data-stat="${row.key}">
             <span class="stat-name">${row.title}</span>
-            <b class="stat-val">${fmtStat(row)}</b>
+            <b class="stat-val">${unitVal(row.value, row.fmt)}</b>
             <button class="stat-q" data-why="${row.key}" aria-expanded="${open}"
-                    aria-label="Из чего складывается: ${row.title}">
+                    aria-label="Как считается: ${row.title}">
               <img src="./ui/kit/icon_help.png" alt="" />
             </button>
             <div class="stat-why"${open ? '' : ' hidden'}>
               <p class="stat-why-main">${row.why}</p>
-              <ul class="stat-layers">
-                ${row.layers.map((l) => `<li><i>${l.kind}</i><span>${l.text}</span></li>`).join('')}
-              </ul>
+              <div class="stat-calc">
+                <div class="stat-step head"><i>слой</i><b>вклад</b><span>итого</span></div>
+                ${row.layers.map((step) => `<div class="stat-step${step.op === 'cap' ? ' cap' : ''}${neutral(step) ? ' dim' : ''}">
+                  <i>${step.kind}</i><b>${step.op === 'base' ? '—' : stepVal(step, row.fmt)}</b><span>${unitVal(step.after, row.fmt)}</span>
+                </div>`).join('')}
+              </div>
+              <p class="stat-sum">Итого: <b>${unitVal(row.value, row.fmt)}</b></p>
+              ${row.capNote ? `<p class="stat-cap">${row.capNote}</p>` : ''}
             </div>
           </div>`;
   }).join('')}
