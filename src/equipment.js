@@ -18,7 +18,7 @@ export const SLOTS = [
   {
     id: 'cap', title: 'Шапка', stat: 'Броня', icon: '⛨',
     item: 'Шоколадная глазурь', art: 'items/cap.png', itemDesc: 'Густая глазурь стекает по своду и застывает коркой', rarity: 'green',
-    perLevel: '+2.5% брони', x: 50, y: 14, unlock: 1,
+    perLevel: '+2.5% брони, +0.4% блока', x: 50, y: 14, unlock: 1,
     goldBase: 30, growth: 1.5,
   },
   {
@@ -42,7 +42,7 @@ export const SLOTS = [
   {
     id: 'skirt', title: 'Пояс', stat: 'Скорость', icon: '»',
     item: 'Шоколадный пояс', art: 'items/skirt.png', itemDesc: 'Глазурь стекает по бокам выше щупалец и застывает на бегу', rarity: 'green',
-    perLevel: '+0.25 скорости', x: 50, y: 84, unlock: 8,
+    perLevel: '+0.25 скорости, +0.4% уклонения', x: 50, y: 84, unlock: 8,
     goldBase: 50, growth: 1.45,
   },
 ];
@@ -135,11 +135,11 @@ export function slotCost(slot, level) {
 export function slotBonus(id, level) {
   const lvl = Math.max(0, level || 0);
   switch (id) {
-    case 'cap': return { armor: lvl * 0.025 };
+    case 'cap': return { armor: lvl * 0.025, block: lvl * 0.004 };
     case 'eyes': return { crit: lvl * 0.015 };
     case 'core': return { hpMax: lvl * 18 };
     case 'hand': return { dmg: lvl * 4.5 };
-    case 'skirt': return { speed: lvl * 0.25 };
+    case 'skirt': return { speed: lvl * 0.25, dodge: lvl * 0.004 };
     case 'amulet': return { hpMax: lvl * 12 };
     case 'ring': return { crit: lvl * 0.008 };
     case 'talisman': return { dmg: lvl * 3 };
@@ -151,7 +151,7 @@ export function slotBonus(id, level) {
 
 // Суммарные прибавки со всех ячеек
 export function slotStats(slots) {
-  const out = { armor: 0, crit: 0, hpMax: 0, dmg: 0, speed: 0 };
+  const out = { armor: 0, crit: 0, hpMax: 0, dmg: 0, speed: 0, dodge: 0, block: 0 };
   for (const slot of SLOTS) {
     const b = slotBonus(slot.id, (slots && slots[slot.id]) || 0);
     for (const [k, v] of Object.entries(b)) out[k] = (out[k] || 0) + v;
@@ -161,7 +161,7 @@ export function slotStats(slots) {
 
 // Аффиксы надетых предметов. Учитываются только те ячейки, где предмет вообще есть (уровень ≥ 1).
 export function affixStats(state) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0, dodge: 0, block: 0 };
   if (!state || !state.slots || !state.equipped) return out;
   for (const slot of SLOTS) {
     if (((state.slots[slot.id] || 0)) < 1) continue;
@@ -177,6 +177,8 @@ export function affixStats(state) {
     out.critDmg *= mods.critDmg;
     out.armor += mods.armor;
     out.crit += mods.crit;
+    out.dodge += mods.dodge || 0;
+    out.block += mods.block || 0;
   }
   return out;
 }
@@ -413,13 +415,13 @@ export function setProgress(state, setId) {
 
 // Суммарные бонусы всех наборов — входят в характеристики рядом с аффиксами
 export function setStats(state) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0, dodge: 0, block: 0 };
   const pieces = setPieces(state);
   for (const [setId, count] of Object.entries(pieces)) {
     for (const tier of setTiers(setId)) {
       if (count < tier.need) continue;
       for (const [k, v] of Object.entries(tier.mods || {})) {
-        if (k === 'armor' || k === 'crit') out[k] += v;
+        if (k === 'armor' || k === 'crit' || k === 'dodge' || k === 'block') out[k] += v;
         else out[k] *= v;
       }
     }
@@ -510,11 +512,11 @@ export function equippedSet(state) {
 export function slotBonusText(slot, level) {
   const lvl = Math.max(0, level || 0);
   switch (slot.id) {
-    case 'cap': return `+${(lvl * 2.5).toFixed(1)}% брони`;
+    case 'cap': return `+${(lvl * 2.5).toFixed(1)}% брони, +${(lvl * 0.4).toFixed(1)}% блока`;
     case 'eyes': return `+${(lvl * 1.5).toFixed(1)}% крита`;
     case 'core': return `+${Math.round(lvl * 18)} HP`;
     case 'hand': return `+${(lvl * 4.5).toFixed(1)} урона`;
-    case 'skirt': return `+${(lvl * 0.25).toFixed(2)} скорости`;
+    case 'skirt': return `+${(lvl * 0.25).toFixed(2)} скорости, +${(lvl * 0.4).toFixed(1)}% уклонения`;
     default: return '';
   }
 }

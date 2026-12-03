@@ -94,6 +94,10 @@ game.dash();
 run(0.1);
 console.log('dash clip', game.slime.s.clip, 'dashCd', +game.dashCd.toFixed(2));
 run(4);
+// уклонение и блок в бою случайны: для проверки смерти выключаем их,
+// иначе раз в полсотни прогонов удар проходит мимо и слизень остаётся жив
+game.stats.dodge = 0;
+game.stats.block = 0;
 game.damageSlime(99999);
 console.log('dead', game.dead, 'sad clip', game.slime.s.clip, 'visible', game.slime.root.visible);
 run(7);
@@ -293,6 +297,8 @@ for (const w of ['spear', 'bow', 'staff']) {
   const foe = gb.enemies[0];
   foe.pos.copy(gb.slime.root.position);
   gb.slimeHp = gb.stats.hpMax;
+  gb.stats.dodge = 0;   // иначе удар может уйти в уклонение и «замах» не наступит
+  gb.stats.block = 0;
   let hurtAt = -1;
   for (let i = 0; i < 120; i++) {
     gb.updateEnemies(1 / 60);

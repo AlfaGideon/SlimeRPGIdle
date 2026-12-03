@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded, chosenInBiome,
-  BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS, rollDrop,
+  BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS, rollDrop, avoidHit,
 } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
@@ -709,6 +709,16 @@ export class Game {
 
   damageSlime(dmg) {
     if (this.dead) return;
+    // Уклонение и блок — два шанса полностью уйти от удара. Оба предела ниже 100 %,
+    // поэтому 1 % удара проходит всегда: без этого на высоких уровнях слизень
+    // становился неуязвимым и бой терял смысл.
+    const avoided = avoidHit(this.stats);
+    if (avoided) {
+      const pos = this.slime.root.position.clone().setY(2.4);
+      this.popup(pos, avoided === 'dodge' ? 'уклонение' : 'блок', avoided);
+      slimeMood(this.slime, 'happy');
+      return;
+    }
     slimeMood(this.slime, 'angry');
     dmg *= 1 - this.stats.armor;
     this.slimeHp -= dmg;

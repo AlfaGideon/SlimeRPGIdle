@@ -364,7 +364,7 @@ check('панель характеристик не ломается от исп
   broken.level = 4;
   broken.levels = { dmg: NaN, hp: 'abc', crit: undefined, speed: 1e9 };
   const rows = S.explainStats(broken);
-  assert.equal(rows.length, 12, 'все характеристики на месте');
+  assert.equal(rows.length, 14, 'все характеристики на месте');
   for (const row of rows) {
     assert.ok(Number.isFinite(row.value), `${row.key}: итог не число (${row.value})`);
     for (const step of row.layers) {

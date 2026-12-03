@@ -1,3 +1,4 @@
+import { createStatsPanel } from './ui/statsPanel.js';
 import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters, explainStats } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
@@ -610,7 +611,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
     $('xpFill').style.width = `${Math.min(100, (state.xp / xpNeeded(state.level)) * 100)}%`;
     $('gold').textContent = fmt(state.gold);
-    if (statsOpen) renderStats();
+    statsPanel.refresh();
     const gemsEl = $('gems');
     if (gemsEl) gemsEl.textContent = fmt(state.gems || 0);
 
@@ -709,137 +710,8 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // Значок тоста: удача и предупреждение — два медальона из кита. Обычные сообщения
   // идут без значка, иначе галочка мозолит глаз на каждой мелочи.
-  // ---------- панель характеристик ----------
-  // Кнопка под профилем открывает список: значение, рядом «?» — и словами, из каких
-  // слоёв это сложилось (плоские прибавки, адаптивные множители, проценты, набор,
-  // затухание). Формул на экране нет: только слои, чтобы понять, что усиливать.
-  const statsBtn = $('statsBtn');
-  const statsPanel = $('statsPanel');
-  const statsList = $('statsList');
-  const statsClose = $('statsClose');
-  let statsOpen = false;
-  let statsSig = '';
-  const whyOpen = new Set();   // какие строки раскрыты по «?»
-
-  const STAT_GROUPS = {
-    attack: 'Атака', defense: 'Защита', mobility: 'Движение', economy: 'Добыча',
-  };
-
-  // Числа показываем в тех же единицах, что и итог: % , ×, секунды, штуки.
-  // Задача панели — чтобы игрок мог пересчитать итог на бумаге и получить то же.
-  const num = (v, d = 1) => {
-    const x = Math.abs(v) < 5e-7 ? 0 : v;
-    const str = x.toFixed(d);
-    return (str.includes('.') ? str.replace(/\.?0+$/, '') : str).replace('.', ',');
-  };
-  function unitVal(v, fmt) {
-    if (fmt === 'pct') return `${num(v * 100, 1)}%`;
-    if (fmt === 'x') return `×${num(v, 2)}`;
-    if (fmt === 'sec') return `${num(v, 2)} с`;
-    return num(v, v >= 100 ? 0 : 1);
-  }
-  function deltaVal(v, fmt) {
-    if (fmt === 'pct') return `${num(v * 100, 1)}%`;
-    if (fmt === 'sec') return `${num(v, 2)} с`;
-    return num(v, fmt === 'x' ? 2 : (Math.abs(v) >= 100 ? 0 : 1));
-  }
-  // Плоская прибавка — со знаком, множитель — с «×», потолок — просто результат.
-  function stepVal(step, fmt) {
-    if (step.op === 'mul') return `×${num(step.value, 2)}`;
-    // потолок показывает, насколько он срезал (или поднял) число — это и есть шаг счёта
-    if (step.op === 'cap') {
-      const d = step.delta === undefined ? 0 : step.delta;
-      return `${d < 0 ? '−' : '+'}${deltaVal(Math.abs(d), fmt)}`;
-    }
-    const sign = step.op === 'add' ? (step.value < 0 ? '−' : '+') : '';
-    return `${sign}${deltaVal(Math.abs(step.value), fmt)}`;
-  }
-  const neutral = (step) => (step.op === 'mul'
-    ? Math.abs(step.value - 1) < 1e-9
-    : Math.abs(step.value) < 1e-9);
-
-  function renderStats() {
-    if (!statsList || !cur.state) return;
-    const rows = explainStats(cur.state);
-    const sig = rows.map((r) => `${r.key}:${r.value.toFixed(4)}:${r.layers.map((l) => l.after.toFixed(4)).join(',')}`).join('|')
-      + `#${[...whyOpen].join(',')}`;
-    if (sig === statsSig) return;
-    statsSig = sig;
-
-    const byGroup = new Map();
-    for (const row of rows) {
-      if (!byGroup.has(row.group)) byGroup.set(row.group, []);
-      byGroup.get(row.group).push(row);
-    }
-
-    statsList.innerHTML = [...byGroup].map(([group, list]) => `
-      <div class="stat-group">
-        <div class="stat-group-title">${STAT_GROUPS[group] || group}</div>
-        ${list.map((row) => {
-    const open = whyOpen.has(row.key);
-    return `
-          <div class="stat-row${open ? ' open' : ''}" data-stat="${row.key}">
-            <span class="stat-name">${row.title}</span>
-            <b class="stat-val">${unitVal(row.value, row.fmt)}</b>
-            <button class="stat-q" data-why="${row.key}" aria-expanded="${open}"
-                    aria-label="Как считается: ${row.title}">
-              <img src="./ui/kit/icon_help.png" alt="" />
-            </button>
-            <div class="stat-why"${open ? '' : ' hidden'}>
-              <p class="stat-why-main">${row.why}</p>
-              <div class="stat-calc">
-                <div class="stat-step head"><i>слой</i><b>вклад</b><span>итого</span></div>
-                ${row.layers.map((step) => `<div class="stat-step${step.op === 'cap' ? ' cap' : ''}${neutral(step) ? ' dim' : ''}">
-                  <i>${step.kind}</i><b>${step.op === 'base' ? '—' : stepVal(step, row.fmt)}</b><span>${unitVal(step.after, row.fmt)}</span>
-                </div>`).join('')}
-              </div>
-              <p class="stat-sum">Итого: <b>${unitVal(row.value, row.fmt)}</b></p>
-              ${row.capNote ? `<p class="stat-cap">${row.capNote}</p>` : ''}
-            </div>
-          </div>`;
-  }).join('')}
-      </div>`).join('');
-  }
-
-  function setStatsOpen(on) {
-    statsOpen = on;
-    if (!statsPanel || !statsBtn) return;
-    statsPanel.classList.toggle('hidden', !on);
-    statsBtn.setAttribute('aria-expanded', String(on));
-    if (on) {
-      statsSig = '';
-      renderStats();
-    } else {
-      whyOpen.clear();
-    }
-  }
-
-  if (statsBtn) {
-    statsBtn.addEventListener('click', (e) => {
-      e.stopPropagation();   // кнопка живёт внутри профиля: не открывать профиль
-      setStatsOpen(!statsOpen);
-    });
-  }
-  if (statsClose) statsClose.addEventListener('click', () => setStatsOpen(false));
-  if (statsList) {
-    statsList.addEventListener('click', (e) => {
-      const q = e.target.closest('[data-why]');
-      if (!q) return;
-      e.stopPropagation();
-      const key = q.dataset.why;
-      if (whyOpen.has(key)) whyOpen.delete(key); else whyOpen.add(key);
-      statsSig = '';
-      renderStats();
-    });
-  }
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && statsOpen) setStatsOpen(false);
-  });
-  document.addEventListener('click', (e) => {
-    if (!statsOpen) return;
-    if (e.target.closest('#statsPanel') || e.target.closest('#statsBtn')) return;
-    setStatsOpen(false);
-  });
+  // панель характеристик и окно разбивки живут в своём модуле
+  const statsPanel = createStatsPanel({ getState: () => cur.state });
 
   const TOAST_ICON = { ok: './ui/kit/toast_ok.png', warn: './ui/kit/toast_warn.png' };
   const escText = (v) => String(v).replace(/[&<>"']/g, (c) => ({
@@ -862,5 +734,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, openMaterial, setStatsOpen };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, openMaterial, setStatsOpen: (on) => statsPanel.setOpen(on) };
 }

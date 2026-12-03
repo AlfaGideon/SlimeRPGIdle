@@ -93,7 +93,21 @@
           </button>
         </div>
         <div id="statsList" class="stats-list"></div>
-        <p class="stats-note">«?» раскрывает счёт по слоям: база, плоские прибавки (+), множители (×) и потолок. Итог можно пересчитать самому.</p>
+        <p class="stats-note">«?» открывает разбивку: база, плоские бонусы (+), множители (×) и потолок. Итог можно пересчитать самому.</p>
+      </section>
+
+      <div id="statBackdrop" class="stat-backdrop hidden"></div>
+      <section id="statModal" class="stat-modal frame hidden" role="dialog" aria-modal="true"
+               aria-labelledby="statModalTitle">
+        <h2 id="statModalTitle" class="stat-modal-title"></h2>
+        <p id="statModalText" class="stat-modal-text"></p>
+        <p id="statModalSrc" class="stat-modal-src"></p>
+        <div id="statModalCalc" class="stat-modal-calc"></div>
+        <p id="statModalSum" class="stat-sum"></p>
+        <p id="statModalCap" class="stat-cap hidden"></p>
+        <div class="stat-modal-foot">
+          <button id="statModalOk" class="btn-main">Понятно</button>
+        </div>
       </section>
 
       <section id="sheet" class="sheet frame hidden">
