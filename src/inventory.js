@@ -8,9 +8,11 @@
 // сетка пять на пять со страницами, поэтому вещи не сваливаются в одну кучу.
 
 import {
-  RELIC_SLOTS, getSlot, slotItems, slotCost, canAfford, itemArt, slotItemRoll,
-  itemArtOf, bagItems, bagPageItems, BAG_PAGE, isEquipped,
+  RELIC_SLOTS, getSlot, slotItems, slotCost, canAfford,
+  itemArtOf, itemRoll, equippedItem, bagItems, bagPageItems, BAG_PAGE, isEquipped,
+  itemSet, itemSetTitle, setProgress, setLines, dominantSet, getItem,
 } from './equipment.js';
+import { SET_IDS } from './skins.js';
 import { affixLines, affixTitle, itemAffixes } from './affixes.js';
 import { matTitle } from './materials.js';
 const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -62,19 +64,19 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   const bagCloseBtn = document.getElementById('bagClose');
 
   let open = false;
+  // что выбрано: { slot, item } — предмет важен, потому что у ячейки несколько скинов
   let selected = null;
   let spin = true;
   let bagOpen = false;
   let bagPage = 0;
 
   const slotOf = (id) => getSlot(id);
-  const itemOf = (id) => {
-    const slot = slotOf(id);
-    return slot ? slotItems(slot)[0] : null;
-  };
-  // slotItemRoll отдаёт пару «предмет + аффиксы»; здесь нужны именно аффиксы
+  // Что надето в ячейке прямо сейчас: у предмета свой набор, своя картинка и свои аффиксы
+  const wornItem = (id) => equippedItem(getState(), id);
+  // аффиксы надетого предмета (у снятой ячейки их нет — предмет лежит в сумке)
   const rollOf = (id) => {
-    const wrap = slotItemRoll(id);
+    const item = wornItem(id);
+    const wrap = item ? itemRoll(id, item.id) : null;
     return wrap ? wrap.roll : null;
   };
 
@@ -86,10 +88,10 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     const st = getState();
     if (!slot || !st) return '';
     const level = (st.slots && st.slots[id]) || 0;
-    const item = itemOf(id);
+    const item = wornItem(id);
     const roll = rollOf(id);
     const equipped = isEquipped(st, id) && !!item;
-    const art = equipped ? itemArt(slot) : '';
+    const art = equipped ? itemArtOf(item) : '';
     const icon = art
       ? `<img src="${art}" alt="" loading="lazy" />`
       : `<span class="inv-glyph">${slot.icon || '◈'}</span>`;
@@ -98,13 +100,13 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       level ? 'open' : 'locked',
       level && !equipped ? 'empty' : '',
       equipped ? 'on' : '',
-      selected === id ? 'sel' : '',
+      selected && selected.slot === id ? 'sel' : '',
       side === 'right' ? 'right' : 'left',
     ].filter(Boolean).join(' ');
     const color = roll ? hex(roll.rarity.color) : '#8a93a5';
     const pos = (side === 'right' ? ARC_RIGHT : ARC_LEFT)[index] || { x: 50, y: 50 };
     return `<button class="${cls}" data-slot="${id}" style="--c:${color};left:${pos.x}%;top:${pos.y}%"`
-      + ` aria-label="${slot.title}${equipped ? '' : ' — пусто'}">`
+      + ` aria-label="${slot.title}${equipped ? ` — ${itemSetTitle(item)}` : ' — пусто'}">`
       + `${icon}`
       + `<b class="inv-lvl">${level ? level : '·'}</b>`
       + '</button>';
@@ -128,14 +130,15 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   // ---------- сумка: сетка 5×5 ----------
   function bagCellHtml(entry) {
     if (!entry) return '<span class="bag-cell empty" aria-hidden="true"></span>';
-    const roll = itemAffixes(entry.slotId, entry.item.id, entry.item.rarity);
-    const color = `--c:${hex(roll.rarity.color)}`;
+    const wrap = itemRoll(entry.slotId, entry.item.id);
+    const color = `--c:${hex(wrap ? wrap.roll.rarity.color : 0x8a93a5)}`;
     const art = itemArtOf(entry.item);
     const icon = art
       ? `<img src="${art}" alt="" loading="lazy" />`
       : `<i class="inv-glyph">${entry.item.icon || '◈'}</i>`;
-    const cls = ['bag-cell', 'has', selected === entry.slotId && bagOpen ? 'sel' : ''].filter(Boolean).join(' ');
-    return `<button class="${cls}" data-bag-slot="${entry.slotId}" style="${color}" aria-label="${entry.item.title}">${icon}</button>`;
+    const cls = ['bag-cell', 'has', selected && selected.item === entry.item.id ? 'sel' : ''].filter(Boolean).join(' ');
+    return `<button class="${cls}" data-bag-slot="${entry.slotId}" data-bag-item="${entry.item.id}"`
+      + ` style="${color}" aria-label="${itemSetTitle(entry.item)} ${entry.item.title}">${icon}</button>`;
   }
 
   function renderBag() {
@@ -158,15 +161,16 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
 
   // ---------- карточка предмета ----------
   // Одна и та же карточка показывается и над сценой (ячейка на слизне), и в сумке.
-  function cardHtml(id) {
+  function cardHtml(sel) {
     const st = getState();
-    const slot = slotOf(id);
+    const slot = sel ? slotOf(sel.slot) : null;
     if (!slot || !st) return '';
     const level = (st.slots && st.slots[slot.id]) || 0;
-    const item = itemOf(slot.id);
-    const roll = rollOf(slot.id);
+    const worn = wornItem(slot.id);
+    const item = (sel.item && getItem(slot.id, sel.item)) || worn || null;
+    const roll = item ? itemRoll(slot.id, item.id).roll : null;
     const locked = level < 1;
-    const equipped = isEquipped(st, slot.id) && !!item;
+    const equipped = !!item && !!worn && worn.id === item.id;
     const lines = affixLines(roll);
     const cost = slotCost(slot, level);
     const unlockLeft = Math.max(0, (slot.unlock || 1) - (st.level || 1));
@@ -182,25 +186,38 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       ? `<p class="inv-lock">Ячейка откроется на ${slot.unlock} уровне${unlockLeft ? ` (осталось ${unlockLeft})` : ''}.</p>`
       : `<p class="inv-next">Следующий уровень: <b>${fmt(cost.gold)} ⚜</b>${mats ? ` и ${mats}` : ''}</p>`;
 
+    // набор: сколько частей собрано и что даёт следующая ступень
+    let setBlock = '';
+    if (item) {
+      const prog = setLines(st, itemSet(item));
+      const shown = prog.lines.slice(0, 3).map((l) => `<li class="${l.on ? 'good' : ''}">`
+        + `${l.on ? '✔' : `${l.need} частей:`} ${l.text}</li>`).join('');
+      setBlock = `<div class="inv-set-card">
+        <b>Набор «${itemSetTitle(item)}» · ${prog.count} из ${prog.pieces}</b>
+        <ul class="inv-affixes">${shown}</ul>
+      </div>`;
+    }
+
     return `
       <div class="inv-card-top">
         <span class="inv-chip" style="--c:${color}"><i class="inv-glyph">${slot.icon || '◈'}</i></span>
         <div class="inv-card-head">
           <b class="inv-name">${title}</b>
-          <span class="inv-sub">${slot.title} · ур. ${level}${roll ? ` · ${roll.rarity.title}` : ''}${equipped ? '' : level ? ' · в сумке' : ''}</span>
+          <span class="inv-sub">${slot.title} · ур. ${level}${item ? ` · ${itemSetTitle(item)}` : ''}${roll ? ` · ${roll.rarity.title}` : ''}${equipped ? '' : level ? ' · в сумке' : ''}</span>
         </div>
       </div>
       ${lines.length
     ? `<ul class="inv-affixes">${lines.map((l) => `<li class="${l.good ? 'good' : 'bad'}">${l.text}</li>`).join('')}</ul>`
     : '<p class="inv-note">Без аффиксов: серому классу они не положены.</p>'}
       <p class="inv-desc">${item ? item.desc : ''}</p>
+      ${setBlock}
       ${state}
     `;
   }
 
   function renderCard() {
     const st = getState();
-    const slot = selected ? slotOf(selected) : null;
+    const slot = selected ? slotOf(selected.slot) : null;
     for (const el of [cardEl, bagCardEl]) if (el) el.classList.add('hidden');
     for (const el of [actionBtn, bagActionBtn, upgradeBtn]) if (el) el.classList.add('hidden');
     if (!slot || !st) {
@@ -209,14 +226,16 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       return;
     }
     const level = (st.slots && st.slots[slot.id]) || 0;
-    const equipped = isEquipped(st, slot.id);
+    const worn = wornItem(slot.id);
+    const item = (selected.item && getItem(slot.id, selected.item)) || worn || null;
+    const equipped = !!item && !!worn && worn.id === item.id;
     const view = bagOpen ? 'bag' : 'ring';
     const host = view === 'bag' ? bagCardEl : cardEl;
     const action = view === 'bag' ? bagActionBtn : actionBtn;
     const upgrade = view === 'bag' ? null : upgradeBtn;
 
     if (host) {
-      host.innerHTML = cardHtml(slot.id);
+      host.innerHTML = cardHtml(selected);
       host.classList.remove('hidden');
     }
     root.classList.add('picked');
@@ -225,7 +244,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     if (action) {
       action.classList.remove('hidden');
       action.textContent = equipped ? 'Снять' : 'Надеть';
-      action.disabled = level < 1;
+      action.disabled = level < 1 || !item;
     }
     // улучшают ячейку на фигуре; в сумке кнопки «улучшить» нет — там только «надеть»
     if (upgrade) {
@@ -241,10 +260,32 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     }
   }
 
+  // ---------- панель наборов ----------
+  // Скин больше не покупается: он у предмета. Здесь только видно, сколько частей
+  // каждого набора надето и что даёт следующая ступень.
+  function renderSets() {
+    const list = document.getElementById('invSetList');
+    if (!list) return;
+    const st = getState();
+    if (!st) { list.innerHTML = ''; return; }
+    list.innerHTML = SET_IDS.map((setId) => {
+      const prog = setProgress(st, setId);
+      const next = prog.next;
+      const tail = next ? `дальше ${next.need}: ${next.text}` : 'набор собран целиком';
+      const cls = ['set-row', prog.count >= prog.pieces ? 'full' : ''].filter(Boolean).join(' ');
+      return `<div class="${cls}">
+        <span class="skin-sw skin-sw-${setId}" aria-hidden="true"></span>
+        <span class="set-body"><b>${itemSetTitle({ set: setId })}</b><span>${tail}</span></span>
+        <span class="set-count">${prog.count}/${prog.pieces}</span>
+      </div>`;
+    }).join('');
+  }
+
   function render() {
     renderStageBg();
     renderRing();
     renderBag();
+    renderSets();
     renderCard();
   }
 
@@ -258,28 +299,48 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   cardEl.addEventListener('click', onCardClick);
   if (bagCardEl) bagCardEl.addEventListener('click', onCardClick);
 
+  // в кольце показываем надетый предмет, а если ячейка пустая — тот, что лежит в сумке
+  function itemForSlot(id) {
+    const st = getState();
+    const worn = wornItem(id);
+    if (worn) return worn;
+    const inBag = bagItems(st).find((e) => e.slotId === id);
+    if (inBag) return inBag.item;
+    const slot = slotOf(id);
+    return slot ? slotItems(slot)[0] || null : null;
+  }
+
   ring.addEventListener('click', (e) => {
     const cell = e.target.closest('.inv-cell');
     if (!cell) return;
-    selected = selected === cell.dataset.slot ? null : cell.dataset.slot;
+    const id = cell.dataset.slot;
+    const same = selected && selected.slot === id && !selected.from;
+    selected = same ? null : { slot: id, item: itemForSlot(id)?.id || null };
     render();
   });
 
   bagGrid?.addEventListener('click', (e) => {
     const cell = e.target.closest('[data-bag-slot]');
     if (!cell) return;
-    selected = selected === cell.dataset.bagSlot ? null : cell.dataset.bagSlot;
+    const slotId = cell.dataset.bagSlot;
+    const entry = bagItems(getState()).find((x) => x.item.id === cell.dataset.bagItem);
+    const itemId = entry ? entry.item.id : (cell.dataset.bagItem || null);
+    const same = selected && selected.item === itemId && selected.from === 'bag';
+    selected = same ? null : { slot: slotId, item: itemId, from: 'bag' };
     render();
   });
 
   function doEquip() {
     if (!selected) return;
     const st = getState();
-    const slot = slotOf(selected);
-    const item = itemOf(selected);
-    if (!st || !slot || !item) return;
-    const equipped = isEquipped(st, selected);
-    onEquip?.(selected, equipped ? null : item.id);
+    const slot = slotOf(selected.slot);
+    if (!st || !slot) return;
+    const item = (selected.item && getItem(slot.id, selected.item)) || wornItem(slot.id);
+    if (!item) return;
+    const worn = wornItem(slot.id);
+    // этот предмет уже надет — кнопка значит «снять»; иначе надеваем именно его
+    const isWorn = !!worn && worn.id === item.id;
+    onEquip?.(slot.id, isWorn ? null : item.id);
     render();
   }
   actionBtn.addEventListener('click', doEquip);
@@ -287,7 +348,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
 
   upgradeBtn.addEventListener('click', () => {
     if (!selected) return;
-    onUpgrade?.(selected);
+    onUpgrade?.(selected.slot);
     render();
   });
 
@@ -370,13 +431,13 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       const st = getState();
       if (!st) return {};
       const on = (id) => {
-        const item = itemOf(id);
+        const item = wornItem(id);
         return isEquipped(st, id) && item ? (id === 'core' ? '' : item.id) : '';
       };
       const out = { cap: on('cap'), eyes: on('eyes'), hand: on('hand'), skirt: on('skirt') };
-      out.coreSkin = isEquipped(st, 'core') ? itemArt(slotOf('core')) : '';
+      out.coreSkin = isEquipped(st, 'core') ? itemArtOf(wornItem('core')) : '';
       out.relics = RELIC_SLOTS.filter((id) => isEquipped(st, id));
-      out.skin = st.skin || 'chocolate';
+      out.skin = dominantSet(st);   // палитра самого многочисленного набора
       return out;
     },
     markChanged() { render(); },

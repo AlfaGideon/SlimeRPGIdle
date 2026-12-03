@@ -2,19 +2,22 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import {
   derive, xpNeeded, CLASSES, monsterHpScale, monsterDmgScale, monsterSlots, monsterXpNeeded, chosenInBiome,
-  BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS,
+  BOSS_EVERY, BOSS_HP, BOSS_DMG, BOSS_XP, BOSS_GEMS, BOSS_MATS, rollDrop,
 } from './state.js';
 import { MONSTERS } from './monsters.js';
 import { BIOMES, BIOME_IDS, getBiome } from './biomes.js';
 import { createSlime, updateSlime, slimeSquash, slimeFlash, setWeapon, slimeAttackAnim, impactDelay, weaponMuzzle, slimeMood, setSlimeCore, setSlimeItems } from './slime.js';
 import { getModel, normalizeModel } from './assets.js';
-import { equippedCoreArt, equippedCoreSkin, equippedSet } from './equipment.js';
+import { equippedCoreArt, equippedCoreSkin, equippedSet, dominantSet, itemSetTitle } from './equipment.js';
 import { biomeTier, matKey } from './materials.js';
 import { rollRarity, rarityStep, RARITY } from './rarity.js';
 import { setSlimeRelics, updateSlimeRelics, activeRelicIds } from './relics.js';
 import { levelGems } from './skins.js';
 
 const DEATH_TIME = 6; // секунд до возрождения
+// Предмет с монстра: обычный шанс маленький, босс отдаёт вещь всегда.
+// Дубли не выпадают — аффиксы у предмета постоянные, копия была бы бесполезной.
+const ITEM_DROP_CHANCE = 0.02;
 
 const AGGRO_RANGE = 40;
 const MAX_PARTICLES = 260;
@@ -665,6 +668,7 @@ export class Game {
       const key = matKey(e.t.mat, biomeTier(this.state.biome));
       this.state.materials[key] = (this.state.materials[key] || 0) + (e.boss ? BOSS_MATS : 1) * rar.mats;
     }
+    this.dropItem(e);
     this.killLog.push(this.time);
     const rate = this.killsPerMinute();
     this.state.bestRate = Math.max(this.state.bestRate || 0, rate);
@@ -674,6 +678,21 @@ export class Game {
     for (let i = 0; i < count; i++) this.spawnCoin(e.pos.x, e.pos.z, goldValue / count);
     this.spawnBurst(e.pos.clone().setY(0.6), e.t.color, 14, 6);
     this.checkLevel();
+  }
+
+  // Добыча: с монстра может упасть предмет с чужим скином. Он ложится в сумку,
+  // а надев несколько вещей одного набора, игрок получает бонус набора.
+  dropItem(e) {
+    const st = this.state;
+    if (!st) return null;
+    if (!e.boss && Math.random() > ITEM_DROP_CHANCE) return null;
+    const drop = rollDrop(st, Math.random);
+    if (!drop) return null;
+    const title = `${itemSetTitle(drop.item)} · ${drop.item.title}`;
+    this.ui.toast(`Добыча: ${title} — в сумке`);
+    this.popup(e.pos.clone().setY(e.t.height + 2.2), '★', 'levelup');
+    this.spawnRing(e.pos.clone().setY(0.2), 0xffd36b, 1, 5, 0.7);
+    return drop;
   }
 
   removeEnemy(e) {
@@ -861,7 +880,8 @@ export class Game {
     }
     // остальные предметы сета: шлем, очки, рукав, пояс
     const set = equippedSet(this.state);
-    const skin = this.state.skin || 'chocolate';
+    // «скин» набора теперь не покупка: его задаёт самый многочисленный набор из надетого
+    const skin = dominantSet(this.state);
     const key = `${set.cap}|${set.eyes}|${set.hand}|${set.skirt}#${skin}`;
     if (key !== this.setKey) {
       this.setKey = key;

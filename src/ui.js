@@ -2,7 +2,7 @@ import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
 import { PALETTE } from './looks.js';
-import { SKINS, SKIN_IDS, DEFAULT_SKIN } from './skins.js';
+
 import { deathLine, collect, diarySummary, diaryEntries, KINDS, KIND_IDS, RARITY, DIARY_TOTAL } from './diary.js';
 import { createDeathJelly } from './deathJelly.js';
 import { matTitle, matIcon, matKey, parseMatKey, tierBiome, ownedByTier, tierNumeral, biomeTier } from './materials.js';
@@ -10,7 +10,7 @@ import { matTitle, matIcon, matKey, parseMatKey, tierBiome, ownedByTier, tierNum
 const COLOR_HEX = { blue: '#3b7ae8', green: '#4fae6a', amber: '#c7893a', violet: '#7e5bb8' };
 
 // DOM-интерфейс: создание слизня, верхняя панель, настройки, нижнее меню, рывок, всплывающие числа.
-export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {}, onSlotBuy = () => {}, onEquip = () => {}, onSkin = () => {} }) {
+export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick = () => {}, onBiome = () => {}, onMonsters = () => {}, onDiary = () => {}, onSlotBuy = () => {}, onEquip = () => {} }) {
   const $ = (id) => document.getElementById(id);
   const fmt = (n) => Math.floor(n).toLocaleString('ru-RU');
 
@@ -185,41 +185,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   // ----- снаряжение: слизень на подиуме и инвентарь под ним -----
   // На самом слизне никаких ячеек нет — только надетые предметы. Коснулся части тела
   // (или чипа категории) — открылся инвентарь именно этой категории, там же прокачка.
-  // Скин сета переехал в инвентарь: там же, где снаряжение.
-  const skinListEl = $('invSkins');
-  const skinGemsEl = $('invSkinGems');
-  const skinNoteEl = $('invSkinNote');
-
-  skinListEl?.addEventListener('click', (e) => {
-    const card = e.target.closest('[data-skin]');
-    if (card) onSkin(card.dataset.skin);
-  });
-
-  function renderSkins(st) {
-    const owned = Array.isArray(st.skins) ? st.skins : [DEFAULT_SKIN];
-    const active = st.skin || DEFAULT_SKIN;
-    const gems = st.gems || 0;
-    if (skinGemsEl) skinGemsEl.textContent = fmt(gems);
-    skinListEl.innerHTML = SKIN_IDS.map((id) => {
-      const skin = SKINS[id];
-      const has = owned.includes(id);
-      const on = id === active;
-      const short = !has && gems < skin.price;
-      const act = on ? 'надет' : has ? 'надеть' : `${skin.price} ◆`;
-      return `<button class="skin-card${on ? ' on' : ''}${has ? '' : ' locked'}${short ? ' short' : ''}"`
-        + ` data-skin="${id}" aria-pressed="${on}" title="${skin.desc}">`
-        + `<span class="skin-sw skin-sw-${id}" aria-hidden="true"></span>`
-        + `<span class="skin-body"><b>${skin.title}</b><span>${skin.desc}</span></span>`
-        + `<span class="skin-act">${act}</span>`
-        + '</button>';
-    }).join('');
-    if (skinNoteEl) {
-      skinNoteEl.textContent = owned.length >= SKIN_IDS.length
-        ? 'Все скины собраны. Самоцветы капают за уровни слизня и за неделю дневной серии.'
-        : 'Самоцветы капают за уровни слизня и за неделю дневной серии.';
-    }
-  }
-
   // ----- биомы: выбор места охоты и монстров, на которых слизень идёт -----
   // Разметку строим один раз, дальше только правим классы и тексты: если пересобирать
   // карточки на каждом refresh, их фоновые картины перезагружаются и раздел мерцает.
@@ -678,7 +643,6 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
     if (activeTab === 'profile') renderStats(state, stats);
     // снаряжение: чипы, инвентарь и что надето на подиуме
-    if (activeTab === 'upgrades') renderSkins(state);
     if (activeTab === 'biomes') renderBiomes();
     if (activeTab === 'diary' && Object.keys(state.diary || {}).length !== diarySeen) renderDiary();
   }
@@ -752,5 +716,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, renderSkins, openMaterial };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, openMaterial };
 }

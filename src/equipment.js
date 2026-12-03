@@ -9,6 +9,7 @@ import { BIOMES, BIOME_IDS } from './biomes.js';
 import { MONSTERS } from './monsters.js';
 import { matKey, tierNumeral } from './materials.js';
 import { itemAffixes, affixMods } from './affixes.js';
+import { SKINS, SET_IDS, DEFAULT_SKIN, SET_PIECES, setTiers, skinTitle } from './skins.js';
 
 export const TIER_STEP = 5;   // уровней ячейки на тир
 export const SLOT_MAX = 20;   // 4 тира по 5 уровней
@@ -51,31 +52,31 @@ export const SLOTS = [
 SLOTS.push(
   {
     id: 'amulet', title: 'Амулет', stat: 'Здоровье', icon: '◈', relic: true,
-    item: 'Амулет слизи', art: '', itemDesc: 'Капля застывшего желе на жиле: держит тело в форме', rarity: 'grey',
+    item: 'Амулет слизи', art: 'items/amulet.png', itemDesc: 'Капля застывшего желе на жиле: держит тело в форме', rarity: 'grey',
     perLevel: '+12 HP', x: 8, y: 18, unlock: 5,
     goldBase: 60, growth: 1.5,
   },
   {
     id: 'ring', title: 'Кольцо', stat: 'Крит', icon: '◉', relic: true,
-    item: 'Кольцо капли', art: '', itemDesc: 'Тонкий ободок из застывшей глазури: подсказывает момент удара', rarity: 'yellow',
+    item: 'Кольцо капли', art: 'items/ring.png', itemDesc: 'Тонкий ободок из застывшей глазури: подсказывает момент удара', rarity: 'yellow',
     perLevel: '+0.8% шанс крита', x: 92, y: 18, unlock: 9,
     goldBase: 75, growth: 1.55,
   },
   {
     id: 'talisman', title: 'Талисман', stat: 'Урон', icon: '✦', relic: true,
-    item: 'Талисман охоты', art: '', itemDesc: 'Зуб первого монстра, оправленный в карамель', rarity: 'pink',
+    item: 'Талисман охоты', art: 'items/talisman.png', itemDesc: 'Зуб первого монстра, оправленный в карамель', rarity: 'pink',
     perLevel: '+3 урона', x: 4, y: 50, unlock: 13,
     goldBase: 90, growth: 1.55,
   },
   {
     id: 'totem', title: 'Тотем', stat: 'Броня', icon: '⛨', relic: true,
-    item: 'Тотем болот', art: '', itemDesc: 'Спрессованный торф с прожилками слизи: гасит удар', rarity: 'green',
+    item: 'Тотем болот', art: 'items/totem.png', itemDesc: 'Спрессованный торф с прожилками слизи: гасит удар', rarity: 'green',
     perLevel: '+2% брони', x: 96, y: 50, unlock: 17,
     goldBase: 105, growth: 1.5,
   },
   {
     id: 'shard', title: 'Осколок', stat: 'Скорость', icon: '❖', relic: true,
-    item: 'Осколок разлома', art: '', itemDesc: 'Кусок остывшей породы, который всё ещё дрожит', rarity: 'blue',
+    item: 'Осколок разлома', art: 'items/shard.png', itemDesc: 'Кусок остывшей породы, который всё ещё дрожит', rarity: 'blue',
     perLevel: '+0.18 скорости', x: 50, y: 92, unlock: 21,
     goldBase: 120, growth: 1.5,
   },
@@ -187,20 +188,6 @@ export const BAG_COLS = 5;
 export const BAG_ROWS = 5;
 export const BAG_PAGE = BAG_COLS * BAG_ROWS;   // 25 ячеек на страницу
 
-export function bagItems(state) {
-  const out = [];
-  if (!state) return out;
-  for (const slot of SLOTS) {
-    if ((((state.slots || {})[slot.id]) || 0) < 1) continue;   // ячейка не выкована — предмета нет
-    const on = state.equipped ? state.equipped[slot.id] : null;
-    for (const item of slotItems(slot)) {
-      if (on && item.id === on) continue;                      // этот предмет на слизне
-      out.push({ slotId: slot.id, slot, item });
-    }
-  }
-  return out;
-}
-
 // Страница сумки: ровно 25 мест — предметы + пустые ячейки (их рисует интерфейс).
 export function bagPageItems(state, page = 0) {
   const all = bagItems(state);
@@ -216,13 +203,20 @@ export function isEquipped(state, slotId) {
   return !!state.equipped[slotId];
 }
 
-// Предмет ячейки вместе с его аффиксами — для карточек интерфейса.
+// Предмет вместе с его аффиксами — для карточек интерфейса.
+export function itemRoll(slotId, itemId) {
+  const item = getItem(slotId, itemId);
+  if (!item) return null;
+  return { item, roll: itemAffixes(slotId, item.id, item.rarity) };
+}
+
+// Первый (базовый) предмет ячейки с аффиксами — короткий путь для старых мест
 export function slotItemRoll(slotId) {
   const slot = getSlot(slotId);
   if (!slot) return null;
   const item = slotItems(slot)[0] || null;
   if (!item) return null;
-  return { item, roll: itemAffixes(slotId, item.id, item.rarity) };
+  return itemRoll(slotId, item.id);
 }
 
 // Хватает ли золота и материалов на следующий уровень
@@ -247,19 +241,160 @@ export function itemSkin(slot) {
   return `./${slot.art.replace(/\.png$/, '-skin.png')}`;
 }
 
-// Предметы ячейки. Пока у каждой ячейки один предмет, но список уже настоящий:
-// дальше в него добавятся другие шапки/ядра/пояса, и инвентарь покажет их без переделок.
+// ---------- Наборы на предметах ----------
+// У каждой ячейки по предмету на каждый нарисованный набор: шоколадная шапка, неоновая шапка
+// и так далее. Базовый набор сохраняет старые id и картинки (cap, items/cap.png), поэтому
+// сейвы прошлых версий читаются как есть, а варианты живут рядом: cap-neon, items/cap-neon.png.
+const ITEM_CACHE = new Map();
+
+// Картинки, которые ещё не нарисованы (генерация идёт партиями по десять).
+// Пока своего PNG нет, предмет показывает значок ячейки — так же, как раньше реликвии,
+// только вместо битой картинки. Как только арт нарисован, id убирается отсюда.
+export const ART_PENDING = new Set(['shard-neon']);
+
 export function slotItems(slot) {
   if (!slot) return [];
   if (Array.isArray(slot.items) && slot.items.length) return slot.items;
-  return [{
-    id: slot.id,
-    title: slot.item,
-    desc: slot.itemDesc,
-    art: slot.art,
-    icon: slot.icon,
-    rarity: slot.rarity,
-  }];
+  if (ITEM_CACHE.has(slot.id)) return ITEM_CACHE.get(slot.id);
+  const list = SET_IDS.map((set) => {
+    const base = set === DEFAULT_SKIN;
+    const id = base ? slot.id : `${slot.id}-${set}`;
+    const art = slot.art && !ART_PENDING.has(id)
+      ? (base ? slot.art : slot.art.replace(/\.png$/, `-${set}.png`))
+      : '';
+    return {
+      id,
+      set,
+      title: slot.item,
+      desc: slot.itemDesc,
+      art,
+      icon: slot.icon,
+      // у базового предмета класс задан руками, у вариантов считается из id — так у
+      // одного и того же слота разные наборы выпадают разными классами редкости
+      rarity: base ? slot.rarity : null,
+    };
+  });
+  ITEM_CACHE.set(slot.id, list);
+  return list;
+}
+
+// Все предметы игры — для дропа, сумки и проверок
+export function allItems() {
+  const out = [];
+  for (const slot of SLOTS) for (const item of slotItems(slot)) out.push({ slot, item });
+  return out;
+}
+
+export function itemById(itemId) {
+  if (typeof itemId !== 'string') return null;
+  for (const slot of SLOTS) {
+    const item = slotItems(slot).find((it) => it.id === itemId);
+    if (item) return item;
+  }
+  return null;
+}
+
+// Ячейка, к которой относится предмет
+export function slotOfItem(itemId) {
+  for (const slot of SLOTS) if (slotItems(slot).some((it) => it.id === itemId)) return slot;
+  return null;
+}
+
+// Набор предмета и его подпись
+export const itemSet = (item) => (item && SKINS[item.set] ? item.set : DEFAULT_SKIN);
+export const itemSetTitle = (item) => skinTitle(itemSet(item));
+
+// Владеет ли игрок предметом: выковал ячейку или подобрал с монстра
+export function isOwned(state, itemId) {
+  if (!state || !Array.isArray(state.owned)) return false;
+  return state.owned.includes(itemId);
+}
+
+// Все выпавшие, но не надетые предметы
+export function bagItems(state) {
+  const out = [];
+  if (!state) return [];
+  for (const slot of SLOTS) {
+    const on = state.equipped ? state.equipped[slot.id] : null;
+    for (const item of slotItems(slot)) {
+      if (!isOwned(state, item.id)) continue;
+      if (on && item.id === on) continue;                    // этот предмет на слизне
+      out.push({ slotId: slot.id, slot, item });
+    }
+  }
+  return out;
+}
+
+// Предметы, которых у игрока ещё нет, — из них выбирается добыча
+export function missingItems(state, { forgedOnly = true } = {}) {
+  const out = [];
+  for (const slot of SLOTS) {
+    if (forgedOnly && ((((state && state.slots) || {})[slot.id]) || 0) < 1) continue;
+    for (const item of slotItems(slot)) if (!isOwned(state, item.id)) out.push({ slot, item });
+  }
+  return out;
+}
+
+// ---------- Бонус набора ----------
+// Считаем, сколько вещей каждого набора надето (из десяти возможных), и складываем
+// ступени: 3 / 5 / 8 / 10 частей дают всё больший бонус.
+export function setPieces(state) {
+  const out = {};
+  if (!state) return out;
+  for (const slot of SLOTS) {
+    const item = equippedItem(state, slot.id);
+    if (!item) continue;
+    const set = itemSet(item);
+    out[set] = (out[set] || 0) + 1;
+  }
+  return out;
+}
+
+export function setProgress(state, setId) {
+  const count = setPieces(state)[setId] || 0;
+  const tiers = setTiers(setId);
+  return {
+    count,
+    pieces: SET_PIECES,
+    tiers,
+    reached: tiers.filter((t) => count >= t.need),
+    next: tiers.find((t) => count < t.need) || null,
+  };
+}
+
+// Суммарные бонусы всех наборов — входят в характеристики рядом с аффиксами
+export function setStats(state) {
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, armor: 0, crit: 0 };
+  const pieces = setPieces(state);
+  for (const [setId, count] of Object.entries(pieces)) {
+    for (const tier of setTiers(setId)) {
+      if (count < tier.need) continue;
+      for (const [k, v] of Object.entries(tier.mods || {})) {
+        if (k === 'armor' || k === 'crit') out[k] += v;
+        else out[k] *= v;
+      }
+    }
+  }
+  return out;
+}
+
+// Какой набор «главный» — его палитру и надевает слизень. При равенстве остаётся базовый.
+export function dominantSet(state) {
+  const pieces = setPieces(state);
+  let best = DEFAULT_SKIN;
+  let bestN = pieces[DEFAULT_SKIN] || 0;
+  for (const [setId, count] of Object.entries(pieces)) {
+    if (count > bestN) { best = setId; bestN = count; }
+  }
+  return best;
+}
+
+// Строки бонуса набора для карточки: что уже работает и что даст следующая ступень
+export function setLines(state, setId) {
+  const p = setProgress(state, setId);
+  const lines = p.reached.map((t) => ({ need: t.need, text: t.text, on: true }));
+  if (p.next) lines.push({ need: p.next.need, text: p.next.text, on: false });
+  return { ...p, lines };
 }
 
 export function getItem(slotId, itemId) {

@@ -1,10 +1,13 @@
 // Прогресс игры: персонаж, уровни, золото, улучшения, сохранение и офлайн-доход.
 
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
-import { SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats } from './equipment.js';
+import {
+  SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats,
+  itemById, isOwned, setStats, allItems, missingItems,
+} from './equipment.js';
 import { migrateMaterials } from './materials.js';
 import { RARITY_IDS } from './rarity.js';
-import { SKINS, SKIN_IDS, DEFAULT_SKIN, isSkin, skinPrice } from './skins.js';
+import { SKIN_IDS, DEFAULT_SKIN } from './skins.js';
 
 export const SAVE_KEY = 'slime3d-idle-save-v1';
 export const MAX_OFFLINE_SEC = 4 * 3600; // офлайн-доход считается максимум за 4 часа
@@ -91,8 +94,7 @@ export function newState(character = null) {
     sinceBoss: 0,     // сколько монстров убито с прошлого босса
     bossKills: 0,     // сколько боссов повержено
     gems: 0,          // самоцветы: за них покупаются скины сета
-    skins: [DEFAULT_SKIN], // купленные скины (базовый есть всегда)
-    skin: DEFAULT_SKIN,    // какой скин надет
+    owned: [],        // собранные предметы: id предметов, надевать можно только свои
   };
 }
 
@@ -166,20 +168,21 @@ export function derive(s) {
   const wpn = WEAPONS[s.character.weapon] || WEAPONS.sword;
   const eq = slotStats(s.slots); // снаряжение: ячейки на фигуре слизня
   const aff = affixStats(s);     // аффиксы надетых предметов: множители и добавки
+  const setb = setStats(s);      // бонусы наборов: чем больше частей одного скина, тем сильнее
   return {
-    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg,
+    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg * setb.dmg,
     attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
     range: wpn.range + L.range * 0.4,
     style: wpn.style,
     critMult: 2 + L.critDmg * 0.25,
     dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
-    armor: Math.min(0.6, L.armor * 0.04 + eq.armor + aff.armor),
+    armor: Math.min(0.6, L.armor * 0.04 + eq.armor + aff.armor + setb.armor),
     magnet: 7 + L.magnet * 1.5,
-    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed * aff.speed,
-    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax,
+    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed * aff.speed * setb.speed,
+    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax * setb.hpMax,
     regen: 0.015 + L.regen * 0.005,
-    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit + aff.crit,
-    goldMult: (1 + L.gold * 0.2) * aff.gold,
+    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit + aff.crit + setb.crit,
+    goldMult: (1 + L.gold * 0.2) * aff.gold * setb.gold,
   };
 }
 
@@ -198,11 +201,15 @@ export function buySlot(state, id) {
   state.gold -= cost.gold;
   for (const r of cost.mats) state.materials[r.key || r.id] -= r.need;
   state.slots[id] = level + 1;
-  // первый уровень — предмет появился: сразу надеваем, чтобы его было видно на слизне
+  // первый уровень — предмет появился: попадает в коллекцию и сразу надевается,
+  // чтобы его было видно на слизне
   if (level === 0) {
     state.equipped = state.equipped || {};
     const first = slotItems(slot)[0];
-    if (first) state.equipped[id] = first.id;
+    if (first) {
+      grantItem(state, first.id);
+      state.equipped[id] = first.id;
+    }
   }
   return true;
 }
@@ -221,33 +228,30 @@ export function equipItem(state, slotId, itemId) {
     return true;
   }
   if (!getItem(slotId, itemId)) return false;
+  if (!isOwned(state, itemId)) return false;        // чужой предмет надеть нельзя
   state.equipped[slotId] = itemId;
   return true;
 }
 
-// ---------- скины сета ----------
-// Скин покупается один раз и дальше просто переключается в инвентаре.
-export const skinOwned = (state, id) => !!state && Array.isArray(state.skins) && state.skins.includes(id);
-
-export function buySkin(state, id) {
-  if (!state || !isSkin(id)) return false;
-  state.skins = Array.isArray(state.skins) ? state.skins : [DEFAULT_SKIN];
-  if (state.skins.includes(id)) return false;      // уже куплен
-  const price = skinPrice(id);
-  if (price <= 0) return false;                    // бесплатный (базовый) не покупают
-  if ((state.gems || 0) < price) return false;
-  state.gems -= price;
-  state.skins.push(id);
-  state.skins = SKIN_IDS.filter((s) => state.skins.includes(s));
-  state.skin = id;                                 // купил — сразу надел, чтобы было видно
+// ---------- коллекция предметов ----------
+// Скины больше не покупаются: набор приходит вместе с предметом. Предмет либо выкован
+// вместе с ячейкой, либо выпал с монстра — и лежит в сумке, пока его не наденут.
+export function grantItem(state, itemId) {
+  if (!state || !itemById(itemId)) return false;
+  state.owned = Array.isArray(state.owned) ? state.owned : [];
+  if (state.owned.includes(itemId)) return false;   // дубли не нужны: аффиксы у предмета постоянные
+  state.owned.push(itemId);
   return true;
 }
 
-// Надеть купленный скин (некупленный — false)
-export function setSkin(state, id) {
-  if (!state || !isSkin(id) || !skinOwned(state, id)) return false;
-  state.skin = id;
-  return true;
+// Выбрать добычу: случайный предмет, которого у игрока ещё нет.
+// rnd — подставляемый генератор, чтобы проверки были детерминированными.
+export function rollDrop(state, rnd = Math.random, { forgedOnly = true } = {}) {
+  const pool = missingItems(state, { forgedOnly });
+  if (!pool.length) return null;
+  const pick = pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
+  grantItem(state, pick.item.id);
+  return pick;
 }
 
 export function buy(state, id) {
@@ -325,8 +329,7 @@ export function sanitizeState(data) {
     sinceBoss: Math.floor(num(data.sinceBoss, 0, 0, BOSS_EVERY)),
     bossKills: Math.floor(num(data.bossKills, 0, 0, 1e6)),
     gems: Math.floor(num(data.gems, 0, 0, 1e9)),
-    skins: [],
-    skin: DEFAULT_SKIN,
+    owned: [],
   };
   // победы по классам редкости: только известные id
   st.rarityKills = {};
@@ -347,12 +350,19 @@ export function sanitizeState(data) {
   st.monsters = picked.length
     ? Array.from(new Set(picked)).slice(-monsterSlots(st))
     : allowed.slice(0, MONSTER_SLOTS);
-  // скины: только известные id, базовый есть всегда; надет только купленный
-  const owned = new Set([DEFAULT_SKIN]);
-  for (const id of (Array.isArray(data.skins) ? data.skins : [])) if (isSkin(id)) owned.add(id);
-  st.skins = SKIN_IDS.filter((id) => owned.has(id));
-  st.skin = isSkin(data.skin) && st.skins.includes(data.skin) ? data.skin : DEFAULT_SKIN;
   const eq = data.equipped && typeof data.equipped === 'object' ? data.equipped : {};
+  // Коллекция: всё, что лежало в сейве, плюс базовый предмет каждой выкованной ячейки
+  // (так старые сейвы не теряют ни одной вещи), плюс то, что было надето.
+  const ownedSet = new Set();
+  for (const id of SLOT_IDS) {
+    if (st.slots[id] < 1) continue;
+    const first = slotItems(getSlot(id))[0];
+    if (first) ownedSet.add(first.id);
+    const on = eq[id];
+    if (typeof on === 'string' && itemById(on)) ownedSet.add(on);
+  }
+  for (const id of (Array.isArray(data.owned) ? data.owned : [])) if (itemById(id)) ownedSet.add(id);
+  st.owned = allItems().map(({ item }) => item.id).filter((id) => ownedSet.has(id));
   for (const id of SLOT_IDS) {
     const first = slotItems(getSlot(id))[0];
     const wanted = eq[id];

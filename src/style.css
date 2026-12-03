@@ -2639,8 +2639,8 @@ html, body {
 .inv-next, .inv-lock, .inv-note { margin: 6px 0 0; font-size: 12px; color: var(--ink); }
 .inv-lock { color: var(--danger); }
 
-/* скины сета: компактная полоса внизу, пока предмет не выбран */
-.inv-skins {
+/* наборы: компактная полоса внизу, пока предмет не выбран */
+.inv-sets {
   display: flex;
   flex-direction: column;
   gap: 4px;
@@ -2652,7 +2652,7 @@ html, body {
   overflow: hidden;
   transition: opacity 0.18s ease, transform 0.18s ease;
 }
-.inv.picked .inv-skins {
+.inv.picked .inv-sets {
   opacity: 0;
   transform: translateY(12px);
   pointer-events: none;
@@ -2661,13 +2661,13 @@ html, body {
   border: 0;
   max-height: 0;
 }
-.inv-skins .eq-skins-list {
+.inv-set-list {
   display: flex;
-  gap: 6px;
-  overflow-x: auto;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
   padding-bottom: 2px;
 }
-.inv-skins .skin-card { min-width: 132px; }
 
 .eq-tab-inv { margin-left: auto; }
 
@@ -2842,3 +2842,26 @@ html, body {
 .bag-card { max-height: 30vh; overflow: auto; }
 .bag-bar { display: flex; }
 .bag-bar .inv-btn { border-image-source: url("./ui/kit/btn_secondary.png"); }
+
+/* строка набора: сватч скина, прогресс и что даёт следующая ступень */
+.set-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 2px;
+  font-size: 11.5px;
+  color: var(--ink);
+}
+.set-row + .set-row { border-top: 1px solid color-mix(in srgb, var(--wood) 22%, transparent); }
+.set-row .set-body { display: flex; flex-direction: column; line-height: 1.25; min-width: 0; }
+.set-row .set-body b { font-size: 12px; }
+.set-row .set-body span { font-size: 10.5px; color: var(--wood); }
+.set-row .set-count {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--bronze-deep);
+  white-space: nowrap;
+}
+.set-row.full .set-count { color: var(--gold); }
+.set-row .skin-sw { width: 26px; height: 26px; flex: 0 0 26px; }

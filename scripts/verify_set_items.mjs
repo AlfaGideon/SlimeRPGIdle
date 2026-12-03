@@ -464,7 +464,9 @@ check('каждый скин сета собирается и перекраши
   S.setSlimeItems(sl, {});
   // игра и подиум передают скин вместе с нагрузкой
   const game = fs.readFileSync(new URL('../src/game.js', import.meta.url), 'utf8');
-  assert.ok(/theme: skin/.test(game) && /this\.state\.skin/.test(game), 'игра надевает выбранный скин');
+  // скин теперь не покупка, а самый многочисленный набор из надетого
+  assert.ok(/theme: skin/.test(game) && /dominantSet\(this\.state\)/.test(game),
+    'игра надевает набор по надетым предметам');
   const podium = fs.readFileSync(new URL('../src/podium.js', import.meta.url), 'utf8');
   assert.ok(/theme: loadout\.skin/.test(podium), 'подиум надевает выбранный скин');
 });
