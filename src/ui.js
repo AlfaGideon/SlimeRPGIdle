@@ -1,4 +1,4 @@
-import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters } from './state.js';
+import { UPGRADES, UPGRADE_GROUPS, CLASSES, WEAPONS, EYES, upgradeCost, xpNeeded, monsterSlots, monsterXpNeeded, monsterHpScale, killsToBoss, BOSS_EVERY, toggleMonster, chosenInBiome, selectedMonsters, explainStats } from './state.js';
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import { MONSTERS, MATERIALS } from './monsters.js';
 import { PALETTE } from './looks.js';
@@ -532,6 +532,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
   });
   // профиль — не <button>, поэтому Enter и пробел обрабатываем сами
   profileBtn.addEventListener('keydown', (e) => {
+    if (e.target.closest('#statsBtn')) return;   // Enter на кнопке характеристик — не «профиль»
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       e.stopPropagation();
@@ -609,6 +610,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     $('hpFill').style.width = `${Math.max(0, (hp / stats.hpMax) * 100)}%`;
     $('xpFill').style.width = `${Math.min(100, (state.xp / xpNeeded(state.level)) * 100)}%`;
     $('gold').textContent = fmt(state.gold);
+    if (statsOpen) renderStats();
     const gemsEl = $('gems');
     if (gemsEl) gemsEl.textContent = fmt(state.gems || 0);
 
@@ -707,6 +709,109 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
 
   // Значок тоста: удача и предупреждение — два медальона из кита. Обычные сообщения
   // идут без значка, иначе галочка мозолит глаз на каждой мелочи.
+  // ---------- панель характеристик ----------
+  // Кнопка под профилем открывает список: значение, рядом «?» — и словами, из каких
+  // слоёв это сложилось (плоские прибавки, адаптивные множители, проценты, набор,
+  // затухание). Формул на экране нет: только слои, чтобы понять, что усиливать.
+  const statsBtn = $('statsBtn');
+  const statsPanel = $('statsPanel');
+  const statsList = $('statsList');
+  const statsClose = $('statsClose');
+  let statsOpen = false;
+  let statsSig = '';
+  const whyOpen = new Set();   // какие строки раскрыты по «?»
+
+  const STAT_GROUPS = {
+    attack: 'Атака', defense: 'Защита', mobility: 'Движение', economy: 'Добыча',
+  };
+
+  function fmtStat(row) {
+    const v = row.value;
+    if (row.fmt === 'pct') return `${Math.round(v * 100)}%`;
+    if (row.fmt === 'x') return `×${v.toFixed(2)}`;
+    if (row.fmt === 'sec') return `${v.toFixed(2).replace('.', ',')} с`;
+    if (v >= 100) return String(Math.round(v));
+    return v.toFixed(1).replace('.', ',');
+  }
+
+  function renderStats() {
+    if (!statsList || !cur.state) return;
+    const rows = explainStats(cur.state);
+    const sig = rows.map((r) => `${r.key}:${r.value.toFixed(3)}:${r.layers.length}`).join('|')
+      + `#${[...whyOpen].join(',')}`;
+    if (sig === statsSig) return;
+    statsSig = sig;
+
+    const byGroup = new Map();
+    for (const row of rows) {
+      if (!byGroup.has(row.group)) byGroup.set(row.group, []);
+      byGroup.get(row.group).push(row);
+    }
+
+    statsList.innerHTML = [...byGroup].map(([group, list]) => `
+      <div class="stat-group">
+        <div class="stat-group-title">${STAT_GROUPS[group] || group}</div>
+        ${list.map((row) => {
+    const open = whyOpen.has(row.key);
+    return `
+          <div class="stat-row${open ? ' open' : ''}" data-stat="${row.key}">
+            <span class="stat-name">${row.title}</span>
+            <b class="stat-val">${fmtStat(row)}</b>
+            <button class="stat-q" data-why="${row.key}" aria-expanded="${open}"
+                    aria-label="Из чего складывается: ${row.title}">
+              <img src="./ui/kit/icon_help.png" alt="" />
+            </button>
+            <div class="stat-why"${open ? '' : ' hidden'}>
+              <p class="stat-why-main">${row.why}</p>
+              <ul class="stat-layers">
+                ${row.layers.map((l) => `<li><i>${l.kind}</i><span>${l.text}</span></li>`).join('')}
+              </ul>
+            </div>
+          </div>`;
+  }).join('')}
+      </div>`).join('');
+  }
+
+  function setStatsOpen(on) {
+    statsOpen = on;
+    if (!statsPanel || !statsBtn) return;
+    statsPanel.classList.toggle('hidden', !on);
+    statsBtn.setAttribute('aria-expanded', String(on));
+    if (on) {
+      statsSig = '';
+      renderStats();
+    } else {
+      whyOpen.clear();
+    }
+  }
+
+  if (statsBtn) {
+    statsBtn.addEventListener('click', (e) => {
+      e.stopPropagation();   // кнопка живёт внутри профиля: не открывать профиль
+      setStatsOpen(!statsOpen);
+    });
+  }
+  if (statsClose) statsClose.addEventListener('click', () => setStatsOpen(false));
+  if (statsList) {
+    statsList.addEventListener('click', (e) => {
+      const q = e.target.closest('[data-why]');
+      if (!q) return;
+      e.stopPropagation();
+      const key = q.dataset.why;
+      if (whyOpen.has(key)) whyOpen.delete(key); else whyOpen.add(key);
+      statsSig = '';
+      renderStats();
+    });
+  }
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && statsOpen) setStatsOpen(false);
+  });
+  document.addEventListener('click', (e) => {
+    if (!statsOpen) return;
+    if (e.target.closest('#statsPanel') || e.target.closest('#statsBtn')) return;
+    setStatsOpen(false);
+  });
+
   const TOAST_ICON = { ok: './ui/kit/toast_ok.png', warn: './ui/kit/toast_warn.png' };
   const escText = (v) => String(v).replace(/[&<>"']/g, (c) => ({
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -728,5 +833,5 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     dashBtn.style.setProperty('--p', String(p));
   }
 
-  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, openMaterial };
+  return { refresh, popup, updatePopups, toast, syncSettings, showCreate, showDeath, setDeathLeft, setDashProgress, renderBiomes, renderDiary, setTab, openMaterial, setStatsOpen };
 }

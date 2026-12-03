@@ -163,30 +163,163 @@ export function monsterXpNeeded(lvl) {
   return Math.floor(10 * Math.pow(Math.max(1, lvl), 1.55));
 }
 
-// Все боевые характеристики считаются из уровней, класса и оружия.
-export function derive(s) {
-  const L = s.levels;
+// Слои характеристик: база → прокачка → снаряжение (плоско) → класс и оружие
+// (адаптивно) → аффиксы вещей (проценты) → бонусы наборов (множители) → затухание.
+// Порядок слоёв — не украшение: плоские прибавки складываются ДО процентов, иначе
+// предмет с процентом усиливал бы и прокачку тоже.
+//
+// Затухание (мягкий потолок) включается только выше порога. До него цифры те же,
+// что были, поэтому ранняя игра не меняется, а в поздней шанс крита не упирается
+// в сотню процентов, а скорость не разгоняется до бесконечности.
+export const SOFT_CAPS = {
+  crit: { from: 0.5, weight: 0.5, max: 0.75 },
+  speed: { from: 14, weight: 0.6, max: 20 },
+};
+
+function softCap(raw, cap) {
+  if (raw <= cap.from) return raw;
+  return Math.min(cap.max, cap.from + (raw - cap.from) * cap.weight);
+}
+
+const K = {
+  base: 'база',
+  level: 'прокачка',
+  gear: 'снаряжение',
+  cls: 'класс',
+  weapon: 'оружие',
+  affix: 'аффиксы',
+  set: 'набор',
+  cap: 'затухание',
+};
+
+// Значение и его слои считаются в одном месте: панель характеристик не может
+// разойтись с боевой математикой, потому что берёт те же числа.
+export function statLayers(s) {
+  const L = s.levels || {};
   const cls = CLASSES[s.character.cls] || CLASSES.guard;
   const wpn = WEAPONS[s.character.weapon] || WEAPONS.sword;
   const eq = slotStats(s.slots); // снаряжение: ячейки на фигуре слизня
   const aff = affixStats(s);     // аффиксы надетых предметов: множители и добавки
   const setb = setStats(s);      // бонусы наборов: чем больше частей одного скина, тем сильнее
+
+  const rawCrit = 0.1 + cls.crit + (L.crit || 0) * 0.03 + eq.crit + aff.crit + setb.crit;
+  const crit = softCap(rawCrit, SOFT_CAPS.crit);
+  const rawSpeed = (6 + (L.speed || 0) * 0.6 + eq.speed) * cls.speed * aff.speed * setb.speed;
+  const speed = softCap(rawSpeed, SOFT_CAPS.speed);
+  const rawArmor = (L.armor || 0) * 0.04 + eq.armor + aff.armor + setb.armor;
+  const armor = Math.min(0.6, rawArmor);
+
+  // Нижние пределы (пол по темпу и по перезарядке рывка) — тоже «затухание»:
+  // слой показываем только когда он реально сработал, иначе список врёт.
+  const rawInterval = wpn.interval * Math.pow(0.92, L.rate || 0);
+  const rawDash = 4 - (L.dash || 0) * 0.4;
+
   return {
-    dmg: (10 + L.dmg * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg * setb.dmg,
-    attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
-    range: wpn.range + L.range * 0.4,
-    style: wpn.style,
-    // урон крита: прокачка даёт плоскую прибавку, аффиксы — множитель поверх неё
-    critMult: (2 + L.critDmg * 0.25) * (aff.critDmg || 1) * (setb.critDmg || 1),
-    dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
-    armor: Math.min(0.6, L.armor * 0.04 + eq.armor + aff.armor + setb.armor),
-    magnet: 7 + L.magnet * 1.5,
-    speed: (6 + L.speed * 0.6 + eq.speed) * cls.speed * aff.speed * setb.speed,
-    hpMax: (100 + L.hp * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax * setb.hpMax,
-    regen: 0.015 + L.regen * 0.005,
-    crit: 0.1 + cls.crit + L.crit * 0.03 + eq.crit + aff.crit + setb.crit,
-    goldMult: (1 + L.gold * 0.2) * aff.gold * setb.gold,
+    dmg: {
+      v: (10 + (L.dmg || 0) * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg * setb.dmg,
+      layers: [K.base, K.level, K.gear, K.cls, K.weapon, K.affix, K.set],
+    },
+    attackInterval: {
+      v: Math.max(0.25, rawInterval),
+      layers: rawInterval < 0.25 ? [K.base, K.weapon, K.level, K.cap] : [K.base, K.weapon, K.level],
+    },
+    range: { v: wpn.range + (L.range || 0) * 0.4, layers: [K.weapon, K.level] },
+    style: { v: wpn.style, layers: [K.weapon] },
+    critMult: {
+      v: (2 + (L.critDmg || 0) * 0.25) * (aff.critDmg || 1) * (setb.critDmg || 1),
+      layers: [K.base, K.level, K.affix, K.set],
+    },
+    dashCooldown: {
+      v: Math.max(1.5, rawDash),
+      layers: rawDash < 1.5 ? [K.base, K.level, K.cap] : [K.base, K.level],
+    },
+    armor: {
+      v: armor,
+      layers: rawArmor > 0.6 ? [K.level, K.gear, K.affix, K.set, K.cap] : [K.level, K.gear, K.affix, K.set],
+    },
+    magnet: { v: 7 + (L.magnet || 0) * 1.5, layers: [K.base, K.level] },
+    speed: {
+      v: speed,
+      layers: rawSpeed > SOFT_CAPS.speed.from
+        ? [K.base, K.level, K.gear, K.cls, K.affix, K.set, K.cap]
+        : [K.base, K.level, K.gear, K.cls, K.affix, K.set],
+    },
+    hpMax: {
+      v: (100 + (L.hp || 0) * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax * setb.hpMax,
+      layers: [K.base, K.level, K.gear, K.cls, K.affix, K.set],
+    },
+    regen: { v: 0.015 + (L.regen || 0) * 0.005, layers: [K.base, K.level] },
+    crit: {
+      v: crit,
+      layers: rawCrit > SOFT_CAPS.crit.from
+        ? [K.base, K.cls, K.level, K.gear, K.affix, K.set, K.cap]
+        : [K.base, K.cls, K.level, K.gear, K.affix, K.set],
+    },
+    goldMult: {
+      v: (1 + (L.gold || 0) * 0.2) * aff.gold * setb.gold,
+      layers: [K.base, K.level, K.affix, K.set],
+    },
   };
+}
+
+// Все боевые характеристики считаются из уровней, класса и оружия.
+export function derive(s) {
+  const out = {};
+  for (const [key, st] of Object.entries(statLayers(s))) out[key] = st.v;
+  return out;
+}
+
+// Слои своими словами: без формул и цифр, но с пониманием, из чего складывается
+// характеристика. Названия слоёв совпадают с K выше — панель берёт их оттуда же.
+const LAYER_WHY = {
+  'база': 'ровный пол: с чем слизень начинает',
+  'прокачка': 'очки улучшений, плоская прибавка',
+  'снаряжение': 'надетые вещи, плоская прибавка',
+  'класс': 'порода слизня, адаптивный множитель',
+  'оружие': 'тип оружия, свой множитель',
+  'аффиксы': 'проценты с вещей, умножают итог',
+  'набор': 'множители за части одного скина',
+  'затухание': 'мягкий потолок: прибавки слабеют',
+};
+
+const STAT_INFO = [
+  { key: 'dmg', title: 'Урон', group: 'attack', fmt: 'num',
+    why: 'Сколько урона проходит за один удар.' },
+  { key: 'attackInterval', title: 'Темп ударов', group: 'attack', fmt: 'sec',
+    why: 'Как часто слизень бьёт: меньше — быстрее.' },
+  { key: 'crit', title: 'Шанс крита', group: 'attack', fmt: 'pct',
+    why: 'Как часто удар становится критическим. У высоких значений прибавки слабеют.' },
+  { key: 'critMult', title: 'Сила крита', group: 'attack', fmt: 'x',
+    why: 'Во сколько раз критический удар сильнее обычного.' },
+  { key: 'range', title: 'Дальность', group: 'attack', fmt: 'num',
+    why: 'Насколько далеко достаёт атака.' },
+  { key: 'hpMax', title: 'Здоровье', group: 'defense', fmt: 'num',
+    why: 'Запас прочности, который держит слизня в бою.' },
+  { key: 'armor', title: 'Броня', group: 'defense', fmt: 'pct',
+    why: 'Доля урона, которую слизень не получает. У высоких значений прибавки слабеют.' },
+  { key: 'regen', title: 'Регенерация', group: 'defense', fmt: 'pct',
+    why: 'Как быстро здоровье возвращается само, долей в секунду.' },
+  { key: 'speed', title: 'Скорость', group: 'mobility', fmt: 'num',
+    why: 'Скорость передвижения по арене. У высоких значений прибавки слабеют.' },
+  { key: 'dashCooldown', title: 'Перезарядка рывка', group: 'mobility', fmt: 'sec',
+    why: 'Сколько ждать, пока рывок снова станет доступен.' },
+  { key: 'magnet', title: 'Притяжение', group: 'economy', fmt: 'num',
+    why: 'Радиус, с которого монеты сами летят к слизню.' },
+  { key: 'goldMult', title: 'Золото', group: 'economy', fmt: 'x',
+    why: 'Во сколько раз больше золота падает с каждой монеты.' },
+];
+
+// Полное описание характеристик для панели: значение, словами — из чего сложилось.
+export function explainStats(s) {
+  const st = statLayers(s);
+  return STAT_INFO.map((info) => ({
+    ...info,
+    value: st[info.key] ? st[info.key].v : 0,
+    layers: (st[info.key] ? st[info.key].layers : []).map((k) => ({
+      kind: k,
+      text: LAYER_WHY[k] || '',
+    })),
+  }));
 }
 
 // Прокачка ячейки снаряжения: платим золотом и материалами по тиру
