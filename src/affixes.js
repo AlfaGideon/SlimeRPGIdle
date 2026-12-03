@@ -71,23 +71,49 @@ export function affixCount(rar) {
 // выводятся класс и сила аффиксов. Поэтому две «шоколадные глазури» — разные вещи:
 // одна с +1.8% урона, другая с +1.1% и минусом к здоровью.
 //
-// Диапазоны силы по классу (в процентах): серому аффиксы не положены, зелёный — 1–2%,
-// жёлтый — 2–3%, синий — 3–4.5%, розовый — 4.5–6%, красный — 6–8%.
-export const AFFIX_BANDS = {
-  grey: [0, 0],
-  green: [1, 2],
-  yellow: [2, 3],
-  blue: [3, 4.5],
-  pink: [4.5, 6],
-  red: [6, 8],
+// Диапазон силы — свой у КАЖДОГО параметра: 1.7% урона и 1.7% крита весят по-разному,
+// поэтому один общий диапазон на класс давал бы бессмысленные «+1.4% крита».
+// Значения — проценты на ЗЕЛЁНОМ классе; дальше класс умножается на RARITY_GROWTH.
+export const AFFIX_BASE = {
+  dmg: [1.0, 2.0],     // урон — самая весомая прибавка, полоса широкая
+  hpMax: [1.2, 2.4],   // здоровье чуть щедрее урона: оно не даёт темпа
+  speed: [0.8, 1.6],   // скорость ускоряет всё сразу, поэтому скромнее
+  gold: [1.0, 2.2],    // золото — экономика, не бой
+  armor: [0.5, 1.0],   // броня складывается с плоской прибавкой ячейки и упирается в потолок
+  crit: [0.3, 0.6],    // крит решает исход боя — ему достаётся меньше всех
 };
+
+// Ступени классов: во сколько раз верхняя граница выше зелёной.
+// Диапазоны стыкуются — следующий класс начинается там, где кончился предыдущий,
+// поэтому «хороший зелёный» не перебивает «плохой жёлтый».
+export const RARITY_STEPS = {
+  grey: 0, green: 1, yellow: 1.7, blue: 2.7, pink: 4, red: 5.5,
+};
+export const RARITY_ORDER = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
+// для старого кода и сводок: рост от класса к классу
+export const RARITY_GROWTH = RARITY_STEPS;
+
+// Полоса параметра для класса, в процентах — по ней считаются броски и проверки
+export function affixRange(stat, rarityId) {
+  const base = AFFIX_BASE[stat] || AFFIX_BASE.dmg;
+  const i = RARITY_ORDER.indexOf(rarityId);
+  if (i <= 0) return [0, 0];                       // серому аффиксы не положены
+  const hi = base[1] * RARITY_STEPS[rarityId];
+  const lo = i === 1 ? base[0] : base[1] * RARITY_STEPS[RARITY_ORDER[i - 1]];
+  return [lo, hi];
+}
 
 // Шансы классов экземпляра: серых больше всех, красных почти нет.
 export const INSTANCE_WEIGHTS = [
   ['grey', 55], ['green', 25], ['yellow', 10], ['blue', 6], ['pink', 3], ['red', 1],
 ];
 
-export const affixBand = (rarityId) => AFFIX_BANDS[rarityId] || AFFIX_BANDS.grey;
+// Общая полоса класса — от самого узкого параметра до самого широкого.
+// Нужна для сводок в документации; бросок считается по affixRange конкретного параметра.
+export function affixBand(rarityId) {
+  const ranges = Object.keys(AFFIX_BASE).map((stat) => affixRange(stat, rarityId));
+  return [Math.min(...ranges.map(([a]) => a)), Math.max(...ranges.map(([, b]) => b))];
+}
 
 // Маленький детерминированный генератор из seed (mulberry32): один и тот же seed
 // всегда даёт одну и ту же вещь — и в бою, и в карточке, и после перезагрузки.
@@ -113,14 +139,11 @@ export function instanceRarity(seed) {
   return RARITY_BY_ID.grey;
 }
 
-// Сила аффикса в долях (0.017 = 1.7%) из диапазона класса.
-// Крит и броня — плоские прибавки, поэтому им достаётся меньшая доля полосы.
-function bandValue(rarityId, kind, rand) {
-  const [min, max] = affixBand(rarityId);
+// Сила аффикса в долях (0.017 = 1.7%) из полосы ЕГО параметра и класса вещи
+function bandValue(stat, rarityId, rand) {
+  const [min, max] = affixRange(stat, rarityId);
   if (max <= 0) return 0;
-  const percent = min + rand() * (max - min);
-  const share = kind === 'crit' ? 0.25 : (kind === 'armor' ? 0.5 : 1);
-  return (percent / 100) * share;
+  return (min + rand() * (max - min)) / 100;
 }
 
 // Полный набор аффиксов предмета.
@@ -146,13 +169,22 @@ function seededAffixes(slotId, itemId, seed) {
   const pick = (list) => list[Math.floor(rand() * list.length) % list.length];
   const withValue = (base, sign) => {
     if (!base) return null;
-    const value = bandValue(rar.id, base.stat, rand) * sign;
+    const value = bandValue(base.stat, rar.id, rand) * sign;
     return { ...base, value };
   };
-  const prefix = count >= 1 ? withValue(pick(PREFIXES), 1) : null;
-  const suffix = count >= 2 ? withValue(pick(SUFFIXES), 1) : null;
+  // на одной вещи параметры не повторяются: иначе «+3.3% золота» и «+3.2% золота»
+  // складывались в один жирный плюс и выглядели как одна строка
+  const used = new Set();
+  const pickStat = (list) => {
+    const free = list.filter((a) => !used.has(a.stat));
+    const chosen = free.length ? free[Math.floor(rand() * free.length) % free.length] : pick(list);
+    used.add(chosen.stat);
+    return chosen;
+  };
+  const prefix = count >= 1 ? withValue(pickStat(PREFIXES), 1) : null;
+  const suffix = count >= 2 ? withValue(pickStat(SUFFIXES), 1) : null;
   // проклятие слабее плюса: 60% полосы класса
-  const curse = count >= 3 ? withValue(pick(CURSES), 0.6) : null;
+  const curse = count >= 3 ? withValue(pickStat(CURSES), 0.6) : null;
   return { slotId, itemId, rarity: rar, prefix, suffix, curse, power: 1, count, seed };
 }
 
