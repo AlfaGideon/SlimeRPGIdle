@@ -658,6 +658,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       ['Урон за удар', Math.round(stats.dmg)],
       ['Скорость атаки', `${(1 / stats.attackInterval).toFixed(2)} в сек`],
       ['Шанс крита', `${Math.round(stats.crit * 100)}%`],
+      ['Урон крита', `×${stats.critMult.toFixed(2)}`],
       ['Максимум HP', Math.round(stats.hpMax)],
       ['Скорость', stats.speed.toFixed(1)],
       ['Бонус золота', `×${stats.goldMult.toFixed(2)}`],

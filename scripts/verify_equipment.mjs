@@ -15,7 +15,9 @@ import {
 } from '../src/equipment.js';
 import { SKINS, SKIN_IDS, SET_IDS, SET_PIECES, setTiers, DEFAULT_SKIN } from '../src/skins.js';
 import { activeRelicIds } from '../src/relics.js';
-import { AFFIX_BASE, RARITY_GROWTH, affixRange, itemAffixes } from '../src/affixes.js';
+import {
+  AFFIX_BASE, AFFIX_STATS, RARITY_ORDER, affixRange, itemAffixes, affixMods, affixLines, statDelta,
+} from '../src/affixes.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import {
   CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
@@ -136,7 +138,8 @@ check('аффиксы надетых предметов входят в хара
   dress.equipped = { cap: 'cap', eyes: 'eyes', hand: 'hand', core: 'core' };
   const aff = affixStats(dress);
   const withItems = derive(dress);
-  assert.ok(aff.dmg !== 1 || aff.hpMax !== 1 || aff.armor > 0, 'аффиксы дают хоть что-то');
+  const touched = ['dmg', 'hpMax', 'speed', 'gold', 'critDmg'].some((k) => aff[k] !== 1) || aff.armor > 0 || aff.crit > 0;
+  assert.ok(touched, 'аффиксы дают хоть что-то');
   assert.ok(withItems.dmg > base.dmg, 'с предметами урон выше');
   assert.ok(withItems.crit >= base.crit, 'крит не ниже');
   // пустые ячейки ничего не дают
@@ -1005,28 +1008,46 @@ check('коллекция: надеть можно только своё, доб
   assert.ok(missingItems(st).every(({ slot }) => st.slots[slot.id] >= 1), 'только выкованные ячейки');
 });
 
-check('экземпляры: своя вещь, свои аффиксы, класс по полосам', () => {
-  // полоса задаётся на КАЖДЫЙ параметр: урон ценнее крита, крит — дороже всех
-  const order = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
-  const stats = ['dmg', 'hpMax', 'speed', 'gold', 'armor', 'crit'];
-  assert.deepEqual(Object.keys(AFFIX_BASE), stats, 'полосы у всех шести параметров');
-  for (let i = 2; i < order.length; i += 1) {   // серый → зелёный стыковать не с чем
-    for (const stat of stats) {
-      const [, prevMax] = affixRange(stat, order[i - 1]);
-      const [nextMin, nextMax] = affixRange(stat, order[i]);
-      // диапазоны стыкуются: следующий класс начинается там, где кончился предыдущий
-      assert.ok(Math.abs(nextMin - prevMax) < 1e-9,
-        `${stat}/${order[i]}: начинается с ${prevMax}, а не с ${nextMin}`);
-      assert.ok(nextMax > prevMax, `${stat}/${order[i]}: верхняя граница растёт`);
+check('экземпляры: полосы по параметрам, целые границы, сотые в броске', () => {
+  // полоса своя у КАЖДОГО параметра: шанс крита — мелкая единица с потолком 100%,
+  // урон крита ничем не ограничен, поэтому его полоса в разы шире
+  const stats = AFFIX_STATS;
+  assert.equal(stats.length, 7, `семь параметров, а не ${stats.length}`);
+  assert.ok(stats.includes('crit') && stats.includes('critDmg'), 'шанс и урон крита — разные параметры');
+  assert.deepEqual(stats, Object.keys(AFFIX_BASE), 'AFFIX_BASE знает все параметры');
+
+  // границы — целые числа, класс всегда шире нуля
+  for (const stat of stats) {
+    for (const rar of RARITY_ORDER) {
+      const [lo, hi] = affixRange(stat, rar);
+      assert.ok(Number.isInteger(lo) && Number.isInteger(hi), `${stat}/${rar}: границы целые (${lo}–${hi})`);
+      if (rar === 'grey') assert.deepEqual([lo, hi], [0, 0], `серый: ${stat} без аффикса`);
+      else assert.ok(hi > lo, `${stat}/${rar}: полоса ${lo}–${hi} не вырождена`);
     }
   }
-  for (const stat of stats) assert.deepEqual(affixRange(stat, 'grey'), [0, 0], `серый: ${stat} без аффикса`);
-  // разные параметры — разные диапазоны: крит не может быть таким же, как урон
-  const [dmgLo, dmgHi] = affixRange('dmg', 'green');
-  const [critLo, critHi] = affixRange('crit', 'green');
-  assert.ok(critHi < dmgLo, `крит мельче урона: ${critLo}–${critHi}% против ${dmgLo}–${dmgHi}%`);
+
+  // классы стыкуются: следующий начинается там, где кончился предыдущий
+  for (let i = 2; i < RARITY_ORDER.length; i += 1) {
+    for (const stat of stats) {
+      const [, prevMax] = affixRange(stat, RARITY_ORDER[i - 1]);
+      const [nextMin, nextMax] = affixRange(stat, RARITY_ORDER[i]);
+      assert.ok(Math.abs(nextMin - prevMax) < 1e-9,
+        `${stat}/${RARITY_ORDER[i]}: начинается с ${prevMax}, а не с ${nextMin}`);
+      assert.ok(nextMax > prevMax, `${stat}/${RARITY_ORDER[i]}: верхняя граница растёт`);
+    }
+  }
+
+  // разные параметры — разные полосы: крит-шанс мельче урона, броня мельче здоровья
+  assert.ok(affixRange('crit', 'green')[1] < affixRange('dmg', 'green')[0],
+    `шанс крита ${affixRange('crit', 'green').join('–')}% мельче урона ${affixRange('dmg', 'green').join('–')}%`);
   assert.ok(affixRange('armor', 'green')[1] < affixRange('hpMax', 'green')[0], 'броня мельче здоровья');
-  assert.ok(RARITY_GROWTH.red > RARITY_GROWTH.blue && RARITY_GROWTH.grey === 0, 'рост по классам');
+
+  // урон крита: и абсолютные числа, и разброс внутри класса заметно больше, чем у шанса
+  const width = (stat, rar) => { const [lo, hi] = affixRange(stat, rar); return hi - lo; };
+  assert.ok(width('critDmg', 'red') > width('crit', 'red') * 5,
+    `разброс урона крита ${width('critDmg', 'red')} против ${width('crit', 'red')} у шанса`);
+  assert.ok(affixRange('critDmg', 'red')[1] > affixRange('dmg', 'red')[1] * 2,
+    'урон крита растёт дальше урона: потолка у него нет');
 
   // один seed — одна и та же вещь: и класс, и проценты совпадают
   const a1 = itemAffixes('cap', 'cap', null, 4242);
@@ -1034,18 +1055,23 @@ check('экземпляры: своя вещь, свои аффиксы, кла�
   assert.equal(a1.rarity.id, a2.rarity.id, 'класс из seed детерминирован');
   assert.equal(a1.prefix && a1.prefix.value, a2.prefix && a2.prefix.value, 'и сила аффикса тоже');
 
-  // разные seed — разные вещи, и значения лежат в полосе своего класса
+  // разные seed — разные вещи: значения внутри полосы класса и до сотых процента
   const seen = new Set();
   for (let seed = 1; seed <= 200; seed += 1) {
     const roll = itemAffixes('cap', 'cap', null, seed);
+    const used = new Set();
     for (const aff of [roll.prefix, roll.suffix, roll.curse]) {
       if (!aff) continue;
-      // у каждого параметра своя полоса; проклятие слабее плюса на 40%
       const [min, max] = affixRange(aff.stat, roll.rarity.id);
       const share = aff === roll.curse ? 0.6 : 1;
       const abs = Math.abs(aff.value) * 100 / share;
       assert.ok(abs >= min * 0.99 && abs <= max * 1.01,
-        `${roll.rarity.id}/${aff.stat}: ${abs.toFixed(2)}% внутри полосы ${min.toFixed(1)}–${max.toFixed(1)}`);
+        `${roll.rarity.id}/${aff.stat}: ${abs.toFixed(2)}% внутри полосы ${min}–${max}`);
+      // выпавшее значение — до сотых: 2.37, а не 2.3716…
+      assert.ok(Math.abs(abs * 100 - Math.round(abs * 100)) < 1e-6,
+        `${roll.rarity.id}/${aff.stat}: ${abs}% округлён до сотых`);
+      assert.ok(!used.has(aff.stat), `${roll.rarity.id}: параметр «${aff.stat}» не повторяется на вещи`);
+      used.add(aff.stat);
     }
     if (roll.rarity.id === 'grey') assert.equal(roll.count, 0, 'у серого аффиксов нет');
     else assert.ok(roll.count >= 1, `${roll.rarity.id}: хотя бы один аффикс`);
@@ -1074,6 +1100,44 @@ check('экземпляры: своя вещь, свои аффиксы, кла�
   assert.ok(dismantleItem(st, first.uid) > 0, 'первый разобран');
   assert.equal(instancesOf(st, 'cap').length, 1, 'в коллекции остался только надетый');
   assert.equal(equippedInstance(st, 'cap').uid, second.uid, 'надетое не тронуто');
+});
+
+check('сравнение с надетым: цвет по выгоде, а не по знаку аффикса', () => {
+  const roll = (prefix, suffix, curse) => ({
+    rarity: { id: 'green' }, prefix, suffix, curse, power: 1, count: 3,
+  });
+  const aff = (stat, value) => ({ stat, value, title: stat });
+
+  // у надетой вещи минус к скорости сильнее, чем у новой: новая выгоднее по всем трём
+  const worn = roll(aff('dmg', 0.05), aff('hpMax', 0.06), aff('speed', -0.05));
+  const fresh = roll(aff('dmg', 0.058), aff('hpMax', 0.066), aff('speed', -0.02));
+  const lines = affixLines(fresh, worn);
+  assert.equal(lines.length, 3, 'три параметра — три строки');
+  assert.ok(lines.every((l) => l.cmp.sign === 'good'),
+    `все три строки зелёные: ${lines.map((l) => `${l.key}:${l.cmp.sign}`).join(', ')}`);
+  // даже строка с минусом остаётся зелёной — минус стал слабее
+  assert.ok(lines[2].text.includes('\u2212') && lines[2].cmp.sign === 'good', 'минус слабее — всё равно плюс');
+  // числа сравнения считаются от силы параметра, а не от разницы процентов на глаз
+  const modsNew = affixMods(fresh);
+  const modsOld = affixMods(worn);
+  assert.ok(Math.abs(statDelta('speed', modsNew, modsOld).delta - (0.98 / 0.95 - 1)) < 1e-9,
+    'множители сравниваются относительно');
+
+  // а теперь новая вещь хуже: минус к здоровью и слабее урон
+  const weak = roll(aff('dmg', 0.04), aff('hpMax', 0.05), aff('speed', -0.08));
+  const bad = affixLines(weak, worn);
+  assert.ok(bad.every((l) => l.cmp.sign === 'bad'), `все строки красные: ${bad.map((l) => l.cmp.sign).join(', ')}`);
+
+  // параметр пропал у новой вещи — это потеря, и она видна отдельной строкой
+  const withoutArmor = roll(aff('dmg', 0.06), null, null);
+  const withArmor = roll(aff('dmg', 0.05), aff('armor', 0.02), null);
+  const lostLines = affixLines(withoutArmor, withArmor);
+  const lost = lostLines.find((l) => l.key === 'armor');
+  assert.ok(lost && lost.lost && lost.cmp.sign === 'bad', 'потерянная броня показана красным');
+  assert.ok(Math.abs(lost.cmp.delta + 0.02) < 1e-9, 'потеря считается в процентных пунктах');
+
+  // без надетой вещи сравнивать не с чем — строки остаются по знаку аффикса
+  assert.ok(affixLines(withoutArmor).every((l) => l.cmp === undefined), 'без надетого сравнения нет');
 });
 
 check('разбор и продажа: цена по тиру ячейки, надетое не трогаем', () => {
