@@ -128,8 +128,14 @@ check('нижнее меню, полоски HP/XP и рама сцены — т
   }
   assert.match(css, /\.hud-medal \{[^}]*dock_slot\.png/, 'гнездо кнопок — из кита');
   // оправа полоски — 9-slice, а не растянутая целиком картинка
-  assert.match(css, /\.hud-bar::after[^{]*\{[^}]*border-image: url\("\.\/ui\/kit\/bar_frame_small\.png"\)/,
-    'полоска HP/XP в 9-slice оправе кита');
+  assert.match(css, /\.hud-bar::after[^{]*\{[^}]*border-image: url\("\.\/ui\/kit\/bar_hud\.png"\)/,
+    'полоска HP/XP в 9-slice оправе кита (bar_hud)');
+  // рубин в HUD: своя PNG, а не сплошной currentColor от маски-иконки — именно
+  // из-за этого правила рубин почти год рисовался жёлтым квадратом
+  assert.match(css, /\.gem-ico \{[^}]*icon_gem\.png/, 'рубин в HUD — PNG из кита');
+  assert.ok(!/\.hud-gold i,/.test(css),
+    'маска-иконка не должна ловить .gem-ico: иначе рубин красится сплошным currentColor');
+  assert.match(css, /\.gem-ico \{[^}]*-webkit-mask: none/, 'у рубина маска отключена');
   assert.match(css, /\.inv-frame \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
 });
 
