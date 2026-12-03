@@ -1,10 +1,16 @@
-// Скины сета: чем «одет» весь набор предметов — шлем, очки, рукав и пояс.
+// Наборы предметов («скины»). Набор — это десять вещей одного вида: пять частей тела
+// и пять реликвий. Предметы выпадают с разными наборами, и чем больше частей одного
+// набора надето, тем выше бонус набора (3 / 5 / 8 / 10 частей).
 //
-// Скин задаёт две вещи: семейство (family) и палитру материалов.
+// Скин задаёт family и палитру материалов — их берёт setItems.js, когда облекает слизня.
 //   family: 'chocolate' — текучая глазурь с каплями и посыпкой;
-//           'neon'      — матовый сплав с лентой подсветки и антеннами.
+//           'neon'      — матовая карбоновая броня с лентой подсветки и антеннами.
 // Палитра — обычные числа, поэтому файл не тянет three.js: его спокойно импортируют
-// state.js (цены, покупка) и setItems.js (материалы на слизне) без циклических зависимостей.
+// state.js и equipment.js без циклических зависимостей.
+//
+// Покупать скины больше нельзя: набор приходит вместе с предметом. У набора есть флаг
+// drawn — нарисованы ли картинки его предметов. Наборы рисуем партиями: пока флага нет,
+// предметы этого набора просто не существуют, и он не мешает игроку.
 
 export const SKIN_FAMILIES = ['chocolate', 'neon'];
 export const DEFAULT_SKIN = 'chocolate';
@@ -13,11 +19,17 @@ export const DEFAULT_SKIN = 'chocolate';
 // emissive + emissiveIntensity (свечение). Семейство берёт только «свои» поля.
 export const SKINS = {
   chocolate: {
+    drawn: true,
+    bonus: [
+      { need: 3, text: '+4% здоровья', mods: { hpMax: 1.04 } },
+      { need: 5, text: '+4% брони', mods: { armor: 0.04 } },
+      { need: 8, text: '+6% урона', mods: { dmg: 1.06 } },
+      { need: 10, text: 'весь набор: +12% золота и +2% крита', mods: { gold: 1.12, crit: 0.02 } },
+    ],
     id: 'chocolate',
     title: 'Шоколад',
     desc: 'Густая глазурь, соль и капли. Базовый сет слизня.',
     family: 'chocolate',
-    price: 0,
     palette: {
       cap: { color: 0x4a2412, rough: 0.22, coat: 1, coatRough: 0.05 },
       skirt: { color: 0x41200f, rough: 0.24, coat: 1, coatRough: 0.06 },
@@ -29,11 +41,17 @@ export const SKINS = {
     },
   },
   neon: {
+    drawn: true,
+    bonus: [
+      { need: 3, text: '+5% крита', mods: { crit: 0.05 } },
+      { need: 5, text: '+6% скорости', mods: { speed: 1.06 } },
+      { need: 8, text: '+7% урона', mods: { dmg: 1.07 } },
+      { need: 10, text: 'весь набор: +3% крита и +8% урона', mods: { crit: 0.03, dmg: 1.08 } },
+    ],
     id: 'neon',
     title: 'Неон',
     desc: 'Матовый сплав, лента подсветки по кромке и антенны на затылке.',
     family: 'neon',
-    price: 24,
     palette: {
       cap: { color: 0x6a7d93, rough: 0.45, metal: 0.45 },
       rim: { color: 0x8496aa, rough: 0.3, metal: 0.85 },
@@ -46,11 +64,17 @@ export const SKINS = {
     },
   },
   frost: {
+    drawn: false,
+    bonus: [
+      { need: 3, text: '+5% брони', mods: { armor: 0.05 } },
+      { need: 5, text: '+6% здоровья', mods: { hpMax: 1.06 } },
+      { need: 8, text: '+5% скорости', mods: { speed: 1.05 } },
+      { need: 10, text: 'весь набор: +8% брони и +6% здоровья', mods: { armor: 0.08, hpMax: 1.06 } },
+    ],
     id: 'frost',
     title: 'Иней',
     desc: 'Студёный металл и льдистое свечение вместо неонового.',
     family: 'neon',
-    price: 45,
     palette: {
       cap: { color: 0xc8d8e6, rough: 0.34, metal: 0.3 },
       rim: { color: 0xe8f2fb, rough: 0.2, metal: 0.9 },
@@ -63,11 +87,17 @@ export const SKINS = {
     },
   },
   honey: {
+    drawn: false,
+    bonus: [
+      { need: 3, text: '+6% золота', mods: { gold: 1.06 } },
+      { need: 5, text: '+5% здоровья', mods: { hpMax: 1.05 } },
+      { need: 8, text: '+5% урона', mods: { dmg: 1.05 } },
+      { need: 10, text: 'весь набор: +15% золота и +4% урона', mods: { gold: 1.15, dmg: 1.04 } },
+    ],
     id: 'honey',
     title: 'Мёд',
     desc: 'Тягучая карамель с янтарным глянцем и сахарной посыпкой.',
     family: 'chocolate',
-    price: 45,
     palette: {
       cap: { color: 0xb3761a, rough: 0.16, coat: 1, coatRough: 0.04, sheen: 0xd8a33c },
       skirt: { color: 0xa26714, rough: 0.18, coat: 1, coatRough: 0.05 },
@@ -82,7 +112,20 @@ export const SKINS = {
 
 export const SKIN_IDS = Object.keys(SKINS);
 
+// Наборы, у которых уже нарисованы предметы: только они и попадают в игру
+export const SET_IDS = SKIN_IDS.filter((id) => SKINS[id].drawn);
+
+// Сколько вещей в полном наборе: пять частей тела и пять реликвий
+export const SET_PIECES = 10;
+
 export const isSkin = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(SKINS, id);
+export const isSet = (id) => typeof id === 'string' && Object.prototype.hasOwnProperty.call(SKINS, id);
+
+// Ступени бонуса набора: что даёт каждый порог
+export function setTiers(id) {
+  const s = SKINS[id];
+  return (s && Array.isArray(s.bonus) ? s.bonus : []).slice().sort((a, b) => a.need - b.need);
+}
 
 // id скина -> семейство геометрии; неизвестный скин считаем базовым
 export function skinFamily(id) {
@@ -94,10 +137,7 @@ export function skinTitle(id) {
   return (SKINS[id] || SKINS[DEFAULT_SKIN]).title;
 }
 
-export function skinPrice(id) {
-  const s = SKINS[id];
-  return s ? s.price : 0;
-}
+
 
 // Сколько самоцветов даёт новый уровень: один за уровень и ещё один каждый десятый
 export function levelGems(level) {

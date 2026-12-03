@@ -19,12 +19,8 @@ import {
   saveSettings,
   claimDaily,
   DAILY_MAX_STREAK,
-  buySkin,
-  setSkin,
-  skinOwned,
 } from './state.js';
 import { getSlot, getItem } from './equipment.js';
-import { SKINS, skinPrice } from './skins.js';
 
 const settings = loadSettings();
 const highQuality = settings.quality === 'high';
@@ -105,24 +101,6 @@ const ui = createUI({
       ui.toast(item ? `Надето: ${item.title}` : 'Предмет снят');
       ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
     }
-  },
-  // скин сета: не куплен — покупаем за самоцветы, куплен — просто надеваем
-  onSkin: (id) => {
-    if (!game || !SKINS[id]) return;
-    const skin = SKINS[id];
-    if (skinOwned(state, id)) {
-      if (state.skin === id) return;
-      setSkin(state, id);
-      ui.toast(`Скин сета: ${skin.title}`);
-    } else if (buySkin(state, id)) {
-      ui.toast(`Куплен скин «${skin.title}» — ${skinPrice(id)} ◆. Уже надет`);
-    } else {
-      ui.toast(`Не хватает самоцветов: нужно ${skinPrice(id)} ◆, у слизня ${state.gems || 0}`);
-      return;
-    }
-    saveState(state);
-    game.syncEquipment?.();
-    ui.refresh(state, game.stats, game.slimeHp, game.dashProgress());
   },
   onReset: () => {
     resetting = true;
@@ -356,7 +334,6 @@ const inventory = createInventory({
 inventory.onOpen(() => {
   const p = invPodium;
   if (p && state) p.setLoadout(inventory.currentLoadout());
-  if (state) ui.renderSkins?.(state);
   inventory.refresh();
 });
 window.addEventListener('resize', () => { if (inventoryOpen) invSize(); });

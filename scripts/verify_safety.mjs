@@ -167,34 +167,30 @@ check('дневная добыча не ломается от испорченн
   assert.ok(r.available && r.gold > 0);
 });
 
-check('скины: покупка за самоцветы и переключение', () => {
+check('скины: покупки больше нет, набор приходит с предметом', () => {
   const st = S.newState();
-  assert.deepEqual(st.skins, ['chocolate'], 'базовый скин есть сразу');
-  assert.equal(st.skin, 'chocolate');
-  assert.equal(S.setSkin(st, 'neon'), false, 'некупленный скин не надеть');
-  assert.equal(S.buySkin(st, 'neon'), false, 'без самоцветов не купить');
-  st.gems = 30;
-  assert.equal(S.buySkin(st, 'neon'), true, 'неон куплен');
-  assert.equal(st.gems, 6, 'самоцветы списаны по цене');
-  assert.equal(st.skin, 'neon', 'купленный скин сразу надет');
-  assert.equal(S.buySkin(st, 'neon'), false, 'дважды не купить');
-  assert.equal(S.setSkin(st, 'chocolate'), true, 'переключение на базовый');
-  assert.equal(st.skin, 'chocolate');
-  assert.equal(S.setSkin(st, 'honey'), false, 'чужой скин не надеть');
-  st.gems = 100;
-  assert.equal(S.buySkin(st, 'honey'), true);
-  assert.ok(st.skins.includes('honey') && st.skins.includes('chocolate'));
+  assert.ok(!('skins' in st) && !('skin' in st), 'полей покупных скинов нет');
+  assert.deepEqual(st.owned, [], 'новая игра начинается без вещей');
+  assert.equal(S.grantItem(st, 'cap-neon'), true, 'предмет можно выдать добычей');
+  assert.deepEqual(st.owned, ['cap-neon'], 'и он в коллекции');
+  assert.equal(S.grantItem(st, 'cap-neon'), false, 'дубль не выдаётся');
+  assert.equal(S.grantItem(st, 'нет-такого'), false, 'неизвестный предмет не выдать');
+  assert.equal(S.grantItem(st, 42), false, 'предмет — это строка');
+  // фиксированный генератор делает добычу предсказуемой
+  st.slots.cap = 1;   // добыча идёт только по выкованным ячейкам
+  const drop = S.rollDrop(st, () => 0);
+  assert.ok(drop && drop.item.id, 'добыча выпала');
+  assert.equal(S.rollDrop({ ...st, owned: [], slots: {} }, () => 0), null, 'нечего давать — null');
 });
 
-check('скины: сохранение чинит купленное и надетое', () => {
-  const st = S.sanitizeState({ skins: ['neon', '__proto__', 'нет-такого'], skin: 'neon', gems: -5 });
-  assert.deepEqual(st.skins, ['chocolate', 'neon'], 'только известные скины');
-  assert.equal(st.skin, 'neon');
+check('наборы: сохранение чинит коллекцию', () => {
+  const st = S.sanitizeState({ owned: ['cap', 'нет-такого', '__proto__', 'cap'], gems: -5 });
+  assert.deepEqual(st.owned, ['cap'], 'только известные предметы и без дублей');
   assert.equal(st.gems, 0, 'минус самоцветов не бывает');
-  // надевать некупленное нельзя даже правкой сейва
-  const bad = S.sanitizeState({ skins: ['chocolate'], skin: 'neon' });
-  assert.equal(bad.skin, 'chocolate', 'некупленный скин снимается');
-  assert.deepEqual(S.sanitizeState({ skins: 'neon' }).skins, ['chocolate'], 'скины — только массив');
+  assert.deepEqual(S.sanitizeState({ owned: 'cap' }).owned, [], 'коллекция — только массив');
+  // выкованная ячейка без коллекции: базовая вещь всё равно появится
+  const back = S.sanitizeState({ slots: { cap: 2 }, equipped: { cap: 'cap' } });
+  assert.deepEqual(back.owned, ['cap'], 'сейв без коллекции восстанавливает предмет');
 });
 
 check('самоцветы: за уровень и за неделю дневной серии', () => {

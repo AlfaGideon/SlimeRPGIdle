@@ -9,10 +9,15 @@ import {
   affixStats, slotItemRoll,
   itemArt, itemSkin, equippedCoreArt, equippedCoreSkin, slotItems, getItem, equippedItem,
   itemArtOf, itemSkinOf, bagItems, bagPageItems, BAG_PAGE, BAG_COLS, BAG_ROWS, isEquipped,
+  allItems, itemById, itemRoll, itemSet, itemSetTitle, isOwned, missingItems, ART_PENDING,
+  setPieces, setProgress, setStats, setLines, dominantSet, slotOfItem,
 } from '../src/equipment.js';
+import { SKINS, SKIN_IDS, SET_IDS, SET_PIECES, setTiers, DEFAULT_SKIN } from '../src/skins.js';
 import { activeRelicIds } from '../src/relics.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
-import { CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY } from '../src/state.js';
+import {
+  CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
+} from '../src/state.js';
 import {
   matKey, matTitle, parseMatKey, tierBiome, ownedByTier, migrateMaterials, biomeTier, tierNumeral,
 } from '../src/materials.js';
@@ -355,13 +360,14 @@ check('раздел снаряжения убран, снаряжение жив
   }
   // снаряжение: всё в оверлее инвентаря
   const overlay = html.slice(html.indexOf('id="inventory"'), html.indexOf('id="popups"'));
-  for (const id of ['invCanvas', 'invRing', 'invCard', 'invSkins', 'invSpin', 'invAction', 'invUpgrade']) {
+  for (const id of ['invCanvas', 'invRing', 'invCard', 'invSetList', 'invSpin', 'invAction', 'invUpgrade']) {
     assert.ok(overlay.includes(`id="${id}"`), `в инвентаре есть #${id}`);
   }
   assert.match(inv, /slotCost\(/, 'цена прокачки — в карточке инвентаря');
   assert.match(inv, /onUpgrade/, 'улучшение уходит наружу');
   assert.match(inv, /onEquip/, 'надевание уходит наружу');
-  assert.match(ui, /renderSkins/, 'скины сета рисуются в инвентаре');
+  assert.ok(!/renderSkins/.test(ui), 'покупки скинов в интерфейсе больше нет');
+  assert.match(inv, /renderSets/, 'прогресс наборов рисует инвентарь');
   assert.ok(/\.inv-cell/.test(css) && /\.inv-stage/.test(css), 'у инвентаря свои стили');
   assert.match(css, /\.inv-stage \{[^}]*position: absolute/, 'сцена инвентаря на весь экран');
   assert.match(inv, /classList\.add\('picked'\)/, 'открытая карточка отодвигает сцену');
@@ -372,13 +378,9 @@ check('картинки предметов на месте и с прозрач�
   const root = new URL('../', import.meta.url);
   for (const slot of SLOTS) {
     const art = itemArt(slot);
-    if (slot.relic) {
-      // у реликвий нет PNG: они существуют как объёмные кристаллы вокруг слизня,
-      // а в карточке показывается значок ячейки
-      assert.equal(art, '', `${slot.id}: реликвии не нужна картинка`);
-      assert.ok(slot.icon, `${slot.id}: у реликвии есть значок`);
-      continue;
-    }
+    // у реликвий теперь тоже есть картинка: они висят вокруг слизня объёмными кристаллами,
+    // но в сумке и карточке показываются иконкой
+    assert.ok(slot.icon, `${slot.id}: у ячейки есть значок`);
     assert.ok(art, `${slot.id}: путь к картинке задан`);
     assert.ok(art.startsWith('./items/'), `${slot.id}: картинка лежит в public/items`);
     const file = new URL(`../public/${art.slice(2)}`, import.meta.url);
@@ -402,7 +404,9 @@ check('картинки предметов на месте и с прозрач�
     let solid = 0;
     for (let k = 3; k < png.data.length; k += 4) if (png.data[k] > 200) solid += 1;
     const share = solid / (png.width * png.height);
-    assert.ok(share > 0.15 && share < 0.8, `${slot.id}: предмет занимает ${(share * 100).toFixed(0)}% кадра`);
+    // реликвии висят на шнурке и занимают меньше кадра, чем шапка или ядро
+    const minShare = slot.relic ? 0.08 : 0.15;
+    assert.ok(share > minShare && share < 0.8, `${slot.id}: предмет занимает ${(share * 100).toFixed(0)}% кадра`);
   }
   // у каждого предмета есть непрозрачный скин для ядра-шара (у реликвий на тело ничего не натягивается)
   for (const slot of SLOTS.filter((x) => !x.relic)) {
@@ -601,7 +605,9 @@ check('equipItem надевает и снимает предмет', () => {
   st.level = 20;
   assert.equal(equipItem(st, 'core', 'core'), false, 'без уровня ячейки надеть нельзя');
   st.slots.core = 2;
-  assert.equal(equipItem(st, 'core', 'core'), true, 'выкованный предмет надевается');
+  assert.equal(equipItem(st, 'core', 'core'), false, 'чего не выковал — того не надеть');
+  assert.equal(grantItem(st, 'core'), true, 'предмет получен');
+  assert.equal(equipItem(st, 'core', 'core'), true, 'свой предмет надевается');
   assert.equal(st.equipped.core, 'core');
   assert.equal(equipItem(st, 'core', 'нет-такого'), false, 'несуществующий предмет не надеть');
   assert.equal(st.equipped.core, 'core', 'после неудачи надетое не слетает');
@@ -610,6 +616,7 @@ check('equipItem надевает и снимает предмет', () => {
   assert.equal(equipItem(st, 'nope', 'core'), false, 'неизвестная ячейка — false');
   // механика общая: у каждой ячейки своё «надето», ячейки не путаются
   for (const slot of SLOTS) st.slots[slot.id] = 1;
+  for (const slot of SLOTS) grantItem(st, slotItems(slot)[0].id);
   for (const slot of SLOTS) assert.equal(equipItem(st, slot.id, slotItems(slot)[0].id), true, `${slot.id}: надевание`);
   for (const slot of SLOTS) assert.equal(equippedItem(st, slot.id).id, slotItems(slot)[0].id, `${slot.id}: надето`);
 });
@@ -777,6 +784,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
 
   // выковали шапку — предмет на слизне, в сумке пусто
   st.slots.cap = 1;
+  grantItem(st, 'cap');
   st.equipped.cap = 'cap';
   assert.equal(bagItems(st).length, 0, 'надетый предмет в сумке не лежит');
   assert.equal(isEquipped(st, 'cap'), true, 'надет');
@@ -801,6 +809,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
 
   // реликвия: снял — осколка на слизне тоже нет
   st.slots.amulet = 1;
+  grantItem(st, 'amulet');
   st.equipped.amulet = 'amulet';
   assert.ok(activeRelicIds(st).includes('amulet'), 'надетая реликвия видна');
   equipItem(st, 'amulet', null);
@@ -854,14 +863,186 @@ check('разметка сумки: кнопка-ячейка, сетка 5 × 5
 
   assert.ok(/bagPageItems/.test(inv) && /bagItems/.test(inv), 'сумка берёт данные из модели');
   assert.ok(/data-bag-slot/.test(inv), 'ячейка сумки знает свой слот');
-  assert.ok(/const art = equipped \? itemArt\(slot\) : ''/.test(inv),
+  assert.ok(/const art = equipped \? itemArtOf\(item\) : ''/.test(inv),
     'в ячейке на слизне картинка только у надетого предмета');
+  assert.ok(/wornItem/.test(inv) && /itemSetTitle/.test(inv), 'ячейка показывает предмет своего скина');
   assert.ok(/'empty'/.test(inv), 'снятая ячейка помечается пустой');
 
   assert.ok(/\.bag-grid \{[^}]*grid-template-columns: repeat\(5, 1fr\)/.test(css), 'пять ячеек в ряду');
   assert.ok(/\.bag-grid \{[^}]*grid-template-rows: repeat\(5, 1fr\)/.test(css), 'пять рядов');
   assert.ok(/slot_empty\.png/.test(css), 'пустая ячейка — картинка кита');
   assert.ok(/slot_frame\.png/.test(css), 'занятая ячейка — рамка кита');
+});
+
+// 26. Наборы на предметах: скин — часть предмета, а не покупка
+check('наборы на предметах: у ячейки по вещи на каждый нарисованный скин', () => {
+  assert.deepEqual(SET_IDS, ['chocolate', 'neon'], 'нарисованы два набора');
+  assert.equal(SET_PIECES, 10, 'в наборе десять вещей');
+  for (const id of SKIN_IDS) {
+    const tiers = setTiers(id);
+    assert.equal(tiers.length, 4, `${id}: четыре ступени бонуса`);
+    assert.deepEqual(tiers.map((t) => t.need), [3, 5, 8, 10], `${id}: пороги 3/5/8/10`);
+    for (const t of tiers) assert.ok(t.text && t.mods, `${id}: у ступени есть текст и модификаторы`);
+  }
+  // предметы: по одному на набор в каждой из десяти ячеек
+  assert.equal(allItems().length, SLOTS.length * SET_IDS.length, 'по предмету на набор в каждой ячейке');
+  const caps = slotItems(SLOTS.find((s) => s.id === 'cap'));
+  assert.deepEqual(caps.map((i) => i.id), ['cap', 'cap-neon'], 'у шапки два скина');
+  assert.deepEqual(caps.map((i) => i.art), ['items/cap.png', 'items/cap-neon.png'], 'картинка на каждый скин');
+  // у всех предметов, кроме ждущих арта, файл на месте — иначе игрок увидит битую картинку
+  for (const { item } of allItems()) {
+    if (ART_PENDING.has(item.id)) continue;
+    assert.ok(existsSync(new URL(`../public/${item.art}`, import.meta.url)), `${item.id}: ${item.art} на месте`);
+  }
+  assert.deepEqual(caps.map((i) => itemSet(i)), ['chocolate', 'neon'], 'набор записан в предмете');
+  // у реликвий тоже появились картинки — и базовые, и неоновые
+  for (const id of RELIC_SLOTS) {
+    const items = slotItems(SLOTS.find((x) => x.id === id));
+    assert.equal(items.length, SET_IDS.length, `${id}: предмет на каждый набор`);
+    for (const it of items) {
+      if (ART_PENDING.has(it.id)) {
+        assert.equal(it.art, '', `${it.id}: арт ещё не нарисован — вместо него значок`);
+        continue;
+      }
+      assert.ok(it.art, `${id}: у предмета есть картинка`);
+      assert.ok(existsSync(new URL(`../public/${it.art}`, import.meta.url)), `${id}: ${it.art} на месте`);
+    }
+  }
+  // аффиксы у вариантов разные: предмет — это не только скин
+  const a = itemRoll('cap', 'cap');
+  const b = itemRoll('cap', 'cap-neon');
+  assert.notEqual(a.roll.rarity.id + a.roll.count, b.roll.rarity.id + b.roll.count,
+    'у неоновой шапки свой класс и свои аффиксы');
+  // поиск предмета по id и обратно в ячейку
+  assert.equal(itemById('ring-neon').set, 'neon');
+  assert.equal(slotOfItem('ring-neon').id, 'ring');
+  assert.equal(itemSetTitle(itemById('ring-neon')), SKINS.neon.title);
+  assert.equal(itemById('нет-такого'), null);
+});
+
+check('коллекция: надеть можно только своё, добыча приходит с монстра', () => {
+  const st = rich();
+  assert.deepEqual(st.owned, [], 'новая игра начинается без вещей');
+  assert.ok(!('skins' in st) && !('skin' in st), 'полей покупных скинов больше нет');
+
+  assert.equal(buySlot(st, 'cap'), true, 'выковали шапку');
+  assert.deepEqual(st.owned, ['cap'], 'базовая шапка попала в коллекцию');
+  assert.equal(st.equipped.cap, 'cap', 'и сразу надета');
+  assert.equal(isOwned(st, 'cap-neon'), false, 'неоновой шапки ещё нет');
+  assert.equal(equipItem(st, 'cap', 'cap-neon'), false, 'чужой скин надеть нельзя');
+  assert.equal(st.equipped.cap, 'cap', 'надетое не слетело');
+
+  assert.equal(buySlot(st, 'eyes'), true, 'выковали взгляд');
+  const drop = rollDrop(st, () => 0);
+  assert.ok(drop && drop.item.id, 'добыча выпала');
+  assert.ok(isOwned(st, drop.item.id), 'выпавшее сразу в коллекции');
+  const second = rollDrop(st, () => 0);
+  assert.ok(second && second.item.id !== drop.item.id, 'дубли не выпадают');
+  assert.equal(bagItems(st).some((e) => e.item.id === drop.item.id), true, 'и лежит в сумке');
+  const forged = allItems().filter(({ slot }) => st.slots[slot.id] >= 1).length;
+  assert.equal(missingItems(st).length, forged - st.owned.length, 'остаток — то, чего нет');
+  // добыча только для выкованных ячеек: чужие слоты не подкидывают нерабочих вещей
+  assert.ok(missingItems(st).every(({ slot }) => st.slots[slot.id] >= 1), 'только выкованные ячейки');
+});
+
+check('бонус набора растёт от трёх до десяти частей', () => {
+  const st = newState();
+  st.level = 30;
+  const forge = () => {
+    for (const slot of SLOTS) {
+      st.slots[slot.id] = 1;
+      const neon = slotItems(slot).find((it) => it.set === 'neon');
+      grantItem(st, neon.id);
+    }
+  };
+  forge();
+  assert.equal(setPieces(st).neon || 0, 0, 'пока ничего не надето — частей нет');
+  const empty = derive(st);
+
+  // три части — первая ступень
+  const wear = (n) => {
+    for (const [i, slot] of SLOTS.entries()) {
+      const items = slotItems(slot);
+      const pick = i < n ? items.find((it) => it.set === 'neon') : items[0];
+      st.equipped[slot.id] = pick.id;
+    }
+  };
+  wear(3);
+  const three = setProgress(st, 'neon');
+  assert.equal(three.count, 3, 'три части');
+  assert.equal(three.reached.length, 1, 'сработала первая ступень');
+  assert.equal(three.next.need, 5, 'следующая — пять частей');
+  assert.equal(setStats(st).crit, 0.05, 'три неоновых предмета дают +5% крита');
+
+  wear(5);
+  assert.equal(setProgress(st, 'neon').reached.length, 2, 'пять частей — две ступени');
+  assert.ok(setStats(st).speed > 1, 'и прибавка к скорости');
+
+  wear(10);
+  const full = setProgress(st, 'neon');
+  assert.equal(full.count, 10, 'весь набор');
+  assert.equal(full.reached.length, 4, 'все четыре ступени');
+  assert.equal(full.next, null, 'дальше ступеней нет');
+  const dressed = derive(st);
+  assert.ok(dressed.crit > empty.crit, 'полный набор добавляет крит');
+  assert.ok(dressed.dmg > empty.dmg, 'и урон');
+  // набор определяет палитру слизня
+  assert.equal(dominantSet(st), 'neon', 'неон — главный набор');
+  wear(1);
+  assert.equal(dominantSet(st), 'chocolate', 'один неоновый предмет не перекрашивает слизня');
+
+  // строки для карточки: что работает и что дальше
+  wear(4);
+  const lines = setLines(st, 'neon');
+  assert.equal(lines.count, 4);
+  assert.equal(lines.lines.filter((l) => l.on).length, 1, 'одна ступень уже работает');
+  assert.equal(lines.lines.filter((l) => !l.on)[0].need, 5, 'и видно следующую');
+  assert.equal(DEFAULT_SKIN, 'chocolate');
+});
+
+check('добыча и коллекция переживают сохранение', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const base = newState();
+  base.level = 25;
+  base.slots.cap = 2;
+  base.equipped.cap = 'cap-neon';
+  base.owned = ['cap', 'cap-neon'];
+  store.set(SAVE_KEY, JSON.stringify(base));
+  const loaded = loadState();
+  assert.deepEqual(loaded.owned, ['cap', 'cap-neon'], 'коллекция сохранилась');
+  assert.equal(loaded.equipped.cap, 'cap-neon', 'надетый скин сохранился');
+  // старый сейв без owned: выкованные ячейки получают базовую вещь
+  const old = JSON.parse(JSON.stringify(base));
+  delete old.owned;
+  store.set(SAVE_KEY, JSON.stringify(old));
+  const back = loadState();
+  assert.deepEqual(back.owned, ['cap', 'cap-neon'], 'сейв без коллекции восстанавливает вещи');
+  // мусор в коллекции отбрасывается
+  const junk = JSON.parse(JSON.stringify(base));
+  junk.owned = ['cap', '__proto__', 'нет-такого', 'cap-neon'];
+  store.set(SAVE_KEY, JSON.stringify(junk));
+  assert.deepEqual(loadState().owned, ['cap', 'cap-neon'], 'неизвестные id выкинуты');
+  delete globalThis.localStorage;
+});
+
+check('покупка скинов убрана отовсюду', () => {
+  const state = readFileSync(new URL('../src/state.js', import.meta.url), 'utf8');
+  const ui = readFileSync(new URL('../src/ui.js', import.meta.url), 'utf8');
+  const main = readFileSync(new URL('../src/main.js', import.meta.url), 'utf8');
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const skins = readFileSync(new URL('../src/skins.js', import.meta.url), 'utf8');
+  for (const [name, src] of [['state.js', state], ['ui.js', ui], ['main.js', main]]) {
+    assert.ok(!/buySkin|skinOwned|setSkin|renderSkins/.test(src), `${name}: покупки скинов нет`);
+  }
+  assert.ok(!/skinPrice/.test(skins), 'скины больше не стоят самоцветов');
+  assert.ok(!/id="invSkins"/.test(html), 'полосы покупки скинов в разметке нет');
+  assert.match(html, /id="invSetList"/, 'вместо неё — прогресс наборов');
+  for (const id of SKIN_IDS) assert.ok(new RegExp(`skin-sw-${id}`).test(readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')), `${id}: цвет набора в стилях`);
 });
 
 for (const name of ok) console.log(`ok: ${name}`);
