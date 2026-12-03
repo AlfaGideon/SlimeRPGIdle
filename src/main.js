@@ -13,6 +13,7 @@ import { createInventory } from './inventory.js';
 import { checkForUpdate, downloadApk, reloadGame } from './updater.js';
 import { Game } from './game.js';
 import { createUI } from './ui.js';
+import { itemImageUrls, iconImageUrls, cssImageUrls, preloadImages } from './preload.js';
 import { createMusic } from './music.js';
 import {
   SAVE_KEY, buy, buySlot, equipItem, loadState, newState, offlineGold, saveState, loadSettings,
@@ -147,14 +148,42 @@ for (const el of document.querySelectorAll('img[data-icon]')) {
 }
 if (bootEl) bootEl.style.backgroundImage = `url(${import.meta.env.BASE_URL}splash.jpg)`;
 
-// загрузочный экран скрывается, когда модели готовы
-assetsReady.then(() => {
+// Картинки греем сразу после старта: без этого инвентарь открывался полупустым
+// и «дорисовывался» на глазах — самая заметная некрасивость в игре.
+// Адреса берём из данных (предметы) и из стилей (иконки кита), иконки — из разметки.
+const bootTip = bootEl ? bootEl.querySelector('.boot-tip') : null;
+// Экономия трафика: при saveData или совсем слабой сети греем только предметы
+// (их видно первым делом), а иконки кита остаются браузеру.
+const conn = navigator.connection || {};
+const leanLoad = Boolean(conn.saveData) || /(^|-)2g$/.test(conn.effectiveType || '');
+const imageUrls = [
+  ...itemImageUrls(),
+  ...iconImageUrls(document, import.meta.env.BASE_URL),
+  ...(leanLoad ? [] : cssImageUrls()),
+];
+const imagesReady = preloadImages(imageUrls, {
+  onProgress: (done, total) => {
+    if (bootTip && total) bootTip.textContent = `Картинки ${done} из ${total}`;
+  },
+});
+// Заставку держим не дольше этого: на медленной сети лучше войти и догрузить фоном,
+// чем смотреть на прогресс-бар. Остаток догрузится сам, пока игрок в меню.
+const BOOT_IMAGE_WAIT = 4500;
+const imagesOrTimeout = Promise.race([
+  imagesReady,
+  new Promise((resolve) => setTimeout(resolve, BOOT_IMAGE_WAIT)),
+]);
+
+// загрузочный экран скрывается, когда готовы и модели, и картинки (или вышло время)
+Promise.all([assetsReady, imagesOrTimeout]).then(() => {
   // подиум создаётся до загрузки моделей: пересобираем тело, когда blue_slime.glb готов
   if (podium.active) podium.rebuild();
   const boot = document.getElementById('boot');
-  boot.querySelector('.boot-tip').textContent = 'Готово';
-  setTimeout(() => boot.classList.add('done'), 250);
-  setTimeout(() => boot.remove(), 1000);
+  if (boot) {
+    boot.querySelector('.boot-tip').textContent = 'Готово';
+    setTimeout(() => boot.classList.add('done'), 250);
+    setTimeout(() => boot.remove(), 1000);
+  }
 });
 
 // play/pause вращения подиума
