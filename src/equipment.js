@@ -165,11 +165,11 @@ export function affixStats(state) {
   if (!state || !state.slots || !state.equipped) return out;
   for (const slot of SLOTS) {
     if (((state.slots[slot.id] || 0)) < 1) continue;
-    const itemId = state.equipped[slot.id];
-    if (!itemId) continue;
-    const item = getItem(slot.id, itemId);
+    const inst = equippedInstance(state, slot.id);
+    if (!inst) continue;
+    const item = getItem(slot.id, inst.id);
     if (!item) continue;
-    const mods = affixMods(itemAffixes(slot.id, itemId, item.rarity));
+    const mods = affixMods(itemAffixes(slot.id, inst.id, null, inst.seed));
     out.dmg *= mods.dmg;
     out.hpMax *= mods.hpMax;
     out.speed *= mods.speed;
@@ -204,10 +204,10 @@ export function isEquipped(state, slotId) {
 }
 
 // Предмет вместе с его аффиксами — для карточек интерфейса.
-export function itemRoll(slotId, itemId) {
+export function itemRoll(slotId, itemId, seed = null) {
   const item = getItem(slotId, itemId);
   if (!item) return null;
-  return { item, roll: itemAffixes(slotId, item.id, item.rarity) };
+  return { item, roll: itemAffixes(slotId, item.id, seed == null ? item.rarity : null, seed) };
 }
 
 // Первый (базовый) предмет ячейки с аффиксами — короткий путь для старых мест
@@ -304,23 +304,70 @@ export function slotOfItem(itemId) {
 export const itemSet = (item) => (item && SKINS[item.set] ? item.set : DEFAULT_SKIN);
 export const itemSetTitle = (item) => skinTitle(itemSet(item));
 
-// Владеет ли игрок предметом: выковал ячейку или подобрал с монстра
-export function isOwned(state, itemId) {
-  if (!state || !Array.isArray(state.owned)) return false;
-  return state.owned.includes(itemId);
+// ---------- экземпляры предметов ----------
+// В коллекции лежат не строки, а конкретные вещи: { uid, id, seed }. uid различает две
+// одинаковые на вид вещи с разными аффиксами, seed из них и выводит.
+// Старые сейвы (массив строк) читаются как экземпляры с детерминированным seed.
+export function ownedInstances(state) {
+  const list = state && Array.isArray(state.owned) ? state.owned : [];
+  const out = [];
+  for (const entry of list) {
+    if (typeof entry === 'string') {
+      if (itemById(entry)) out.push({ uid: `${entry}#0`, id: entry, seed: null });
+      continue;
+    }
+    if (entry && typeof entry === 'object' && itemById(entry.id)) {
+      out.push({
+        uid: String(entry.uid || `${entry.id}#0`),
+        id: String(entry.id),
+        seed: entry.seed == null ? null : (Number(entry.seed) >>> 0),
+      });
+    }
+  }
+  return out;
 }
 
-// Все выпавшие, но не надетые предметы
+export function instanceByUid(state, uid) {
+  return ownedInstances(state).find((e) => e.uid === uid) || null;
+}
+
+// Надетый экземпляр: в сейве лежит uid, но старый сейв мог сохранить id — понимаем оба
+export function equippedInstance(state, slotId) {
+  if (!state || !state.equipped) return null;
+  const ref = state.equipped[slotId];
+  if (!ref) return null;
+  const list = ownedInstances(state);
+  const hit = list.find((e) => e.uid === ref) || list.find((e) => e.id === ref);
+  if (hit) return hit;
+  // сейв мог хранить просто id, не заводя экземпляр: считаем такую вещь старой
+  // с детерминированными аффиксами (seed = null)
+  const direct = getItem(slotId, ref);
+  return direct ? { uid: ref, id: ref, seed: null } : null;
+}
+
+// Владеет ли игрок предметом: выковал ячейку или подобрал с монстра
+export function isOwned(state, itemId) {
+  return ownedInstances(state).some((e) => e.id === itemId);
+}
+
+// Экземпляры конкретного предмета (в сумке и на слизне)
+export function instancesOf(state, itemId) {
+  return ownedInstances(state).filter((e) => e.id === itemId);
+}
+
+// Все выпавшие, но не надетые вещи — каждая со своим экземпляром
 export function bagItems(state) {
   const out = [];
   if (!state) return [];
-  for (const slot of SLOTS) {
-    const on = state.equipped ? state.equipped[slot.id] : null;
-    for (const item of slotItems(slot)) {
-      if (!isOwned(state, item.id)) continue;
-      if (on && item.id === on) continue;                    // этот предмет на слизне
-      out.push({ slotId: slot.id, slot, item });
-    }
+  const worn = new Set(SLOT_IDS
+    .map((id) => (equippedInstance(state, id) || {}).uid)
+    .filter(Boolean));
+  for (const inst of ownedInstances(state)) {
+    if (worn.has(inst.uid)) continue;                        // эта вещь на слизне
+    const slot = slotOfItem(inst.id);
+    const item = inst.id ? getItem(slot ? slot.id : '', inst.id) : null;
+    if (!slot || !item) continue;
+    out.push({ slotId: slot.id, slot, item, inst });
   }
   return out;
 }
@@ -408,8 +455,15 @@ export function equippedItem(state, slotId) {
   if (!state) return null;
   const level = (state.slots && state.slots[slotId]) || 0;
   if (level < 1) return null;
-  const id = state.equipped ? state.equipped[slotId] : undefined;
-  return id ? getItem(slotId, id) : null;
+  const inst = equippedInstance(state, slotId);
+  return inst ? getItem(slotId, inst.id) : null;
+}
+
+// Класс и аффиксы надетой вещи — по seed конкретного экземпляра
+export function equippedRoll(state, slotId) {
+  const inst = equippedInstance(state, slotId);
+  if (!inst) return null;
+  return itemAffixes(slotId, inst.id, null, inst.seed);
 }
 
 export function itemArtOf(item) {

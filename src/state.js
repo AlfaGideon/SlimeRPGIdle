@@ -4,8 +4,10 @@ import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import {
   SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats,
   itemById, isOwned, setStats, allItems, missingItems, itemRoll, bagItems, slotOfItem, slotTier,
+  ownedInstances, instanceByUid, equippedInstance,
 } from './equipment.js';
 import { migrateMaterials } from './materials.js';
+import { instanceRarity } from './affixes.js';
 import { RARITY_IDS } from './rarity.js';
 import { SKIN_IDS, DEFAULT_SKIN } from './skins.js';
 
@@ -227,21 +229,35 @@ export function equipItem(state, slotId, itemId) {
     state.equipped[slotId] = '';
     return true;
   }
-  if (!getItem(slotId, itemId)) return false;
-  if (!isOwned(state, itemId)) return false;        // чужой предмет надеть нельзя
-  state.equipped[slotId] = itemId;
+  // ссылка — uid экземпляра; если передали просто id (старые вызовы), берём первую такую вещь
+  const inst = instanceByUid(state, itemId) || ownedInstances(state).find((e) => e.id === itemId);
+  if (!inst) return false;                          // чужой предмет надеть нельзя
+  if (!getItem(slotId, inst.id)) return false;
+  state.equipped[slotId] = inst.uid;
   return true;
 }
 
 // ---------- коллекция предметов ----------
 // Скины больше не покупаются: набор приходит вместе с предметом. Предмет либо выкован
 // вместе с ячейкой, либо выпал с монстра — и лежит в сумке, пока его не наденут.
-export function grantItem(state, itemId) {
-  if (!state || !itemById(itemId)) return false;
+// Каждая выданная вещь — отдельный экземпляр: свой seed, свои аффиксы.
+// uid уникален внутри сейва, поэтому две «глазури» различаются и обе живут в сумке.
+export function grantItem(state, itemId, { seed = null, uid = null } = {}) {
+  if (!state || !itemById(itemId)) return null;
   state.owned = Array.isArray(state.owned) ? state.owned : [];
-  if (state.owned.includes(itemId)) return false;   // дубли не нужны: аффиксы у предмета постоянные
-  state.owned.push(itemId);
-  return true;
+  const taken = new Set(ownedInstances(state).map((e) => e.uid));
+  let finalUid = uid || '';
+  if (!finalUid) {
+    let n = 0;
+    do { finalUid = `${itemId}#${n}`; n += 1; } while (taken.has(finalUid));
+  }
+  const inst = {
+    uid: finalUid,
+    id: itemId,
+    seed: seed == null ? Math.floor(Math.random() * 0x7fffffff) : (Number(seed) >>> 0),
+  };
+  state.owned.push(inst);
+  return inst;
 }
 
 // ---------- добыча ----------
@@ -250,10 +266,8 @@ export function grantItem(state, itemId) {
 export const DROP_WEIGHTS = {
   grey: 100, green: 45, yellow: 16, blue: 5, pink: 1.2, red: 0.25,
 };
-// Повторная вещь не пропадает: её выкупают за самоцветы по классу
-export const DUP_GEMS = {
-  grey: 1, green: 2, yellow: 4, blue: 8, pink: 15, red: 30,
-};
+// Дубли как класс исчезли: у каждой вещи свой seed и свои аффиксы, поэтому одинаковая
+// на вид вещь — это другая вещь. Выкуп идёт только за полную сумку, по тиру.
 // Потолок коллекции: дальше вещи не падают, а сразу уходят в продажу
 export const COLLECTION_LIMIT = 100;
 
@@ -287,17 +301,19 @@ export function rollDrop(state, rnd = Math.random) {
     r -= entry.weight;
     if (r < 0) { picked = entry; break; }
   }
-  const owned = Array.isArray(state.owned) ? state.owned : [];
   // Потолок считается по сумке: надетое лежит на слизне, а не в инвентаре,
   // поэтому десять надетых вещей не должны съедать десять слотов
   const full = bagItems(state).length >= COLLECTION_LIMIT;
-  if (!full && !owned.includes(picked.item.id)) {
-    grantItem(state, picked.item.id);
-    return { ...picked, fresh: true, gems: 0, reason: 'new' };
+  if (full) {
+    // место кончилось — вещь не пропадает, её сразу выкупают по тиру
+    const gems = dismantleGems(state, picked.item.id);
+    state.gems = (state.gems || 0) + gems;
+    return { ...picked, fresh: false, gems, reason: 'full' };
   }
-  const gems = DUP_GEMS[picked.rarity.id] || 1;
-  state.gems = (state.gems || 0) + gems;
-  return { ...picked, fresh: false, gems, reason: full ? 'full' : 'dup' };
+  // каждая добыча — новый экземпляр: свой seed, свои аффиксы, своя вещь в сумке
+  const seed = Math.floor(Math.max(0, Math.min(0.9999999, Number(rnd()) || 0)) * 0x7fffffff);
+  const inst = grantItem(state, picked.item.id, { seed });
+  return { ...picked, fresh: true, gems: 0, reason: 'new', inst };
 }
 
 // ---------- разбор и продажа ----------
@@ -318,21 +334,23 @@ export function dismantleGems(state, itemId) {
 }
 
 // Убирает вещь из коллекции и платит самоцветами. Надетое не разбирается — сначала снять.
-function takeFromBag(state, itemId) {
-  if (!itemById(itemId)) return null;
-  const owned = Array.isArray(state.owned) ? state.owned : [];
-  if (!owned.includes(itemId)) return null;             // вещи нет
-  const slot = slotOfItem(itemId);
-  if (slot && state.equipped && state.equipped[slot.id] === itemId) return null;  // она на слизне
-  state.owned = owned.filter((id) => id !== itemId);
-  return slot;
+// Ссылка — uid экземпляра; для старых вызовов принимаем и id (тогда уходит первая такая вещь).
+function takeFromBag(state, ref) {
+  const inst = instanceByUid(state, ref) || ownedInstances(state).find((e) => e.id === ref);
+  if (!inst) return null;
+  const slot = slotOfItem(inst.id);
+  const wornUid = slot ? (state.equipped || {})[slot.id] : null;
+  if (wornUid && (wornUid === inst.uid || wornUid === inst.id)) return null;   // она на слизне
+  state.owned = (Array.isArray(state.owned) ? state.owned : [])
+    .filter((e) => (typeof e === 'string' ? `${e}#0` : e.uid) !== inst.uid);
+  return { slot, inst };
 }
 
 // Возвращает число самоцветов или false, если разобрать нельзя
 export function dismantleItem(state, itemId) {
-  const slot = takeFromBag(state, itemId);
-  if (!slot) return false;
-  const gems = DISMANTLE_GEMS[itemTier(state, itemId)] || DISMANTLE_GEMS[1];
+  const taken = takeFromBag(state, itemId);
+  if (!taken) return false;
+  const gems = DISMANTLE_GEMS[itemTier(state, taken.inst.id)] || DISMANTLE_GEMS[1];
   state.gems = (state.gems || 0) + gems;
   return gems;
 }
@@ -346,7 +364,8 @@ export function sellItem(state, itemId) {
 // Сколько вещей собрано из скольких возможных и есть ли ещё место
 export function collectionInfo(state) {
   const total = allItems().length;
-  const owned = Array.isArray(state && state.owned) ? state.owned.length : 0;
+  // «собрано» — сколько разных предметов, а не сколько экземпляров
+  const owned = new Set(ownedInstances(state).map((e) => e.id)).size;
   // в сумке — только то, что не надето; надетое в лимит не входит
   const bag = bagItems(state).length;
   return {
@@ -456,24 +475,46 @@ export function sanitizeState(data) {
     ? Array.from(new Set(picked)).slice(-monsterSlots(st))
     : allowed.slice(0, MONSTER_SLOTS);
   const eq = data.equipped && typeof data.equipped === 'object' ? data.equipped : {};
-  // Коллекция: всё, что лежало в сейве, плюс базовый предмет каждой выкованной ячейки
-  // (так старые сейвы не теряют ни одной вещи), плюс то, что было надето.
-  const ownedSet = new Set();
+  // Коллекция — экземпляры { uid, id, seed }. Старый сейв хранил просто id:
+  // такие вещи получают seed = null (детерминированные аффиксы) и uid «<id>#0»,
+  // поэтому вид и характеристики у игрока не меняются.
+  const parsed = [];
+  const takenUid = new Set();
+  const push = (id, seed, uid) => {
+    if (!itemById(id)) return null;
+    let u = uid || `${id}#${parsed.length}`;
+    while (takenUid.has(u)) u = `${u}~`;
+    takenUid.add(u);
+    const inst = { uid: u, id, seed: seed == null ? null : (Number(seed) >>> 0) };
+    parsed.push(inst);
+    return inst;
+  };
+  for (const raw of (Array.isArray(data.owned) ? data.owned : [])) {
+    if (typeof raw === 'string') push(raw, null, null);
+    else if (raw && typeof raw === 'object') push(String(raw.id || ''), raw.seed, raw.uid ? String(raw.uid) : null);
+  }
+  // базовый предмет каждой выкованной ячейки и всё, что было надето, — не теряем
   for (const id of SLOT_IDS) {
     if (st.slots[id] < 1) continue;
     const first = slotItems(getSlot(id))[0];
-    if (first) ownedSet.add(first.id);
-    const on = eq[id];
-    if (typeof on === 'string' && itemById(on)) ownedSet.add(on);
+    if (first && !parsed.some((e) => e.id === first.id)) push(first.id, null, null);
   }
-  for (const id of (Array.isArray(data.owned) ? data.owned : [])) if (itemById(id)) ownedSet.add(id);
-  st.owned = allItems().map(({ item }) => item.id).filter((id) => ownedSet.has(id));
+  for (const id of SLOT_IDS) {
+    const on = eq[id];
+    if (typeof on === 'string' && on && itemById(on) && !parsed.some((e) => e.id === on)) push(on, null, null);
+  }
+  st.owned = parsed;
   for (const id of SLOT_IDS) {
     const first = slotItems(getSlot(id))[0];
     const wanted = eq[id];
-    if (st.slots[id] < 1 || !first) st.equipped[id] = null;
-    else if (wanted === '') st.equipped[id] = '';   // игрок снял сам — ячейка остаётся пустой
-    else st.equipped[id] = typeof wanted === 'string' && getItem(id, wanted) ? wanted : first.id;
+    if (st.slots[id] < 1 || !first) { st.equipped[id] = null; continue; }
+    if (wanted === '') { st.equipped[id] = ''; continue; }   // игрок снял сам — ячейка пустая
+    const match = typeof wanted === 'string'
+      ? (parsed.find((e) => e.uid === wanted) || parsed.find((e) => e.id === wanted) || null)
+      : null;
+    const base = parsed.find((e) => e.id === first.id) || null;
+    const chosen = match || base;
+    st.equipped[id] = chosen ? chosen.uid : null;
   }
   return st;
 }

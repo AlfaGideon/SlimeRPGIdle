@@ -11,13 +11,15 @@ import {
   itemArtOf, itemSkinOf, bagItems, bagPageItems, BAG_PAGE, BAG_COLS, BAG_ROWS, isEquipped,
   allItems, itemById, itemRoll, itemSet, itemSetTitle, isOwned, missingItems, ART_PENDING,
   setPieces, setProgress, setStats, setLines, dominantSet, slotOfItem,
+  instancesOf, ownedInstances, instanceByUid, equippedInstance, equippedRoll,
 } from '../src/equipment.js';
 import { SKINS, SKIN_IDS, SET_IDS, SET_PIECES, setTiers, DEFAULT_SKIN } from '../src/skins.js';
 import { activeRelicIds } from '../src/relics.js';
+import { AFFIX_BANDS, itemAffixes } from '../src/affixes.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import {
   CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
-  DROP_WEIGHTS, DUP_GEMS, COLLECTION_LIMIT, dropPool, collectionInfo,
+  DROP_WEIGHTS, COLLECTION_LIMIT, dropPool, collectionInfo,
   itemTier, dismantleGems, dismantleItem, sellItem, DISMANTLE_GEMS, SELL_GEMS,
 } from '../src/state.js';
 import {
@@ -608,11 +610,14 @@ check('equipItem надевает и снимает предмет', () => {
   assert.equal(equipItem(st, 'core', 'core'), false, 'без уровня ячейки надеть нельзя');
   st.slots.core = 2;
   assert.equal(equipItem(st, 'core', 'core'), false, 'чего не выковал — того не надеть');
-  assert.equal(grantItem(st, 'core'), true, 'предмет получен');
+  assert.ok(grantItem(st, 'core'), 'предмет получен');
   assert.equal(equipItem(st, 'core', 'core'), true, 'свой предмет надевается');
-  assert.equal(st.equipped.core, 'core');
+  // в сейве лежит uid экземпляра: у двух одинаковых вещей разные аффиксы
+  assert.match(st.equipped.core, /^core#\d+$/, 'надет uid экземпляра');
+  assert.equal(equippedItem(st, 'core').id, 'core', 'предмет тот самый');
+  const wornUid = st.equipped.core;
   assert.equal(equipItem(st, 'core', 'нет-такого'), false, 'несуществующий предмет не надеть');
-  assert.equal(st.equipped.core, 'core', 'после неудачи надетое не слетает');
+  assert.equal(st.equipped.core, wornUid, 'после неудачи надетое не слетает');
   assert.equal(equipItem(st, 'core', null), true, 'снять можно');
   assert.equal(st.equipped.core, '', 'снятие помечается пустой строкой: это выбор игрока');
   assert.equal(equipItem(st, 'nope', 'core'), false, 'неизвестная ячейка — false');
@@ -630,11 +635,11 @@ check('выковка надевает предмет, миграция сейв
   st.equipped.core = null;
   assert.equal(buySlot(st, 'core'), true, 'ячейка выкована');
   assert.equal(st.slots.core, 1);
-  assert.equal(st.equipped.core, slotItems(SLOTS.find((s) => s.id === 'core'))[0].id,
+  assert.equal(equippedItem(st, 'core').id, slotItems(SLOTS.find((s) => s.id === 'core'))[0].id,
     'при 0 → 1 предмет надевается сам');
   // уровень выше — надетое не сбрасывается
   assert.equal(buySlot(st, 'core'), true);
-  assert.equal(st.equipped.core, 'core', 'следующие уровни не снимают предмет');
+  assert.equal(equippedItem(st, 'core').id, 'core', 'следующие уровни не снимают предмет');
 
   // старый сейв: только уровни, без поля equipped
   const store = new Map();
@@ -651,7 +656,7 @@ check('выковка надевает предмет, миграция сейв
   store.set(SAVE_KEY, JSON.stringify(old));
   const loaded = loadState();
   assert.ok(loaded && loaded.equipped, 'сейв загрузился');
-  assert.equal(loaded.equipped.core, 'core', 'выкованное ядро надевается по умолчанию');
+  assert.equal(equippedItem(loaded, 'core').id, 'core', 'выкованное ядро надевается по умолчанию');
   for (const slot of SLOTS) {
     if (slot.id !== 'core') assert.equal(loaded.equipped[slot.id], null, `${slot.id}: пустая ячейка — пусто`);
   }
@@ -659,7 +664,7 @@ check('выковка надевает предмет, миграция сейв
   // неизвестный id в сейве сбрасывается на первый предмет этой ячейки
   old.equipped = { core: 'нет-такого' };
   store.set(SAVE_KEY, JSON.stringify(old));
-  assert.equal(loadState().equipped.core, 'core', 'битый id заменяется первым предметом');
+  assert.equal(equippedItem(loadState(), 'core').id, 'core', 'битый id заменяется первым предметом');
   delete globalThis.localStorage;
 });
 
@@ -858,7 +863,7 @@ check('снятое не надевается само при загрузке �
   store.set(SAVE_KEY, JSON.stringify(base));
   const loaded = loadState();
   assert.equal(loaded.equipped.cap, '', 'снятая шапка остаётся снятой');
-  assert.equal(loaded.equipped.core, 'core', 'а надетое ядро остаётся надетым');
+  assert.equal(equippedItem(loaded, 'core').id, 'core', 'а надетое ядро остаётся надетым');
   assert.equal(bagItems(loaded).length, 1, 'снятая шапка ждёт в сумке');
   assert.equal(bagItems(loaded)[0].slotId, 'cap');
   delete globalThis.localStorage;
@@ -956,11 +961,11 @@ check('коллекция: надеть можно только своё, доб
   assert.ok(!('skins' in st) && !('skin' in st), 'полей покупных скинов больше нет');
 
   assert.equal(buySlot(st, 'cap'), true, 'выковали шапку');
-  assert.deepEqual(st.owned, ['cap'], 'базовая шапка попала в коллекцию');
-  assert.equal(st.equipped.cap, 'cap', 'и сразу надета');
+  assert.deepEqual(st.owned.map((e) => e.id), ['cap'], 'базовая шапка попала в коллекцию');
+  assert.equal(equippedItem(st, 'cap').id, 'cap', 'и сразу надета');
   assert.equal(isOwned(st, 'cap-neon'), false, 'неоновой шапки ещё нет');
   assert.equal(equipItem(st, 'cap', 'cap-neon'), false, 'чужой скин надеть нельзя');
-  assert.equal(st.equipped.cap, 'cap', 'надетое не слетело');
+  assert.equal(equippedItem(st, 'cap').id, 'cap', 'надетое не слетело');
 
   assert.equal(buySlot(st, 'eyes'), true, 'выковали взгляд');
   // подбираем бросок, который попадает в вещь, которой ещё нет: у шапки надет только базовый скин
@@ -981,20 +986,81 @@ check('коллекция: надеть можно только своё, доб
   assert.equal(drop.reason, 'new', 'и это не повтор');
   assert.equal(drop.gems, 0, 'за новую вещь самоцветов не дают');
   assert.ok(isOwned(st, drop.item.id), 'выпавшее сразу в коллекции');
-  // повтор не пропадает: его выкупают за самоцветы, второй такой же вещи в коллекции нет
+  // вторая такая же вещь — это ДРУГОЙ экземпляр: свой uid, свой seed, свой бросок аффиксов
   const gemsBefore = st.gems || 0;
   const second = rollDrop(st, () => target.rnd);
-  assert.equal(second.item.id, drop.item.id, 'тот же бросок — та же вещь');
-  assert.equal(second.fresh, false, 'но это уже повтор');
-  assert.equal(second.reason, 'dup', 'причина — дубль');
-  assert.equal(second.gems, DUP_GEMS[drop.rarity.id], 'повтор выкупают по своему классу');
-  assert.equal(st.gems, gemsBefore + second.gems, 'самоцветы пришли в казну');
-  assert.equal(st.owned.filter((id) => id === drop.item.id).length, 1, 'вещь в коллекции одна');
-  assert.equal(bagItems(st).some((e) => e.item.id === drop.item.id), true, 'и лежит в сумке');
+  assert.equal(second.item.id, drop.item.id, 'тот же бросок — та же основа');
+  assert.equal(second.fresh, true, 'но это новый экземпляр, он кладётся в сумку');
+  assert.equal(second.gems, 0, 'самоцветов за него не дают');
+  assert.notEqual(second.inst.uid, drop.inst.uid, 'uid у экземпляров разные');
+  assert.equal(st.gems, gemsBefore, 'казна не изменилась');
+  assert.equal(instancesOf(st, drop.item.id).length, 2, 'в коллекции две разные вещи этой основы');
+  assert.equal(collectionInfo(st).owned, new Set(st.owned.map((e) => e.id)).size, '«собрано» считает основы, а не экземпляры');
+  const bagSame = bagItems(st).filter((e) => e.item.id === drop.item.id);
+  assert.equal(bagSame.length, 2, 'обе лежат в сумке');
+  assert.notEqual(bagSame[0].inst.uid, bagSame[1].inst.uid, 'и различаются uid');
   const forged = allItems().filter(({ slot }) => st.slots[slot.id] >= 1).length;
-  assert.equal(missingItems(st).length, forged - st.owned.length, 'остаток — то, чего нет');
+  assert.equal(missingItems(st).length, forged - collectionInfo(st).owned, 'остаток — то, чего нет');
   // добыча только для выкованных ячеек: чужие слоты не подкидывают нерабочих вещей
   assert.ok(missingItems(st).every(({ slot }) => st.slots[slot.id] >= 1), 'только выкованные ячейки');
+});
+
+check('экземпляры: своя вещь, свои аффиксы, класс по полосам', () => {
+  // полосы силы по классу: серому аффиксы не положены, дальше 1–2%, 2–3%, 3–4.5%, 4.5–6%, 6–8%
+  const order = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
+  assert.deepEqual(Object.keys(AFFIX_BANDS), order, 'полосы по всем классам');
+  for (let i = 1; i < order.length; i += 1) {
+    assert.ok(AFFIX_BANDS[order[i]][0] >= AFFIX_BANDS[order[i - 1]][1], `${order[i]}: полоса выше предыдущей`);
+  }
+  assert.deepEqual(AFFIX_BANDS.grey, [0, 0], 'серый — без аффиксов');
+
+  // один seed — одна и та же вещь: и класс, и проценты совпадают
+  const a1 = itemAffixes('cap', 'cap', null, 4242);
+  const a2 = itemAffixes('cap', 'cap', null, 4242);
+  assert.equal(a1.rarity.id, a2.rarity.id, 'класс из seed детерминирован');
+  assert.equal(a1.prefix && a1.prefix.value, a2.prefix && a2.prefix.value, 'и сила аффикса тоже');
+
+  // разные seed — разные вещи, и значения лежат в полосе своего класса
+  const seen = new Set();
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const roll = itemAffixes('cap', 'cap', null, seed);
+    const [min, max] = AFFIX_BANDS[roll.rarity.id];
+    for (const aff of [roll.prefix, roll.suffix, roll.curse]) {
+      if (!aff) continue;
+      // крит и броня — плоские прибавки, им достаётся доля полосы (крит 25%, броня 50%)
+      const statShare = aff.stat === 'crit' ? 0.25 : (aff.stat === 'armor' ? 0.5 : 1);
+      const share = statShare * (aff === roll.curse ? 0.6 : 1);   // проклятие слабее плюса
+      const abs = (Math.abs(aff.value) / share) * 100;
+      assert.ok(abs >= min * 0.99 && abs <= max * 1.01,
+        `${roll.rarity.id}: ${abs.toFixed(2)}% внутри полосы ${min}–${max}`);
+    }
+    if (roll.rarity.id === 'grey') assert.equal(roll.count, 0, 'у серого аффиксов нет');
+    else assert.ok(roll.count >= 1, `${roll.rarity.id}: хотя бы один аффикс`);
+    seen.add(roll.rarity.id);
+  }
+  assert.ok(seen.size >= 3, `в 200 бросках встретились классы: ${[...seen].join(', ')}`);
+
+  // коллекция хранит экземпляры: два одинаковых на вид предмета — разные вещи
+  const st = rich();
+  st.slots.cap = 6;
+  const first = grantItem(st, 'cap', { seed: 111 });
+  const second = grantItem(st, 'cap', { seed: 222 });
+  assert.notEqual(first.uid, second.uid, 'uid разные');
+  assert.equal(instancesOf(st, 'cap').length, 2, 'обе в коллекции');
+  assert.equal(collectionInfo(st).owned, 1, 'но собран один предмет');
+  assert.equal(collectionInfo(st).bag, 2, 'а в сумке две вещи');
+
+  // надевается ровно тот экземпляр, который выбрали
+  assert.equal(equipItem(st, 'cap', second.uid), true, 'надели второй');
+  assert.equal(equippedInstance(st, 'cap').uid, second.uid, 'на слизне именно он');
+  assert.equal(equippedRoll(st, 'cap').seed, 222, 'и аффиксы считаются по его seed');
+  assert.deepEqual(bagItems(st).map((e) => e.inst.uid), [first.uid], 'первый остался в сумке');
+
+  // разбор убирает именно выбранный экземпляр
+  st.gems = 0;
+  assert.ok(dismantleItem(st, first.uid) > 0, 'первый разобран');
+  assert.equal(instancesOf(st, 'cap').length, 1, 'в коллекции остался только надетый');
+  assert.equal(equippedInstance(st, 'cap').uid, second.uid, 'надетое не тронуто');
 });
 
 check('разбор и продажа: цена по тиру ячейки, надетое не трогаем', () => {
@@ -1054,7 +1120,6 @@ check('добыча: вес падает от серого к красному, 
   assert.deepEqual(Object.keys(DROP_WEIGHTS), order, 'классы идут от серого к красному');
   for (let i = 1; i < order.length; i += 1) {
     assert.ok(DROP_WEIGHTS[order[i]] < DROP_WEIGHTS[order[i - 1]], `${order[i]} реже, чем ${order[i - 1]}`);
-    assert.ok(DUP_GEMS[order[i]] > DUP_GEMS[order[i - 1]], `${order[i]} выкупают дороже, чем ${order[i - 1]}`);
   }
 
   // без выкованных ячеек ронять нечего
@@ -1094,13 +1159,20 @@ check('добыча: вес падает от серого к красному, 
   assert.ok(info.free > COLLECTION_LIMIT - forgable.length, 'надетое не съедает места');
   assert.equal(info.full, false, 'сумка не полна');
 
-  // дубль не приходит второй раз: его выкупают, коллекция не растёт
-  const before = bagged.gems;
-  const dup = rollDrop(bagged, () => 0);
-  assert.equal(dup.fresh, false, 'повтор не кладётся в сумку');
-  assert.equal(dup.reason, 'dup', 'причина — повтор');
-  assert.equal(bagged.owned.length, forgable.length, 'коллекция та же');
-  assert.equal(bagged.gems, before + dup.gems, 'самоцветы в казне');
+  // сумка действительно может заполниться: экземпляры одной основы занимают место
+  const capped = rich();
+  capped.slots.cap = 1;
+  for (let i = 0; i < COLLECTION_LIMIT; i += 1) grantItem(capped, 'cap', { seed: i + 1 });
+  assert.equal(collectionInfo(capped).bag, COLLECTION_LIMIT, 'сто экземпляров в сумке');
+  assert.equal(collectionInfo(capped).full, true, 'сумка полна');
+  assert.equal(collectionInfo(capped).owned, 1, 'но собран всего один предмет');
+  const before = capped.gems;
+  const sale = rollDrop(capped, () => 0);
+  assert.equal(sale.fresh, false, 'сверх потолка вещи не приходят');
+  assert.equal(sale.reason, 'full', 'причина — полная сумка');
+  assert.ok(sale.gems >= 2, 'вместо вещи платят самоцветы по тиру');
+  assert.equal(collectionInfo(capped).bag, COLLECTION_LIMIT, 'сумка не выросла');
+  assert.equal(capped.gems, before + sale.gems, 'самоцветы в казне');
 });
 
 check('бонус набора растёт от трёх до десяти частей', () => {
@@ -1172,19 +1244,19 @@ check('добыча и коллекция переживают сохранен�
   base.owned = ['cap', 'cap-neon'];
   store.set(SAVE_KEY, JSON.stringify(base));
   const loaded = loadState();
-  assert.deepEqual(loaded.owned, ['cap', 'cap-neon'], 'коллекция сохранилась');
-  assert.equal(loaded.equipped.cap, 'cap-neon', 'надетый скин сохранился');
+  assert.deepEqual(loaded.owned.map((e) => e.id), ['cap', 'cap-neon'], 'коллекция сохранилась');
+  assert.equal(equippedItem(loaded, 'cap').id, 'cap-neon', 'надетый скин сохранился');
   // старый сейв без owned: выкованные ячейки получают базовую вещь
   const old = JSON.parse(JSON.stringify(base));
   delete old.owned;
   store.set(SAVE_KEY, JSON.stringify(old));
   const back = loadState();
-  assert.deepEqual(back.owned, ['cap', 'cap-neon'], 'сейв без коллекции восстанавливает вещи');
+  assert.deepEqual(back.owned.map((e) => e.id), ['cap', 'cap-neon'], 'сейв без коллекции восстанавливает вещи');
   // мусор в коллекции отбрасывается
   const junk = JSON.parse(JSON.stringify(base));
   junk.owned = ['cap', '__proto__', 'нет-такого', 'cap-neon'];
   store.set(SAVE_KEY, JSON.stringify(junk));
-  assert.deepEqual(loadState().owned, ['cap', 'cap-neon'], 'неизвестные id выкинуты');
+  assert.deepEqual(loadState().owned.map((e) => e.id), ['cap', 'cap-neon'], 'неизвестные id выкинуты');
   delete globalThis.localStorage;
 });
 
