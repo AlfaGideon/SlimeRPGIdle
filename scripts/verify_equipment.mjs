@@ -617,7 +617,7 @@ check('equipItem надевает и снимает предмет', () => {
   assert.equal(equipItem(st, 'core', 'core'), false, 'без уровня ячейки надеть нельзя');
   st.slots.core = 2;
   assert.equal(equipItem(st, 'core', 'core'), false, 'чего не выковал — того не надеть');
-  assert.ok(grantItem(st, 'core'), 'предмет получен');
+  assert.ok(grantItem(st, 'core', { seed: 101 }), 'предмет получен');
   assert.equal(equipItem(st, 'core', 'core'), true, 'свой предмет надевается');
   // в сейве лежит uid экземпляра: у двух одинаковых вещей разные аффиксы
   assert.match(st.equipped.core, /^core#\d+$/, 'надет uid экземпляра');
@@ -630,7 +630,7 @@ check('equipItem надевает и снимает предмет', () => {
   assert.equal(equipItem(st, 'nope', 'core'), false, 'неизвестная ячейка — false');
   // механика общая: у каждой ячейки своё «надето», ячейки не путаются
   for (const slot of SLOTS) st.slots[slot.id] = 1;
-  for (const slot of SLOTS) grantItem(st, slotItems(slot)[0].id);
+  for (const [n, slot] of SLOTS.entries()) grantItem(st, slotItems(slot)[0].id, { seed: 200 + n });
   for (const slot of SLOTS) assert.equal(equipItem(st, slot.id, slotItems(slot)[0].id), true, `${slot.id}: надевание`);
   for (const slot of SLOTS) assert.equal(equippedItem(st, slot.id).id, slotItems(slot)[0].id, `${slot.id}: надето`);
 });
@@ -798,7 +798,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
 
   // выковали шапку — предмет на слизне, в сумке пусто
   st.slots.cap = 1;
-  grantItem(st, 'cap');
+  grantItem(st, 'cap', { seed: 301 });
   st.equipped.cap = 'cap';
   assert.equal(bagItems(st).length, 0, 'надетый предмет в сумке не лежит');
   assert.equal(isEquipped(st, 'cap'), true, 'надет');
@@ -823,7 +823,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
 
   // реликвия: снял — осколка на слизне тоже нет
   st.slots.amulet = 1;
-  grantItem(st, 'amulet');
+  grantItem(st, 'amulet', { seed: 302 });
   st.equipped.amulet = 'amulet';
   assert.ok(activeRelicIds(st).includes('amulet'), 'надетая реликвия видна');
   equipItem(st, 'amulet', null);
@@ -841,7 +841,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
   const full = newState();
   full.level = 30;
   for (const slot of SLOTS) full.slots[slot.id] = 1;
-  for (const { item } of allItems()) grantItem(full, item.id);
+  for (const [n, { item }] of allItems().entries()) grantItem(full, item.id, { seed: 400 + n });
   const paged = bagPageItems(full, 0);
   assert.equal(paged.total, allItems().length, 'все вещи в сумке');
   assert.ok(paged.total > BAG_PAGE, 'вещей больше, чем мест на странице');

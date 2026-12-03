@@ -18,7 +18,8 @@
     "check:style": "node scripts/verify_style.mjs",
     "review": "node scripts/review_packet.mjs",
     "audit": "node scripts/audit_checks.mjs",
-    "check:kit": "node scripts/verify_kit_consistency.mjs"
+    "check:kit": "node scripts/verify_kit_consistency.mjs",
+    "kit:purge": "node scripts/kit_status.mjs --purge"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.4",
