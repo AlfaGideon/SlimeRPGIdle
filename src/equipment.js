@@ -250,7 +250,7 @@ const ITEM_CACHE = new Map();
 // Картинки, которые ещё не нарисованы (генерация идёт партиями по десять).
 // Пока своего PNG нет, предмет показывает значок ячейки — так же, как раньше реликвии,
 // только вместо битой картинки. Как только арт нарисован, id убирается отсюда.
-export const ART_PENDING = new Set(['shard-neon']);
+export const ART_PENDING = new Set(['shard-frost']);
 
 export function slotItems(slot) {
   if (!slot) return [];

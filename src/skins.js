@@ -64,7 +64,7 @@ export const SKINS = {
     },
   },
   frost: {
-    drawn: false,
+    drawn: true,
     bonus: [
       { need: 3, text: '+5% брони', mods: { armor: 0.05 } },
       { need: 5, text: '+6% здоровья', mods: { hpMax: 1.06 } },
