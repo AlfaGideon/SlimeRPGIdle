@@ -66,8 +66,67 @@ export function affixCount(rar) {
   return Math.min(3, Math.max(0, RARITY_INDEX[rar.id] || 0));
 }
 
+// ---------- экземпляры ----------
+// Предмет — не шаблон, а конкретная вещь: у каждого экземпляра свой seed, из которого
+// выводятся класс и сила аффиксов. Поэтому две «шоколадные глазури» — разные вещи:
+// одна с +1.8% урона, другая с +1.1% и минусом к здоровью.
+//
+// Диапазоны силы по классу (в процентах): серому аффиксы не положены, зелёный — 1–2%,
+// жёлтый — 2–3%, синий — 3–4.5%, розовый — 4.5–6%, красный — 6–8%.
+export const AFFIX_BANDS = {
+  grey: [0, 0],
+  green: [1, 2],
+  yellow: [2, 3],
+  blue: [3, 4.5],
+  pink: [4.5, 6],
+  red: [6, 8],
+};
+
+// Шансы классов экземпляра: серых больше всех, красных почти нет.
+export const INSTANCE_WEIGHTS = [
+  ['grey', 55], ['green', 25], ['yellow', 10], ['blue', 6], ['pink', 3], ['red', 1],
+];
+
+export const affixBand = (rarityId) => AFFIX_BANDS[rarityId] || AFFIX_BANDS.grey;
+
+// Маленький детерминированный генератор из seed (mulberry32): один и тот же seed
+// всегда даёт одну и ту же вещь — и в бою, и в карточке, и после перезагрузки.
+export function seeded(seed) {
+  let a = (Number(seed) || 0) >>> 0;
+  return () => {
+    a = (a + 0x6D2B79F5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+// Класс экземпляра по seed
+export function instanceRarity(seed) {
+  const rand = seeded(seed);
+  const total = INSTANCE_WEIGHTS.reduce((sum, [, w]) => sum + w, 0);
+  let roll = rand() * total;
+  for (const [id, w] of INSTANCE_WEIGHTS) {
+    roll -= w;
+    if (roll < 0) return RARITY_BY_ID[id];
+  }
+  return RARITY_BY_ID.grey;
+}
+
+// Сила аффикса в долях (0.017 = 1.7%) из диапазона класса.
+// Крит и броня — плоские прибавки, поэтому им достаётся меньшая доля полосы.
+function bandValue(rarityId, kind, rand) {
+  const [min, max] = affixBand(rarityId);
+  if (max <= 0) return 0;
+  const percent = min + rand() * (max - min);
+  const share = kind === 'crit' ? 0.25 : (kind === 'armor' ? 0.5 : 1);
+  return (percent / 100) * share;
+}
+
 // Полный набор аффиксов предмета.
-export function itemAffixes(slotId, itemId, fixedRarity = null) {
+// seed === null — старый детерминированный расчёт из пары «ячейка + id» (совместимость).
+export function itemAffixes(slotId, itemId, fixedRarity = null, seed = null) {
+  if (seed != null) return seededAffixes(slotId, itemId, seed);
   const rar = itemRarity(slotId, itemId, fixedRarity);
   const h = hash32(`${slotId}#${itemId}`);
   const count = affixCount(rar);
@@ -76,7 +135,25 @@ export function itemAffixes(slotId, itemId, fixedRarity = null) {
   const suffix = count >= 2 ? pick(SUFFIXES, 7) : null;
   const curse = count >= 3 ? pick(CURSES, 11) : null;
   const power = 1 + (RARITY_INDEX[rar.id] || 0) * 0.22; // реже класс — сильнее аффиксы
-  return { slotId, itemId, rarity: rar, prefix, suffix, curse, power, count };
+  return { slotId, itemId, rarity: rar, prefix, suffix, curse, power, count, seed: null };
+}
+
+// Аффиксы конкретного экземпляра: класс и сила — из seed, power не нужен (сила уже в value)
+function seededAffixes(slotId, itemId, seed) {
+  const rand = seeded(seed);
+  const rar = instanceRarity(seed);
+  const count = affixCount(rar);
+  const pick = (list) => list[Math.floor(rand() * list.length) % list.length];
+  const withValue = (base, sign) => {
+    if (!base) return null;
+    const value = bandValue(rar.id, base.stat, rand) * sign;
+    return { ...base, value };
+  };
+  const prefix = count >= 1 ? withValue(pick(PREFIXES), 1) : null;
+  const suffix = count >= 2 ? withValue(pick(SUFFIXES), 1) : null;
+  // проклятие слабее плюса: 60% полосы класса
+  const curse = count >= 3 ? withValue(pick(CURSES), 0.6) : null;
+  return { slotId, itemId, rarity: rar, prefix, suffix, curse, power: 1, count, seed };
 }
 
 // Название с префиксом и суффиксом: «Пылающая Шоколадная глазурь силы».
@@ -104,7 +181,13 @@ export function affixMods(roll) {
 export function affixLines(roll) {
   if (!roll) return [];
   const lines = [];
-  const pct = (v) => `${v >= 0 ? '+' : '\u2212'}${Math.abs(Math.round(v * 100))}%`;
+  // мелкие аффиксы показываем с десятой долей: у экземпляров разброс 1.0–2.0%,
+  // и «+2%» вместо «+1.7%» скрывает разницу между двумя вещами
+  const pct = (v) => {
+    const abs = Math.abs(v * 100);
+    const text = abs < 10 ? abs.toFixed(1) : String(Math.round(abs));
+    return `${v >= 0 ? '+' : '\u2212'}${text}%`;
+  };
   const crit = (v) => `${v >= 0 ? '+' : '\u2212'}${Math.abs(v * 100).toFixed(1)}%`;
   const show = (a, curse) => {
     const value = a.value * (curse ? 1 : roll.power);

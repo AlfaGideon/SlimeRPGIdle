@@ -23,6 +23,7 @@ globalThis.document = { createElement: () => ({ getContext: () => null, width: 0
 const S = await import('../src/state.js');
 const SK = await import('../src/skins.js');
 const { BIOME_IDS } = await import('../src/biomes.js');
+const { equippedItem } = await import('../src/equipment.js');
 
 check('битый сейв не ломает состояние', () => {
   const st = S.sanitizeState({
@@ -171,11 +172,15 @@ check('скины: покупки больше нет, набор приходи
   const st = S.newState();
   assert.ok(!('skins' in st) && !('skin' in st), 'полей покупных скинов нет');
   assert.deepEqual(st.owned, [], 'новая игра начинается без вещей');
-  assert.equal(S.grantItem(st, 'cap-neon'), true, 'предмет можно выдать добычей');
-  assert.deepEqual(st.owned, ['cap-neon'], 'и он в коллекции');
-  assert.equal(S.grantItem(st, 'cap-neon'), false, 'дубль не выдаётся');
-  assert.equal(S.grantItem(st, 'нет-такого'), false, 'неизвестный предмет не выдать');
-  assert.equal(S.grantItem(st, 42), false, 'предмет — это строка');
+  assert.ok(S.grantItem(st, 'cap-neon'), 'предмет можно выдать добычей');
+  assert.deepEqual(st.owned.map((e) => e.id), ['cap-neon'], 'и он в коллекции');
+  // каждая выдача — новый экземпляр со своим seed и uid
+  const again = S.grantItem(st, 'cap-neon');
+  assert.ok(again, 'вторая такая же вещь — это новый экземпляр');
+  assert.notEqual(again.uid, st.owned[0].uid, 'uid разные');
+  assert.equal(st.owned.length, 2, 'обе лежат в коллекции');
+  assert.equal(S.grantItem(st, 'нет-такого'), null, 'неизвестный предмет не выдать');
+  assert.equal(S.grantItem(st, 42), null, 'предмет — это строка');
   // фиксированный генератор делает добычу предсказуемой
   st.slots.cap = 1;   // добыча идёт только по выкованным ячейкам
   const drop = S.rollDrop(st, () => 0);
@@ -185,12 +190,12 @@ check('скины: покупки больше нет, набор приходи
 
 check('наборы: сохранение чинит коллекцию', () => {
   const st = S.sanitizeState({ owned: ['cap', 'нет-такого', '__proto__', 'cap'], gems: -5 });
-  assert.deepEqual(st.owned, ['cap'], 'только известные предметы и без дублей');
+  assert.deepEqual(st.owned.map((e) => e.id), ['cap', 'cap'], 'только известные предметы (дубли — разные экземпляры)');
   assert.equal(st.gems, 0, 'минус самоцветов не бывает');
   assert.deepEqual(S.sanitizeState({ owned: 'cap' }).owned, [], 'коллекция — только массив');
   // выкованная ячейка без коллекции: базовая вещь всё равно появится
   const back = S.sanitizeState({ slots: { cap: 2 }, equipped: { cap: 'cap' } });
-  assert.deepEqual(back.owned, ['cap'], 'сейв без коллекции восстанавливает предмет');
+  assert.deepEqual(back.owned.map((e) => e.id), ['cap'], 'сейв без коллекции восстанавливает предмет');
 });
 
 check('самоцветы: за уровень и за неделю дневной серии', () => {
@@ -276,9 +281,9 @@ check('снаряжение: десять ячеек и предметы про�
   assert.equal(st.slots.amulet, 7, 'реликвия сохраняется');
   assert.ok(st.slots.ring <= 20, 'уровень ячейки зажат максимумом');
   assert.equal(st.slots.hacked, undefined, 'неизвестная ячейка отбрасывается');
-  assert.equal(st.equipped.amulet, 'amulet');
+  assert.equal(equippedItem(st, 'amulet').id, 'amulet');
   assert.equal(st.equipped.hacked, undefined, 'неизвестный предмет отбрасывается');
-  assert.ok(!st.equipped.ring || st.equipped.ring === 'ring', 'надеть можно только существующий предмет');
+  assert.ok(!st.equipped.ring || String(st.equipped.ring).startsWith('ring'), 'надеть можно только существующий предмет');
 });
 
 check('монстры: выбор по цепочке, ровно N видов, без перетекания между биомами', () => {
