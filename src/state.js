@@ -391,7 +391,7 @@ function foldLayers(layers) {
 // Шаг: { kind, op, value, after } — игрок может пересчитать всё сам.
 export function explainStats(s) {
   const st = statLayers(s);
-  return STAT_INFO.map((info) => {
+  const rows = STAT_INFO.map((info) => {
     const row = st[info.key] || { v: 0, raw: 0, layers: [] };
     return {
       ...info,
@@ -402,6 +402,12 @@ export function explainStats(s) {
       capNote: CAP_NOTE[info.key] || '',
     };
   });
+  // Урон ходит парой: обычный удар и критический. Игроку нужен диапазон,
+  // а не одно число — иначе непонятно, что даёт сила крита.
+  const dmg = rows.find((r) => r.key === 'dmg');
+  const critMult = rows.find((r) => r.key === 'critMult');
+  if (dmg && critMult) dmg.range = [dmg.value, dmg.value * critMult.value];
+  return rows;
 }
 
 // Прокачка ячейки снаряжения: платим золотом и материалами по тиру

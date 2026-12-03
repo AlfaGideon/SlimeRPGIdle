@@ -372,6 +372,11 @@ check('панель характеристик не ломается от исп
         `${row.key}: слой «${step.kind}» дал не число`);
     }
   }
+  // диапазон урона считается из тех же чисел: мусор не должен давать NaN и там
+  const dmg = rows.find((r) => r.key === 'dmg');
+  assert.ok(Array.isArray(dmg.range) && dmg.range.every(Number.isFinite),
+    'диапазон урона остаётся числом при испорченном сейве');
+
   // слои — чистое вычисление: в состояние и в сейв они не попадают
   assert.ok(!('layers' in broken), 'панель не пишет слои в состояние');
   assert.equal(JSON.stringify(broken).includes('"op"'), false, 'в сейве нет шагов счёта');
