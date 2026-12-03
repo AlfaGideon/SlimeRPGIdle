@@ -590,6 +590,18 @@
       "v": 2
     },
     {
+      "id": "bar_hud",
+      "title": "Оправа полоски HUD",
+      "group": "полоски",
+      "form": "bar",
+      "subject": "slim rounded trough for a HUD status bar: thin antique-gold rim with rounded ends, dark inner groove, no end caps, no spikes, no rivets",
+      "use": "полоски HP и опыта в HUD",
+      "slice": "40% 8%",
+      "shape": "wide",
+      "p": 0,
+      "v": 2
+    },
+    {
       "id": "bar_frame_small",
       "title": "Малая оправа полоски",
       "group": "полоски",
