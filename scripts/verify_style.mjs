@@ -6,6 +6,7 @@
 
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import { newState, explainStats } from '../src/state.js';
 
 const css = fs.readFileSync('src/style.css', 'utf8');
 const rootEnd = css.indexOf('}', css.indexOf(':root {'));
@@ -194,7 +195,6 @@ check('все картинки кита, на которые ссылаются 
 check('характеристики: кнопка у профиля, панель и подсказки «?» на месте', () => {
   const html = fs.readFileSync('index.html', 'utf8');
   const ui = fs.readFileSync('src/ui.js', 'utf8');
-  const state = fs.readFileSync('src/state.js', 'utf8');
   for (const id of ['statsBtn', 'statsPanel', 'statsList', 'statsClose']) {
     assert.ok(new RegExp(`id="${id}"`).test(html), `в разметке есть #${id}`);
   }
@@ -202,16 +202,41 @@ check('характеристики: кнопка у профиля, панел�
   const from = html.indexOf('<div class="hud-profile"');
   const hud = html.slice(from, html.indexOf('</header>', from));
   assert.ok(hud.includes('id="statsBtn"'), 'кнопка характеристик стоит рядом с профилем');
-  // числа и слои берутся из state.js: своей математики у панели нет
-  assert.ok(/export function explainStats/.test(state), 'explainStats экспортируется из state.js');
-  assert.ok(/explainStats\(/.test(ui), 'панель считает через explainStats');
   assert.ok(ui.includes('data-why'), 'у каждой строки есть значок «?»');
-  // подсказка — словами: ни формул, ни знаков действий
-  const why = state.slice(state.indexOf('const LAYER_WHY'), state.indexOf('// Прокачка ячейки снаряжения'));
-  const texts = [...why.matchAll(/'([^']*[а-яА-Я][^']*)'/g)].map((m) => m[1]);
-  assert.ok(texts.length >= 20, `текстов подсказок: ${texts.length}`);
-  const formulaic = texts.filter((t) => /[=+×÷*/^%]/.test(t));
-  assert.deepEqual(formulaic, [], `в подсказках есть формулы: ${formulaic.join(' | ')}`);
+  assert.ok(/explainStats\(/.test(ui), 'панель берёт числа из state.js, а не считает свои');
+});
+
+check('характеристики: каждый слой с числом, и счёт сходится с итогом', () => {
+  const st = newState();
+  st.level = 7;
+  st.levels = {
+    dmg: 5, hp: 6, crit: 15, critDmg: 2, speed: 3, rate: 2,
+    gold: 2, armor: 3, dash: 1, range: 1, magnet: 1, regen: 2,
+  };
+  const rows = explainStats(st);
+  assert.equal(rows.length, 12, `характеристик в панели: ${rows.length}`);
+  for (const row of rows) {
+    const steps = row.layers;
+    assert.ok(steps.length >= 2, `${row.key}: слоёв ${steps.length}`);
+    for (const step of steps) {
+      assert.ok(Number.isFinite(step.value) && Number.isFinite(step.after),
+        `${row.key}: у слоя «${step.kind}» нет числа`);
+      assert.ok(step.kind && typeof step.op === 'string', `${row.key}: слой без вида или знака`);
+    }
+    // пересчёт как на бумаге: плоские копим, множители умножаем, потолок — последним
+    let cur = steps[0].value;
+    for (const step of steps.slice(1)) {
+      if (step.op === 'add') cur += step.value;
+      else if (step.op === 'mul') cur *= step.value;
+      else if (step.op === 'cap') cur = step.value;
+    }
+    assert.ok(Math.abs(cur - row.value) < 1e-9,
+      `${row.key}: пересчёт по слоям ${cur} ≠ итог ${row.value}`);
+  }
+  // у потолка игрок видит не только число, но и правило
+  const crit = rows.find((r) => r.key === 'crit');
+  assert.ok(crit.capped, 'на высоком крите виден слой затухания');
+  assert.ok(crit.capNote.length > 10, 'у потолка есть словами, где предел');
 });
 
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));

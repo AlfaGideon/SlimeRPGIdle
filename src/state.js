@@ -194,6 +194,32 @@ const K = {
 
 // Значение и его слои считаются в одном месте: панель характеристик не может
 // разойтись с боевой математикой, потому что берёт те же числа.
+// Слой — это один шаг счёта, и у шага есть число. Панель показывает ровно эти
+// числа, поэтому игрок может пересчитать итог на бумаге, а не догадываться.
+// op: 'base' — с чего начинаем, 'add' — плоская прибавка (бывает отрицательной),
+// 'mul' — множитель, 'cap' — потолок или пол, когда он реально сработал.
+function chain(base, baseKind, adds, mults, cap) {
+  const layers = [{ kind: baseKind, op: 'base', value: base, after: base }];
+  let cur = base;
+  for (const a of adds) {
+    if (!Number.isFinite(a.value)) continue;
+    cur += a.value;
+    layers.push({ kind: a.kind, op: 'add', value: a.value, after: cur });
+  }
+  for (const m of mults) {
+    if (!Number.isFinite(m.value)) continue;
+    cur *= m.value;
+    layers.push({ kind: m.kind, op: 'mul', value: m.value, after: cur });
+  }
+  const capped = cap ? cap(cur) : cur;
+  if (cap && capped !== cur) {
+    // value — что получилось после потолка (по нему идёт пересчёт), delta — насколько
+    // потолок срезал или поднял число: игроку нужен именно этот шаг
+    layers.push({ kind: K.cap, op: 'cap', value: capped, delta: capped - cur, after: capped });
+  }
+  return { v: capped, raw: cur, layers };
+}
+
 export function statLayers(s) {
   const L = s.levels || {};
   const cls = CLASSES[s.character.cls] || CLASSES.guard;
@@ -201,64 +227,67 @@ export function statLayers(s) {
   const eq = slotStats(s.slots); // снаряжение: ячейки на фигуре слизня
   const aff = affixStats(s);     // аффиксы надетых предметов: множители и добавки
   const setb = setStats(s);      // бонусы наборов: чем больше частей одного скина, тем сильнее
-
-  const rawCrit = 0.1 + cls.crit + (L.crit || 0) * 0.03 + eq.crit + aff.crit + setb.crit;
-  const crit = softCap(rawCrit, SOFT_CAPS.crit);
-  const rawSpeed = (6 + (L.speed || 0) * 0.6 + eq.speed) * cls.speed * aff.speed * setb.speed;
-  const speed = softCap(rawSpeed, SOFT_CAPS.speed);
-  const rawArmor = (L.armor || 0) * 0.04 + eq.armor + aff.armor + setb.armor;
-  const armor = Math.min(0.6, rawArmor);
-
-  // Нижние пределы (пол по темпу и по перезарядке рывка) — тоже «затухание»:
-  // слой показываем только когда он реально сработал, иначе список врёт.
-  const rawInterval = wpn.interval * Math.pow(0.92, L.rate || 0);
-  const rawDash = 4 - (L.dash || 0) * 0.4;
+  const add = (kind, value) => ({ kind, value: value || 0 });
+  const mul = (kind, value) => ({ kind, value: value === undefined ? 1 : value });
 
   return {
-    dmg: {
-      v: (10 + (L.dmg || 0) * 4 + (s.level - 1) * 2 + eq.dmg) * cls.dmg * wpn.mult * aff.dmg * setb.dmg,
-      layers: [K.base, K.level, K.gear, K.cls, K.weapon, K.affix, K.set],
-    },
-    attackInterval: {
-      v: Math.max(0.25, rawInterval),
-      layers: rawInterval < 0.25 ? [K.base, K.weapon, K.level, K.cap] : [K.base, K.weapon, K.level],
-    },
-    range: { v: wpn.range + (L.range || 0) * 0.4, layers: [K.weapon, K.level] },
-    style: { v: wpn.style, layers: [K.weapon] },
-    critMult: {
-      v: (2 + (L.critDmg || 0) * 0.25) * (aff.critDmg || 1) * (setb.critDmg || 1),
-      layers: [K.base, K.level, K.affix, K.set],
-    },
-    dashCooldown: {
-      v: Math.max(1.5, rawDash),
-      layers: rawDash < 1.5 ? [K.base, K.level, K.cap] : [K.base, K.level],
-    },
-    armor: {
-      v: armor,
-      layers: rawArmor > 0.6 ? [K.level, K.gear, K.affix, K.set, K.cap] : [K.level, K.gear, K.affix, K.set],
-    },
-    magnet: { v: 7 + (L.magnet || 0) * 1.5, layers: [K.base, K.level] },
-    speed: {
-      v: speed,
-      layers: rawSpeed > SOFT_CAPS.speed.from
-        ? [K.base, K.level, K.gear, K.cls, K.affix, K.set, K.cap]
-        : [K.base, K.level, K.gear, K.cls, K.affix, K.set],
-    },
-    hpMax: {
-      v: (100 + (L.hp || 0) * 25 + (s.level - 1) * 10 + eq.hpMax) * cls.hp * aff.hpMax * setb.hpMax,
-      layers: [K.base, K.level, K.gear, K.cls, K.affix, K.set],
-    },
-    regen: { v: 0.015 + (L.regen || 0) * 0.005, layers: [K.base, K.level] },
-    crit: {
-      v: crit,
-      layers: rawCrit > SOFT_CAPS.crit.from
-        ? [K.base, K.cls, K.level, K.gear, K.affix, K.set, K.cap]
-        : [K.base, K.cls, K.level, K.gear, K.affix, K.set],
-    },
-    goldMult: {
-      v: (1 + (L.gold || 0) * 0.2) * aff.gold * setb.gold,
-      layers: [K.base, K.level, K.affix, K.set],
-    },
+    // Урон: плоское (база, прокачка, хватка) → множители класса, оружия, аффиксов, набора
+    dmg: chain(10, K.base, [
+      add(K.level, (L.dmg || 0) * 4),
+      add(K.level, (s.level - 1) * 2),
+      add(K.gear, eq.dmg),
+    ], [mul(K.cls, cls.dmg), mul(K.weapon, wpn.mult), mul(K.affix, aff.dmg), mul(K.set, setb.dmg)]),
+
+    // Темп ударов: 1 с, которую делят на скорость оружия и вложенные очки
+    attackInterval: chain(1, K.base, [], [
+      mul(K.weapon, wpn.interval),
+      mul(K.level, Math.pow(0.92, L.rate || 0)),
+    ], (x) => Math.max(0.25, x)),
+
+    range: chain(wpn.range, K.weapon, [add(K.level, (L.range || 0) * 0.4)], []),
+
+    style: { v: wpn.style, raw: 0, layers: [{ kind: K.weapon, op: 'base', value: 0, after: 0 }] },
+
+    critMult: chain(2, K.base, [add(K.level, (L.critDmg || 0) * 0.25)], [
+      mul(K.affix, aff.critDmg), mul(K.set, setb.critDmg),
+    ]),
+
+    dashCooldown: chain(4, K.base, [add(K.level, -(L.dash || 0) * 0.4)], [], (x) => Math.max(1.5, x)),
+
+    armor: chain(0, K.base, [
+      add(K.level, (L.armor || 0) * 0.04),
+      add(K.gear, eq.armor),
+      add(K.affix, aff.armor),
+      add(K.set, setb.armor),
+    ], [], (x) => Math.min(0.6, x)),
+
+    magnet: chain(7, K.base, [add(K.level, (L.magnet || 0) * 1.5)], []),
+
+    speed: chain(6, K.base, [
+      add(K.level, (L.speed || 0) * 0.6),
+      add(K.gear, eq.speed),
+    ], [mul(K.cls, cls.speed), mul(K.affix, aff.speed), mul(K.set, setb.speed)],
+    (x) => softCap(x, SOFT_CAPS.speed)),
+
+    hpMax: chain(100, K.base, [
+      add(K.level, (L.hp || 0) * 25),
+      add(K.level, (s.level - 1) * 10),
+      add(K.gear, eq.hpMax),
+    ], [mul(K.cls, cls.hp), mul(K.affix, aff.hpMax), mul(K.set, setb.hpMax)]),
+
+    regen: chain(0.015, K.base, [add(K.level, (L.regen || 0) * 0.005)], []),
+
+    crit: chain(0.1, K.base, [
+      add(K.cls, cls.crit),
+      add(K.level, (L.crit || 0) * 0.03),
+      add(K.gear, eq.crit),
+      add(K.affix, aff.crit),
+      add(K.set, setb.crit),
+    ], [], (x) => softCap(x, SOFT_CAPS.crit)),
+
+    goldMult: chain(1, K.base, [add(K.level, (L.gold || 0) * 0.2)], [
+      mul(K.affix, aff.gold), mul(K.set, setb.gold),
+    ]),
   };
 }
 
@@ -269,17 +298,14 @@ export function derive(s) {
   return out;
 }
 
-// Слои своими словами: без формул и цифр, но с пониманием, из чего складывается
-// характеристика. Названия слоёв совпадают с K выше — панель берёт их оттуда же.
-const LAYER_WHY = {
-  'база': 'ровный пол: с чем слизень начинает',
-  'прокачка': 'очки улучшений, плоская прибавка',
-  'снаряжение': 'надетые вещи, плоская прибавка',
-  'класс': 'порода слизня, адаптивный множитель',
-  'оружие': 'тип оружия, свой множитель',
-  'аффиксы': 'проценты с вещей, умножают итог',
-  'набор': 'множители за части одного скина',
-  'затухание': 'мягкий потолок: прибавки слабеют',
+// Подписи «у потолка»: панель показывает числа, но игрок должен понимать,
+// почему последний шаг не равен простому произведению.
+const CAP_NOTE = {
+  crit: 'Выше 50 % каждый следующий процент идёт вдвое слабее. Предел — 75 %.',
+  speed: 'Выше 14 каждая следующая единица даёт 0,6. Предел — 20.',
+  armor: 'Броня не поднимается выше 60 %: остальное урона всё равно проходит.',
+  attackInterval: 'Быстрее 0,25 с бить нельзя — это предел игры.',
+  dashCooldown: 'Ждать меньше 1,5 с не получится даже на максимальной прокачке.',
 };
 
 const STAT_INFO = [
@@ -288,7 +314,7 @@ const STAT_INFO = [
   { key: 'attackInterval', title: 'Темп ударов', group: 'attack', fmt: 'sec',
     why: 'Как часто слизень бьёт: меньше — быстрее.' },
   { key: 'crit', title: 'Шанс крита', group: 'attack', fmt: 'pct',
-    why: 'Как часто удар становится критическим. У высоких значений прибавки слабеют.' },
+    why: 'Как часто удар становится критическим.' },
   { key: 'critMult', title: 'Сила крита', group: 'attack', fmt: 'x',
     why: 'Во сколько раз критический удар сильнее обычного.' },
   { key: 'range', title: 'Дальность', group: 'attack', fmt: 'num',
@@ -309,17 +335,34 @@ const STAT_INFO = [
     why: 'Во сколько раз больше золота падает с каждой монеты.' },
 ];
 
-// Полное описание характеристик для панели: значение, словами — из чего сложилось.
+// Соседние плоские прибавки одного вида (очки улучшений дают и свою долю, и долю
+// за уровень) склеиваем в один шаг: игроку нужен счёт, а не две строки «прокачка».
+function foldLayers(layers) {
+  const out = [];
+  for (const l of layers) {
+    const prev = out[out.length - 1];
+    if (l.op === 'add' && prev && prev.op === 'add' && prev.kind === l.kind) {
+      out[out.length - 1] = { ...prev, value: prev.value + l.value, after: l.after };
+    } else out.push({ ...l });
+  }
+  return out;
+}
+
+// Полное описание характеристик для панели: итог и каждый шаг счёта с числом.
+// Шаг: { kind, op, value, after } — игрок может пересчитать всё сам.
 export function explainStats(s) {
   const st = statLayers(s);
-  return STAT_INFO.map((info) => ({
-    ...info,
-    value: st[info.key] ? st[info.key].v : 0,
-    layers: (st[info.key] ? st[info.key].layers : []).map((k) => ({
-      kind: k,
-      text: LAYER_WHY[k] || '',
-    })),
-  }));
+  return STAT_INFO.map((info) => {
+    const row = st[info.key] || { v: 0, raw: 0, layers: [] };
+    return {
+      ...info,
+      value: row.v,
+      raw: row.raw,
+      layers: foldLayers(row.layers),
+      capped: row.layers.some((l) => l.op === 'cap'),
+      capNote: CAP_NOTE[info.key] || '',
+    };
+  });
 }
 
 // Прокачка ячейки снаряжения: платим золотом и материалами по тиру

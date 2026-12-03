@@ -357,5 +357,25 @@ check('интерфейс выбора монстров: очередь вмес
   assert.match(state, /chosenInBiome/, 'в биоме считаются только местные виды');
 });
 
+check('панель характеристик не ломается от испорченного сейва', () => {
+  // Панель считает на каждом обновлении HUD, поэтому мусор в уровнях не должен
+  // давать NaN ни в итоге, ни в шагах: проверка держит защиту в цепочке слоёв.
+  const broken = S.newState();
+  broken.level = 4;
+  broken.levels = { dmg: NaN, hp: 'abc', crit: undefined, speed: 1e9 };
+  const rows = S.explainStats(broken);
+  assert.equal(rows.length, 12, 'все характеристики на месте');
+  for (const row of rows) {
+    assert.ok(Number.isFinite(row.value), `${row.key}: итог не число (${row.value})`);
+    for (const step of row.layers) {
+      assert.ok(Number.isFinite(step.value) && Number.isFinite(step.after),
+        `${row.key}: слой «${step.kind}» дал не число`);
+    }
+  }
+  // слои — чистое вычисление: в состояние и в сейв они не попадают
+  assert.ok(!('layers' in broken), 'панель не пишет слои в состояние');
+  assert.equal(JSON.stringify(broken).includes('"op"'), false, 'в сейве нет шагов счёта');
+});
+
 console.log(ok.map((n) => 'ok: ' + n).join('\n'));
 console.log(`OK: безопасность и обновления — ${ok.length} проверок пройдено`);
