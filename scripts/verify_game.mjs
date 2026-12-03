@@ -460,14 +460,26 @@ for (const w of ['spear', 'bow', 'staff']) {
   gs.slots.amulet = 1;
   gs.slots.shard = 1;
   gg.syncEquipment();
-  must(gg.slime.relics && gg.slime.relics.list.length === 2, 'два открытых осколка — два кристалла');
+  // выковать ячейку мало: осколок висит вокруг слизня только у надетой реликвии
+  must(!gg.slime.relics, 'выкованная, но не надетая реликвия осколка не даёт');
+  gs.equipped.amulet = 'amulet';
+  gs.equipped.shard = 'shard';
+  gg.syncEquipment();
+  must(gg.slime.relics && gg.slime.relics.list.length === 2, 'две надетых реликвии — два кристалла');
   const r0 = gg.slime.relics.list[0].mesh.rotation.y;
   for (let i = 0; i < 10; i++) gg.update(1 / 60);
   must(Math.abs(gg.slime.relics.list[0].mesh.rotation.y - r0) > 0.01, 'осколки вращаются');
-  // закрыли ячейку — осколок исчез
-  gs.slots.shard = 0;
+  // сняли предмет — осколок исчез, хотя ячейка осталась выкованной
+  gs.equipped.shard = '';
   gg.syncEquipment();
-  must(gg.slime.relics.list.length === 1, 'снятая ячейка убирает осколок');
+  must(gg.slime.relics.list.length === 1, 'снятая реликвия убирает осколок');
+  must(gs.slots.shard === 1, 'ячейка при этом осталась выкованной');
+  gs.equipped.amulet = '';
+  gg.syncEquipment();
+  must(!gg.slime.relics, 'сняли все реликвии — осколков нет');
+  // вернули одну — осколок снова на месте (снятие не ломает возврат)
+  gs.equipped.amulet = 'amulet';
+  gg.syncEquipment();
   console.log('реликвии:', gg.slime.relics.list.map((r) => r.id).join(', '));
 }
 

@@ -1812,6 +1812,17 @@
    "shape": "wide",
    "p": 0,
    "v": 2
+  },
+  {
+   "id": "bag_icon",
+   "title": "Сумка",
+   "group": "значки",
+   "subject": "small leather satchel with a gilded clasp, stitched seams and a short strap, front view, flap closed",
+   "use": "кнопка сумки в инвентаре",
+   "slice": "",
+   "shape": "square",
+   "p": 0,
+   "v": 2
   }
  ],
  "note": "v — версия стандарта: 2 = нарисовано по docs/ui-kit/README.md, 1 = старый кит до реестра (на экранах, в очереди на замену). Стиль новых элементов сверяем только со стандартом, а не со старыми PNG."

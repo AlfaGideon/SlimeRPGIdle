@@ -306,8 +306,11 @@ const inventory = createInventory({
     if (equipItem(state, slotId, itemId)) {
       saveState(state);
       game?.syncEquipment?.();
+      // слизень на подиуме в инвентаре — тот же наряд: снял предмет, и он тут же исчез
+      invPodium?.setLoadout(inventory.currentLoadout());
       const slot = getSlot(slotId);
-      ui.toast(itemId ? `Надето: ${slot ? slot.item : 'предмет'}` : 'Предмет снят');
+      const item = itemId ? getItem(slotId, itemId) : null;
+      ui.toast(itemId ? `Надето: ${item ? item.title : (slot ? slot.item : 'предмет')}` : 'Предмет снят — он в сумке');
       ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
     }
   },
@@ -322,6 +325,7 @@ const inventory = createInventory({
     if (buySlot(state, slotId)) {
       saveState(state);
       game?.syncEquipment?.();
+      invPodium?.setLoadout(inventory.currentLoadout());   // выковали — предмет уже на слизне
       ui.toast(slot ? `${slot.title}: уровень ${state.slots[slotId]}` : 'Ячейка улучшена');
       ui.refresh(state, game?.stats, game?.slimeHp, game?.dashProgress?.() ?? 0);
     } else {

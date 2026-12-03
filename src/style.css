@@ -2693,3 +2693,152 @@ html, body {
   background: none;
   color: var(--wood);
 }
+
+
+/* ===== Сумка: маленькая ячейка слева + сетка 5 × 5 со страницами =====
+   Сумка — это «всё выкованное, что сейчас не надето». Снял предмет с ячейки — он здесь;
+   ячейка на слизне при этом остаётся пустой (тусклый значок слота, без картинки вещи). */
+.inv-bag {
+  position: absolute;
+  z-index: 4;
+  top: calc(env(safe-area-inset-top, 0px) + 64px);
+  left: 16px;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 4px 10px rgba(29, 16, 8, 0.75));
+  transition: transform 0.15s ease;
+}
+.inv-bag img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.inv-bag:active { transform: scale(0.94); }
+.inv-bag-n {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  min-width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  padding: 0 4px;
+  font-size: 11px;
+  color: var(--parch-light);
+  background: url("./ui/kit/level_badge.png") center / 100% 100% no-repeat;
+  text-shadow: 0 1px 2px rgba(29, 16, 8, 0.9);
+}
+/* снятый предмет: ячейка на слизне пустая — картинки вещи нет, значок бледный */
+.inv-cell.empty .inv-glyph { opacity: 0.4; }
+.inv-cell.empty { filter: drop-shadow(0 3px 7px rgba(29, 16, 8, 0.65)); }
+
+/* панель сумки: тёмный лист на всю сцену, рама кита по краю */
+.bag {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: calc(env(safe-area-inset-top, 0px) + 52px) 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
+  border: 10px solid transparent;
+  border-image: url("./ui/kit/frame_thin.png") 8% stretch;
+  background: linear-gradient(180deg, rgba(29, 16, 8, 0.94), rgba(29, 16, 8, 0.985));
+  animation: bag-in 0.18s ease-out;
+}
+.bag.hidden { display: none; }
+/* пока сумка открыта, сцена и нижние полосы под ней не ловят тапы и не мешают Tab */
+.inv.bag-open .inv-bottom { visibility: hidden; }
+.inv.bag-open .inv-ring { pointer-events: none; }
+@keyframes bag-in {
+  from { opacity: 0; transform: translateY(16px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.bag-head { display: flex; align-items: center; gap: 10px; }
+.bag-title {
+  font-size: 15px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--parch-light);
+  text-shadow: 0 2px 4px rgba(29, 16, 8, 0.95);
+}
+.bag-count { font-size: 12px; color: var(--parch-light); opacity: 0.72; }
+.bag-close {
+  margin-left: auto;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: pointer;
+  filter: drop-shadow(0 2px 5px rgba(29, 16, 8, 0.7));
+}
+.bag-close img { width: 28px; height: 28px; object-fit: contain; display: block; }
+.bag-close:active { transform: scale(0.94); }
+
+/* сетка: ровно пять на пять, пустые места тоже в рамках */
+.bag-grid {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  grid-template-rows: repeat(5, 1fr);
+  gap: 7px;
+  place-items: center;
+}
+.bag-cell {
+  position: relative;
+  height: 100%;
+  width: auto;
+  aspect-ratio: 1;          /* ячейка всегда квадратная, размер задаёт сетка */
+  max-height: 72px;
+  max-width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  cursor: default;
+}
+.bag-cell.empty { background: url("./ui/kit/slot_empty.png") center / 100% 100% no-repeat; opacity: 0.5; }
+.bag-cell.has {
+  cursor: pointer;
+  background: url("./ui/kit/slot_frame.png") center / 100% 100% no-repeat,
+    color-mix(in srgb, var(--ink-deep) 40%, transparent);
+  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--c, var(--gold)) 60%, transparent))
+    drop-shadow(0 3px 7px rgba(29, 16, 8, 0.7));
+  transition: transform 0.15s ease;
+}
+.bag-cell.has img { width: 74%; height: 74%; object-fit: contain; }
+.bag-cell.has.sel { transform: scale(1.08); }
+.bag-cell.has:active { transform: scale(0.94); }
+.bag-note { margin: 0; font-size: 12px; text-align: center; color: var(--parch-light); opacity: 0.8; }
+.bag-note.hidden { display: none; }
+
+/* листалка страниц: стрелки кита, счётчик по центру */
+.bag-foot { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.bag-arrow {
+  width: 42px;
+  height: 42px;
+  padding: 0;
+  border: none;
+  cursor: pointer;
+  background: url("./ui/kit/arrow_left.png") center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(29, 16, 8, 0.8));
+}
+.bag-arrow.next { background-image: url("./ui/kit/arrow_right.png"); }
+.bag-arrow:disabled { opacity: 0.28; cursor: default; }
+.bag-arrow:active:not(:disabled) { transform: scale(0.92); }
+.bag-pages {
+  min-width: 64px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--parch-light);
+  text-shadow: 0 1px 3px rgba(29, 16, 8, 0.9);
+}
+.bag-card { max-height: 30vh; overflow: auto; }
+.bag-bar { display: flex; }
+.bag-bar .inv-btn { border-image-source: url("./ui/kit/btn_secondary.png"); }

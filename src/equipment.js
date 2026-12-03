@@ -179,6 +179,43 @@ export function affixStats(state) {
   return out;
 }
 
+// ---------- Сумка ----------
+// Сумка — это не отдельное хранилище, а «всё выкованное, что сейчас не надето».
+// Так «снять» и «положить в сумку» — одно и то же действие, и предмет не может
+// случайно оказаться в двух местах сразу или пропасть.
+export const BAG_COLS = 5;
+export const BAG_ROWS = 5;
+export const BAG_PAGE = BAG_COLS * BAG_ROWS;   // 25 ячеек на страницу
+
+export function bagItems(state) {
+  const out = [];
+  if (!state) return out;
+  for (const slot of SLOTS) {
+    if ((((state.slots || {})[slot.id]) || 0) < 1) continue;   // ячейка не выкована — предмета нет
+    const on = state.equipped ? state.equipped[slot.id] : null;
+    for (const item of slotItems(slot)) {
+      if (on && item.id === on) continue;                      // этот предмет на слизне
+      out.push({ slotId: slot.id, slot, item });
+    }
+  }
+  return out;
+}
+
+// Страница сумки: ровно 25 мест — предметы + пустые ячейки (их рисует интерфейс).
+export function bagPageItems(state, page = 0) {
+  const all = bagItems(state);
+  const pages = Math.max(1, Math.ceil(all.length / BAG_PAGE));
+  const p = Math.min(pages - 1, Math.max(0, Math.floor(page) || 0));
+  return { items: all.slice(p * BAG_PAGE, (p + 1) * BAG_PAGE), page: p, pages, total: all.length };
+}
+
+// Надет ли предмет в этой ячейке прямо сейчас (уровень ≥ 1 и выбор игрока не пустой)
+export function isEquipped(state, slotId) {
+  if (!state || !state.equipped) return false;
+  if ((((state.slots || {})[slotId]) || 0) < 1) return false;
+  return !!state.equipped[slotId];
+}
+
 // Предмет ячейки вместе с его аффиксами — для карточек интерфейса.
 export function slotItemRoll(slotId) {
   const slot = getSlot(slotId);
