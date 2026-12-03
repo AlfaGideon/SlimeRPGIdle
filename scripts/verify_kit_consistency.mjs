@@ -141,9 +141,18 @@ for (const it of PLAN.items) {
     }
     continue;
   }
-  const op = OPS[it.derive_op];
+  // Операнды могут идти цепочкой (flip-x+dim): геометрию проверяем попиксельно,
+  // а затемнение (dim) — только по силе: оно не должно двигать силуэт.
+  const chain = (it.derive_op || 'flip-x').split('+').map((x) => x.trim());
+  const geometry = chain.filter((x) => x !== 'dim');
+  const dimmed = chain.includes('dim');
+  if (geometry.length !== 1) {
+    fail(it.id, `ожидалась одна геометрическая операция, получено ${geometry.join('+')}`);
+    continue;
+  }
+  const op = OPS[geometry[0]];
   if (!op) {
-    fail(it.id, `неизвестная операция ${it.derive_op}`);
+    fail(it.id, `неизвестная операция ${geometry[0]}`);
     continue;
   }
   if (src.width !== dst.width || src.height !== dst.height) {
@@ -152,17 +161,32 @@ for (const it of PLAN.items) {
     continue;
   }
   let diff = 0;
+  let lumSrc = 0;
+  let lumDst = 0;
+  const opDim = dimmed;
   for (let y = 0; y < src.height; y += 1) {
     for (let x = 0; x < src.width; x += 1) {
       const [sx, sy] = op(x, y, src.width, src.height);
       const a = (sy * src.width + sx) * 4;
       const b = (y * src.width + x) * 4;
       if (Math.abs(src.rgba[a + 3] - dst.rgba[b + 3]) > 8) diff += 1;
-      else if (src.rgba[a + 3] > 128 && Math.abs(src.rgba[a] - dst.rgba[b]) > 24) diff += 1;
+      else if (!opDim && src.rgba[a + 3] > 128 && Math.abs(src.rgba[a] - dst.rgba[b]) > 24) diff += 1;
     }
   }
   if (diff > src.width * src.height * 0.002) {
     fail(it.id, `не ${it.derive_op} от ${it.derive_from}: ${diff} px расходятся`);
+  }
+  if (opDim) {
+    // «выключенное» состояние обязано быть темнее исходного, иначе переключатель врёт
+    for (let i = 0; i < src.width * src.height; i += 1) {
+      const o = i * 4;
+      if (src.rgba[o + 3] < 128) continue;
+      lumSrc += src.rgba[o] + src.rgba[o + 1] + src.rgba[o + 2];
+      lumDst += dst.rgba[o] + dst.rgba[o + 1] + dst.rgba[o + 2];
+    }
+    if (!(lumDst < lumSrc * 0.95)) {
+      fail(it.id, `состояние «выкл» не притушено (${(lumDst / lumSrc).toFixed(3)} от исходного)`);
+    }
   }
 }
 

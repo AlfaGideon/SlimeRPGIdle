@@ -129,11 +129,22 @@ def overlay(base: Image.Image, arg: str) -> Image.Image:
     return out
 
 
+from PIL import ImageEnhance
+
+
+def dim(im, _arg):
+    """Выключенное состояние: тот же рисунок, но притушенный. Иначе «выкл» светится
+    так же, как «вкл», и переключатель врёт."""
+    out = ImageEnhance.Brightness(im).enhance(0.82)
+    return ImageEnhance.Color(out).enhance(0.85)
+
+
 DERIVE_OPS = {
     "flip-x": lambda im, _arg: im.transpose(Image.FLIP_LEFT_RIGHT),
     "flip-y": lambda im, _arg: im.transpose(Image.FLIP_TOP_BOTTOM),
     "rotate-180": lambda im, _arg: im.transpose(Image.ROTATE_180),
     "overlay": overlay,
+    "dim": dim,
 }
 
 
@@ -147,13 +158,16 @@ def build_derived():
         src_id = it.get("derive_from")
         if not src_id:
             continue
-        op = DERIVE_OPS.get(it.get("derive_op", "flip-x"))
-        if op is None:
+        chain = (it.get("derive_op") or "flip-x").split("+")
+        ops = [DERIVE_OPS.get(name.strip()) for name in chain]
+        if any(o is None for o in ops):
             raise SystemExit(f"{it['id']}: неизвестная операция {it.get('derive_op')}")
         src = OUT / f"{src_id}.png"
         if not src.exists():
             raise SystemExit(f"{it['id']}: нет исходного {src} для производной")
-        made = op(Image.open(src).convert("RGBA"), it.get("derive_arg"))
+        made = Image.open(src).convert("RGBA")
+        for op in ops:
+            made = op(made, it.get("derive_arg"))
         dst = OUT / f"{it['id']}.png"
         made.save(dst, optimize=True)
         arg = f" + {it['derive_arg']}" if it.get("derive_arg") else ""
