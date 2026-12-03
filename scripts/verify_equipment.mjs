@@ -18,6 +18,7 @@ import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js
 import {
   CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
   DROP_WEIGHTS, DUP_GEMS, COLLECTION_LIMIT, dropPool, collectionInfo,
+  itemTier, dismantleGems, dismantleItem, sellItem, DISMANTLE_GEMS, SELL_GEMS,
 } from '../src/state.js';
 import {
   matKey, matTitle, parseMatKey, tierBiome, ownedByTier, migrateMaterials, biomeTier, tierNumeral,
@@ -996,6 +997,57 @@ check('коллекция: надеть можно только своё, доб
   assert.ok(missingItems(st).every(({ slot }) => st.slots[slot.id] >= 1), 'только выкованные ячейки');
 });
 
+check('разбор и продажа: цена по тиру ячейки, надетое не трогаем', () => {
+  // тир задан уровнем ячейки: 0–4 → 1, 5–9 → 2, 10–14 → 3, 15–19 → 4
+  const st = rich();
+  st.slots.cap = 0;
+  assert.equal(itemTier(st, 'cap'), 1, 'нулевой уровень — первый тир');
+  st.slots.cap = 5;
+  assert.equal(itemTier(st, 'cap'), 2, 'пятый уровень — второй тир');
+  st.slots.cap = 10;
+  assert.equal(itemTier(st, 'cap'), 3, 'десятый уровень — третий тир');
+  st.slots.cap = 15;
+  assert.equal(itemTier(st, 'cap'), 4, 'пятнадцатый уровень — четвёртый тир');
+  st.slots.cap = 19;
+  assert.equal(itemTier(st, 'cap'), 4, 'выше четвёртого тира не растёт');
+
+  // цена не зависит от класса редкости: только от тира
+  assert.deepEqual(DISMANTLE_GEMS, { 1: 2, 2: 2, 3: 3, 4: 3 }, 'таблица разбора по тирам');
+  assert.equal(SELL_GEMS, 1, 'продажа — один самоцвет');
+  for (const [level, gems] of [[0, 2], [5, 2], [10, 3], [15, 3]]) {
+    st.slots.cap = level;
+    st.owned = ['cap', 'cap-neon'];
+    st.equipped = { cap: 'cap' };
+    assert.equal(dismantleGems(st, 'cap-neon'), gems, `тир уровня ${level} — ${gems} ◆`);
+    assert.equal(dismantleGems(st, 'cap'), gems, 'и у надетого та же цена');
+  }
+
+  // разбор: вещь уходит из коллекции, самоцветы приходят
+  const a = rich();
+  a.slots.cap = 5;
+  a.gems = 0;
+  a.owned = ['cap', 'cap-neon'];
+  a.equipped = { cap: 'cap' };
+  assert.equal(dismantleItem(a, 'cap'), false, 'надетое не разбирается');
+  assert.deepEqual(a.owned, ['cap', 'cap-neon'], 'коллекция не тронута');
+  assert.equal(dismantleItem(a, 'cap-neon'), 2, 'второй тир даёт два самоцвета');
+  assert.deepEqual(a.owned, ['cap'], 'вещь ушла из коллекции');
+  assert.equal(a.gems, 2, 'самоцветы в казне');
+  assert.equal(dismantleItem(a, 'cap-neon'), false, 'второй раз ту же вещь не разобрать');
+  assert.equal(dismantleItem(a, 'нет-такого'), false, 'неизвестный предмет не разобрать');
+
+  // продажа: всегда один самоцвет
+  const b = rich();
+  b.slots.cap = 10;
+  b.gems = 5;
+  b.owned = ['cap', 'cap-honey'];
+  b.equipped = {};
+  assert.equal(sellItem(b, 'cap-honey'), 1, 'продажа даёт один самоцвет');
+  assert.equal(b.gems, 6, 'и он в казне');
+  assert.deepEqual(b.owned, ['cap'], 'вещь ушла');
+  assert.equal(sellItem(b, 'cap-honey'), false, 'проданное не продать дважды');
+});
+
 check('добыча: вес падает от серого к красному, сверх сотни — только выкуп', () => {
   // шанс задаётся классом: серое — часто, красное — почти никогда
   const order = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
@@ -1028,19 +1080,27 @@ check('добыча: вес падает от серого к красному, 
   const last = rollDrop(st, () => 0.999999);
   assert.equal(last.item.id, pool[pool.length - 1].item.id, 'бросок у единицы — последнюю');
 
-  // потолок коллекции: вещи больше не приходят, любая добыча — самоцветы
-  const capped = rich();
-  capped.slots.cap = 1;
-  capped.owned = Array.from({ length: COLLECTION_LIMIT }, (_, i) => allItems()[i % allItems().length].id);
-  assert.equal(collectionInfo(capped).full, true, 'коллекция полна');
-  assert.equal(collectionInfo(capped).free, 0, 'мест нет');
-  const before = capped.gems;
-  const sale = rollDrop(capped, () => 0.5);
-  assert.equal(sale.fresh, false, 'сверх потолка вещи не приходят');
-  assert.equal(sale.reason, 'full', 'причина — полная коллекция');
-  assert.ok(sale.gems > 0, 'вместо вещи платят самоцветы');
-  assert.equal(capped.owned.length, COLLECTION_LIMIT, 'коллекция не выросла');
-  assert.equal(capped.gems, before + sale.gems, 'самоцветы в казне');
+  // потолок считается по СУМКЕ: надетое лежит на слизне и место в инвентаре не занимает
+  const bagged = rich();
+  bagged.slots.cap = 1;
+  bagged.slots.hand = 1;
+  const forgable = allItems().filter(({ slot }) => bagged.slots[slot.id] >= 1).map(({ item }) => item.id);
+  bagged.owned = forgable.slice();                      // всё, что можно выковать, уже есть
+  bagged.equipped = { cap: 'cap', hand: 'hand' };       // десять надетых — крайний случай
+  const info = collectionInfo(bagged);
+  assert.equal(info.owned, forgable.length, 'собрано всё выкованное');
+  assert.equal(info.bag, forgable.length - 2, 'в сумке только не надетое');
+  assert.equal(info.free, COLLECTION_LIMIT - info.bag, 'свободно = лимит минус сумка');
+  assert.ok(info.free > COLLECTION_LIMIT - forgable.length, 'надетое не съедает места');
+  assert.equal(info.full, false, 'сумка не полна');
+
+  // дубль не приходит второй раз: его выкупают, коллекция не растёт
+  const before = bagged.gems;
+  const dup = rollDrop(bagged, () => 0);
+  assert.equal(dup.fresh, false, 'повтор не кладётся в сумку');
+  assert.equal(dup.reason, 'dup', 'причина — повтор');
+  assert.equal(bagged.owned.length, forgable.length, 'коллекция та же');
+  assert.equal(bagged.gems, before + dup.gems, 'самоцветы в казне');
 });
 
 check('бонус набора растёт от трёх до десяти частей', () => {

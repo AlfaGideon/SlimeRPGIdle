@@ -3,7 +3,7 @@
 import { BIOMES, BIOME_IDS, MONSTER_SLOTS } from './biomes.js';
 import {
   SLOTS, SLOT_IDS, SLOT_MAX, slotCost, slotStats, getSlot, slotItems, getItem, affixStats,
-  itemById, isOwned, setStats, allItems, missingItems, itemRoll,
+  itemById, isOwned, setStats, allItems, missingItems, itemRoll, bagItems, slotOfItem, slotTier,
 } from './equipment.js';
 import { migrateMaterials } from './materials.js';
 import { RARITY_IDS } from './rarity.js';
@@ -288,7 +288,9 @@ export function rollDrop(state, rnd = Math.random) {
     if (r < 0) { picked = entry; break; }
   }
   const owned = Array.isArray(state.owned) ? state.owned : [];
-  const full = owned.length >= COLLECTION_LIMIT;
+  // Потолок считается по сумке: надетое лежит на слизне, а не в инвентаре,
+  // поэтому десять надетых вещей не должны съедать десять слотов
+  const full = bagItems(state).length >= COLLECTION_LIMIT;
   if (!full && !owned.includes(picked.item.id)) {
     grantItem(state, picked.item.id);
     return { ...picked, fresh: true, gems: 0, reason: 'new' };
@@ -298,11 +300,63 @@ export function rollDrop(state, rnd = Math.random) {
   return { ...picked, fresh: false, gems, reason: full ? 'full' : 'dup' };
 }
 
+// ---------- разбор и продажа ----------
+// Цену задаёт ТИР предмета (уровень его ячейки), а не класс редкости: жёлтая шапка
+// первого тира и серая шапка первого тира стоят одинаково.
+export const DISMANTLE_GEMS = { 1: 2, 2: 2, 3: 3, 4: 3 };
+export const SELL_GEMS = 1;
+
+// Тир предмета — тир его ячейки: уровни 0–4 дают первый, 5–9 второй и так далее
+export function itemTier(state, itemId) {
+  const slot = slotOfItem(itemId);
+  if (!slot) return 1;
+  return slotTier(((state && state.slots) || {})[slot.id] || 0);
+}
+
+export function dismantleGems(state, itemId) {
+  return DISMANTLE_GEMS[itemTier(state, itemId)] || DISMANTLE_GEMS[1];
+}
+
+// Убирает вещь из коллекции и платит самоцветами. Надетое не разбирается — сначала снять.
+function takeFromBag(state, itemId) {
+  if (!itemById(itemId)) return null;
+  const owned = Array.isArray(state.owned) ? state.owned : [];
+  if (!owned.includes(itemId)) return null;             // вещи нет
+  const slot = slotOfItem(itemId);
+  if (slot && state.equipped && state.equipped[slot.id] === itemId) return null;  // она на слизне
+  state.owned = owned.filter((id) => id !== itemId);
+  return slot;
+}
+
+// Возвращает число самоцветов или false, если разобрать нельзя
+export function dismantleItem(state, itemId) {
+  const slot = takeFromBag(state, itemId);
+  if (!slot) return false;
+  const gems = DISMANTLE_GEMS[itemTier(state, itemId)] || DISMANTLE_GEMS[1];
+  state.gems = (state.gems || 0) + gems;
+  return gems;
+}
+
+export function sellItem(state, itemId) {
+  if (!takeFromBag(state, itemId)) return false;
+  state.gems = (state.gems || 0) + SELL_GEMS;
+  return SELL_GEMS;
+}
+
 // Сколько вещей собрано из скольких возможных и есть ли ещё место
 export function collectionInfo(state) {
   const total = allItems().length;
   const owned = Array.isArray(state && state.owned) ? state.owned.length : 0;
-  return { owned, total, limit: COLLECTION_LIMIT, free: Math.max(0, COLLECTION_LIMIT - owned), full: owned >= COLLECTION_LIMIT };
+  // в сумке — только то, что не надето; надетое в лимит не входит
+  const bag = bagItems(state).length;
+  return {
+    owned,
+    bag,
+    total,
+    limit: COLLECTION_LIMIT,
+    free: Math.max(0, COLLECTION_LIMIT - bag),
+    full: bag >= COLLECTION_LIMIT,
+  };
 }
 
 export function buy(state, id) {
