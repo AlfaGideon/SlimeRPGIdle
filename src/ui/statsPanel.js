@@ -6,6 +6,7 @@
 
 import { explainStats } from '../state.js';
 import { gearScore } from '../equipment.js';
+import helpIcon from './kit/icon_help.png';
 
 // Контейнеры разметки: список, окно, подложка окна
 const $ = (id) => document.getElementById(id);
@@ -144,7 +145,7 @@ export function createStatsPanel({ getState }) {
           <span class="stat-name">${gear.title}</span>
           <b class="stat-val">${rowValue(gear)}</b>
           <button class="stat-q" data-why="gear" aria-label="Разбивка: ${gear.title}">
-            <img src="./ui/kit/icon_help.png" alt="" />
+            <img src="${helpIcon}" alt="" />
           </button>
         </div>
       </div>` + [...byGroup].map(([group, list]) => `
@@ -155,7 +156,7 @@ export function createStatsPanel({ getState }) {
             <span class="stat-name">${row.title}</span>
             <b class="stat-val">${rowValue(row)}</b>
             <button class="stat-q" data-why="${row.key}" aria-label="Разбивка: ${row.title}">
-              <img src="./ui/kit/icon_help.png" alt="" />
+              <img src="${helpIcon}" alt="" />
             </button>
           </div>`).join('')}
       </div>`).join('');

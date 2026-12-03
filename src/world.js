@@ -7,6 +7,21 @@ const LOAD_RADIUS = 2;     // сколько чанков вокруг слиз�
 const UNLOAD_RADIUS = 3;
 const GROUND_SIZE = 600;   // ground-плоскость, ближний туман прячет край
 const GROUND_TILE = 20;    // размер одного тайла текстуры в мире
+const FAR_W = 281;         // холст дальнего слоя: ширина в мире
+const FAR_H = 158;         // и высота — та же пропорция 16:9, что у файла
+const FAR_Z = 156;         // насколько холст позади слизня (камера ещё дальше)
+const FAR_DEFAULT_EYE = 16; // высота глаз до первого кадра (как у верхней камеры)
+
+// Дальние панорамы: размытые копии картинок биомов из scripts/make_skies.py.
+// Адреса собираются через new URL(..., import.meta.url): Vite подставит хешированный
+// файл, а в проверках из node модуль остаётся обычным (import.meta.glob там нет).
+const farUrl = (name) => new URL(`./ui/biomes/${name}_far.jpg`, import.meta.url).href;
+const FAR_IMAGES = {
+  meadow: farUrl('meadow'),
+  winter: farUrl('winter'),
+  lava: farUrl('lava'),
+  swamp: farUrl('swamp'),
+};
 
 // Детерминированный генератор по координатам чанка: мир одинаков при каждом заходе.
 function rngFor(cx, cz) {
@@ -74,6 +89,48 @@ export function createWorld(scene) {
   sun.shadow.normalBias = 0.03;
   scene.add(sun);
   scene.add(sun.target);
+
+  // ---------- дальний слой: живописный горизонт ----------
+  // Панорамы биомов (те же картинки, что на карточках выбора биома) выносятся
+  // в мир отдельным холстом за декорациями. Они размыты и растворены книзу
+  // в цвете тумана (scripts/make_skies.py), поэтому дальняя земля переходит
+  // в картинку без шва, а кадр перестаёт быть «зелёной стеной» вплотную.
+  const farGeo = new THREE.PlaneGeometry(FAR_W, FAR_H);
+  const farMat = new THREE.MeshBasicMaterial({ map: null, depthWrite: false, fog: false });
+  const farPlane = new THREE.Mesh(farGeo, farMat);
+  farPlane.name = 'farBackdrop';
+  farPlane.renderOrder = -1;      // рисуем первым: он дальше всех
+  farPlane.frustumCulled = false; // холст огромный и ходит за слизнем
+  scene.add(farPlane);
+
+  // Текстуры дальнего слоя: грузятся по одной на биом и живут до конца игры
+  const farTexCache = {};
+  function farTexture(id) {
+    if (farTexCache[id] !== undefined) return farTexCache[id];
+    const url = FAR_IMAGES[id];
+    farTexCache[id] = null;
+    if (!url) return null;
+    new THREE.TextureLoader().load(url, (tex) => {
+      tex.colorSpace = THREE.SRGBColorSpace;
+      tex.anisotropy = 4;
+      farTexCache[id] = tex;
+      if (farPlane.userData.biome === id) {
+        farMat.map = tex;
+        farMat.color.setHex(0xffffff);
+        farMat.needsUpdate = true;
+      }
+    }, undefined, () => { /* нет картинки — остаётся цвет тумана */ });
+    return null;
+  }
+
+  // Горизонт картинки должен стоять ровно на высоте глаз: тогда её земля
+  // совпадает с нашей, и шва не видно
+  let eyeY = FAR_DEFAULT_EYE;
+  let farHorizon = 0.5;
+  function placeFar() {
+    farPlane.position.y = eyeY + FAR_H * (farHorizon - 0.5);
+  }
+  placeFar();
 
   // Земля: большая плоскость, которая перецентровывается кратно размеру тайла
   const groundMat = new THREE.MeshStandardMaterial({ map: null, color: 0x8e9c7a, roughness: 0.95 });
@@ -206,8 +263,20 @@ export function createWorld(scene) {
   // ---------- биом: палитра мира и погода ----------
   function applyBiome(id) {
     const b = getBiome(id);
-    scene.background = new THREE.Color(b.sky);
-    scene.fog.color.setHex(b.sky);
+    // цвет у линии горизонта панорамы — им же красим туман: земля растворяется
+    // в картинке, а не обрывается о неё
+    const far = b.far || { horizon: 0.5, fog: b.sky };
+    scene.background = new THREE.Color(far.fog);
+    scene.fog.color.setHex(far.fog);
+    farPlane.userData.biome = b.id;
+    farHorizon = far.horizon;
+    placeFar();
+    const tex = farTexture(b.id);
+    farMat.map = tex || null;
+    // пока картинка не пришла, холст красится цветом тумана: белая стена на горизонте
+    // выглядела бы хуже, чем просто дымка
+    farMat.color.setHex(tex ? 0xffffff : far.fog);
+    farMat.needsUpdate = true;
     scene.fog.near = b.fog[0];
     scene.fog.far = b.fog[1];
     hemi.color.setHex(b.light.hemiSky);
@@ -269,7 +338,18 @@ export function createWorld(scene) {
     setBiome(id) {
       return applyBiome(id);
     },
+    // Адреса дальних панорам: их греет предзагрузка, чтобы смена биома была мгновенной
+    farUrls: () => Object.values(FAR_IMAGES),
+    // Высота глаз камеры: горизонт панорамы встаёт ровно на неё
+    setEyeHeight(y) {
+      if (Math.abs(y - eyeY) < 0.001) return;
+      eyeY = y;
+      placeFar();
+    },
     update(target, dt = 0) {
+      // холст дальнего слоя ходит за слизнем, но не вращается: камера не вращается тоже
+      farPlane.position.x = target.x;
+      farPlane.position.z = target.z - FAR_Z;
       // земля следует за слизнем, перецентровка кратна тайлу — текстура не «плывёт»
       ground.position.x = Math.round(target.x / GROUND_TILE) * GROUND_TILE;
       ground.position.z = Math.round(target.z / GROUND_TILE) * GROUND_TILE;

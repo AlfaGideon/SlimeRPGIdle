@@ -127,10 +127,13 @@ const ui = createUI({
   onSettings: (patch) => {
     const qualityChanged = patch.quality !== undefined && patch.quality !== settings.quality;
     const bodyChanged = patch.body !== undefined && patch.body !== settings.body;
+    const viewChanged = patch.view !== undefined && patch.view !== settings.view;
     Object.assign(settings, patch);
     saveSettings(settings);
     ui.syncSettings(settings);
     music.apply(settings);
+    // вид переключается на месте: перезапуск тут ни к чему
+    if (viewChanged) applyView(settings.view);
     // качество и тело слизня собираются при старте: проще перезапустить страницу
     if (qualityChanged || bodyChanged) location.reload();
   },
@@ -167,6 +170,7 @@ const conn = navigator.connection || {};
 const leanLoad = Boolean(conn.saveData) || /(^|-)2g$/.test(conn.effectiveType || '');
 const imageUrls = [
   ...itemImageUrls(),
+  ...world.farUrls(),
   ...iconImageUrls(document, import.meta.env.BASE_URL),
   ...(leanLoad ? [] : cssImageUrls()),
 ];
@@ -416,8 +420,23 @@ window.addEventListener('resize', () => { if (inventoryOpen) invSize(); });
 
 
 // ---------- камера и кадр ----------
+// Два вида. «Сверху» — старая камера: слизень крупно, горизонта не видно.
+// «Пейзаж» — низкая камера с горизонтом: в кадр попадает дальний слой с
+// панорамой биома, туман и низкополигональные декорации в глубине.
+const VIEWS = {
+  wide: { eye: 2.9, back: 14.5, followY: 0.25, offPortrait: 0.03, offLandscape: 0.02 },
+  top: { eye: 16, back: 11, followY: 1, offPortrait: 0.16, offLandscape: 0.06 },
+};
+let viewMode = VIEWS[settings.view] ? settings.view : 'wide';
 const focus = new THREE.Vector3();
-const camOffset = new THREE.Vector3(0, 16, 11);
+const camOffset = new THREE.Vector3();
+function applyView(mode) {
+  viewMode = VIEWS[mode] ? mode : 'wide';
+  const v = VIEWS[viewMode];
+  camOffset.set(0, v.eye, v.back);
+  world.setEyeHeight(v.eye);
+  applyFraming();
+}
 
 function applyFraming() {
   const w = window.innerWidth;
@@ -426,15 +445,18 @@ function applyFraming() {
   camera.updateProjectionMatrix();
   renderer.setSize(w, h);
   if (composer) composer.setSize(w, h);
-  // на узком экране нижнее меню закрывает низ кадра: сдвигаем картинку вверх
+  // на узком экране нижнее меню закрывает низ кадра: сдвигаем картинку вверх.
+  // у низкой камеры сдвиг меньше, иначе горизонт уезжает под верхнюю плашку.
+  const v = VIEWS[viewMode];
   const portrait = h > w;
-  camera.setViewOffset(w, h, 0, portrait ? h * 0.16 : h * 0.06, w, h);
+  camera.setViewOffset(w, h, 0, h * (portrait ? v.offPortrait : v.offLandscape), w, h);
   podium.resize(w, h);
 }
 window.addEventListener('resize', () => {
   applyFraming();
 });
-applyFraming();
+// стартовый вид: ставит и высоту камеры, и высоту глаз для дальнего слоя
+applyView(viewMode);
 
 // ---------- цикл ----------
 let last = performance.now();
@@ -460,9 +482,10 @@ function frame(now) {
 
     focus.lerp(sp, 1 - Math.exp(-dt * 6));
     const jitter = game.shake * 0.6;
+    const eyeFollow = focus.y * VIEWS[viewMode].followY;
     camera.position.set(
       focus.x + camOffset.x + (Math.random() - 0.5) * jitter,
-      focus.y + camOffset.y,
+      eyeFollow + camOffset.y,
       focus.z + camOffset.z + (Math.random() - 0.5) * jitter
     );
     camera.lookAt(focus.x, focus.y + 1, focus.z);
