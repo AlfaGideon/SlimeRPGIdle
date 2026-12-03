@@ -53,12 +53,12 @@ const FORM_NAME = {
 const FORM_RULE = {
   glyph: 'The object is ONLY the symbol itself. Nothing behind it: no plate, no plaque, '
     + 'no frame, no square background, no border, no socket — the symbol floats alone.',
-  plaque: 'The object is ONLY a plate: a rim and an empty middle (flat magenta). '
-    + 'No symbol, no icon, no text inside.',
+  plaque: 'The object is ONLY a plate: an ornate rim and a plain inner field of dark '
+    + 'leather or wood (not a hole). No symbol, no icon, no text inside.',
   medallion: 'The object is ONLY a round medallion: a circular bevelled rim with an empty '
     + 'engraved centre (flat magenta). The square corners of the image stay empty.',
-  frame: 'The object is ONLY a frame of even thickness around a completely empty centre '
-    + '(flat magenta). Nothing inside the frame.',
+  frame: 'The object is ONLY a frame of even thickness. Nothing inside it: no item, '
+    + 'no icon, no text.',
   bar: 'The object is ONLY a hollow groove or ring: a rim with an empty middle (flat magenta). '
     + 'No fill, no liquid, no gradient inside.',
   fitting: 'The object is ONLY one small piece of hardware. No plate, no frame around it.',
@@ -79,8 +79,8 @@ const FORM_MASTER = {
   bar: 'bar_frame',
   fitting: 'bar_cap',
   icon: 'icon_gem',
-  ornament: 'crest',
-  effect: 'glow_gold',
+  ornament: 'tab_underline',
+  effect: 'rays',
   texture: 'tex_wood',
 };
 
@@ -117,8 +117,17 @@ const ordered = [...items].sort((a, b) => (rank(a) - rank(b))
 const batches = [];
 for (let i = 0; i < ordered.length; i += BATCH) batches.push(ordered.slice(i, i + BATCH));
 
+// Центр рамки: окно просвечивает игрой, гнездо — глухое тёмное углубление.
+// Без этого правила рамки ячеек выходили «дыркой», а окна — глухой заливкой.
+const CENTER_RULE = {
+  hollow: 'The middle of the frame is completely empty and flat magenta: the game will '
+    + 'show through it.',
+  recess: 'The middle of the frame is a plain dark recessed well with a soft inner '
+    + 'shadow — an empty socket, nothing lying in it.',
+};
+
 const promptOf = (it) => [BASE, it.subject + '.', FORM_RULE[it.form] || '',
-  SHAPE[it.shape] || SHAPE.square, TECH].join(' ');
+  CENTER_RULE[it.center] || '', SHAPE[it.shape] || SHAPE.square, TECH].join(' ');
 const masterOf = (it) => (it.derive_from ? null : FORM_MASTER[it.form]);
 
 function batchNumber(it) {
@@ -146,7 +155,11 @@ function printBatch(n, onlyTodo = false) {
     }
     console.log(`   файл: ui-src/${it.id}.png → src/ui/kit/${it.id}.png`);
     const master = masterOf(it);
-    if (master) console.log(`   ЭТАЛОН ФОРМЫ: src/ui/kit/${master}.png — передать в generate_image как reference`);
+    if (master && fs.existsSync(path.join(KIT, `${master}.png`))) {
+      console.log(`   ЭТАЛОН ФОРМЫ: src/ui/kit/${master}.png — передать в generate_image как reference`);
+    } else if (master) {
+      console.log(`   ЭТАЛОН ФОРМЫ: ${master} ещё не нарисован — рисуем по правилу формы`);
+    }
     console.log(`   ПРОМПТ: ${promptOf(it)}\n`);
   });
   console.log('Дальше: сгенерировать каждую картинку отдельно в ui-src/<id>.png,');

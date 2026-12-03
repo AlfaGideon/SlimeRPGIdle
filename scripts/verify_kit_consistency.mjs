@@ -72,6 +72,15 @@ function formProblems(it, img, s) {
   if (s.fringe > FRINGE_MAX) {
     bad.push(`розовая кайма ${(s.fringe * 100).toFixed(1)}%`);
   }
+  // Пропорции важны у рамок: вертикальная рама сцены, сгенерированная «широкой»,
+  // на экране превращается в щель. Знаки и иконки не проверяем — их обрезает по
+  // содержимому cut_ui_kit.py, и «квадрат» там относится к кадру генерации.
+  if (it.form === 'frame' && it.shape === 'tall' && img.height / img.width < 1.15) {
+    bad.push(`вертикальная рама вышла широкой (${img.width}×${img.height})`);
+  }
+  if (it.form === 'frame' && it.shape === 'wide' && img.width / img.height < 1.5) {
+    bad.push(`горизонтальная рама вышла квадратной (${img.width}×${img.height})`);
+  }
   if (img.width > MAX_SIDE || img.height > MAX_SIDE) {
     bad.push(`больше ${MAX_SIDE} px (${img.width}×${img.height})`);
   }
