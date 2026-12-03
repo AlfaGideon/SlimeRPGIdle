@@ -1388,7 +1388,7 @@ html, body {
 .hud-bar {
   position: relative;
   flex: 1;
-  height: 17px;
+  height: 20px;
   border-radius: var(--r-sm);
   overflow: hidden;
   background: #2a100e;
@@ -1397,21 +1397,27 @@ html, body {
   box-shadow: inset 0 2px 3px rgba(0, 0, 0, 0.6);
 }
 .hud-bar > div { height: 100%; width: 0%; transition: width 0.25s ease; }
-/* оправа полоски — PNG кита поверх заливки: кант с заклёпками, середина прозрачная */
+/* оправа полоски — 9-slice из кита: золотой кант с острыми концами поверх заливки.
+   Середина у картинки прозрачная, поэтому HP видно внутри рамки, а сам PNG
+   нигде не растягивается целиком: тянутся только серединные полосы. */
 .hud-bar::after {
   content: "";
   position: absolute;
   inset: 0;
-  background: url("./ui/kit/bar_frame.png") center / 100% 100% no-repeat;
+  border: 5px 26px solid transparent;
+  border-image: url("./ui/kit/bar_frame_small.png") 34% 10% round;
   pointer-events: none;
+  z-index: 2;
 }
 .hud-bar.hp > div { background: linear-gradient(180deg, #ff6a55, #b8281c); }
 .hud-bar.xp {
-  height: 7px;
+  height: 11px;
   flex: none;
   margin-left: 22px;
   background: #0d2225;
 }
+/* у тонкой полоски опыта кант ниже и уже: те же срезы, меньшие поля */
+.hud-bar.xp::after { border-width: 3px 18px; }
 .hud-bar.xp > div { background: linear-gradient(90deg, #2fb5ac, #9ff6ea); }
 .hud-bar-txt {
   position: absolute;
@@ -1837,24 +1843,8 @@ html, body {
   text-shadow: 0 2px 0 #000;
 }
 
-/* торцы полосы HP и XP: круглые PNG по краям */
-.hud-bar::before,
-.hud-bar::after {
-  content: "";
-  position: absolute;
-  top: 50%;
-  width: 22px;
-  height: 22px;
-  transform: translateY(-50%);
-  background: url("./ui/kit/bar_cap.png") center / 100% 100% no-repeat;
-  pointer-events: none;
-  z-index: 2;
-}
-.hud-bar::before { left: -11px; }
-.hud-bar::after { right: -11px; }
-.hud-bar.xp::before, .hud-bar.xp::after { width: 14px; height: 14px; }
-.hud-bar.xp::before { left: -7px; }
-.hud-bar.xp::after { right: -7px; }
+/* торцы полосы HP и XP: у оправы кита свои острые концы, отдельные круглые
+   наконечники v1 (bar_cap) сняты — они дублировали кант и спорили с ним */
 
 /* =========================================================
    Партия 5: профиль, монета, настройки без старых рамок; отступы меню; страница профиля
