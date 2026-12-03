@@ -87,7 +87,7 @@ export const SKINS = {
     },
   },
   honey: {
-    drawn: false,
+    drawn: true,
     bonus: [
       { need: 3, text: '+6% золота', mods: { gold: 1.06 } },
       { need: 5, text: '+5% здоровья', mods: { hpMax: 1.05 } },

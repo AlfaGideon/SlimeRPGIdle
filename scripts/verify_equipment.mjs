@@ -823,7 +823,7 @@ check('сумка: снятый предмет лежит в сумке, а яч
   assert.ok(view.items.length <= BAG_PAGE, 'на странице не больше 25 предметов');
   assert.equal(bagPageItems(st, -3).page, 0, 'отрицательная страница — это первая');
 
-  // а вот когда вещей больше двадцати пяти, страниц становится две
+  // когда вещей больше двадцати пяти, появляется вторая страница
   const full = newState();
   full.level = 30;
   for (const slot of SLOTS) full.slots[slot.id] = 1;
@@ -831,10 +831,12 @@ check('сумка: снятый предмет лежит в сумке, а яч
   const paged = bagPageItems(full, 0);
   assert.equal(paged.total, allItems().length, 'все вещи в сумке');
   assert.ok(paged.total > BAG_PAGE, 'вещей больше, чем мест на странице');
-  assert.equal(paged.pages, 2, 'поэтому страниц две');
+  const pages = Math.ceil(allItems().length / BAG_PAGE);
+  assert.equal(paged.pages, pages, `страниц ${pages}`);
   assert.equal(paged.items.length, BAG_PAGE, 'первая страница полная');
   assert.equal(bagPageItems(full, 1).items.length, allItems().length - BAG_PAGE, 'остаток — на второй');
   assert.equal(bagPageItems(full, 1).page, 1, 'вторая страница открывается');
+  assert.equal(bagPageItems(full, 99).page, pages - 1, 'дальше последней не уехать');
 });
 
 // 24. «Снято» переживает перезагрузку: сейв не надевает предмет обратно
@@ -889,9 +891,9 @@ check('разметка сумки: кнопка-ячейка, сетка 5 × 5
 
 // 26. Наборы на предметах: скин — часть предмета, а не покупка
 check('наборы на предметах: у ячейки по вещи на каждый нарисованный скин', () => {
-  assert.deepEqual(SET_IDS, ['chocolate', 'neon', 'frost'], 'нарисованы три набора');
-  assert.equal(SKINS.honey.drawn, false, 'мёд ещё ждёт своих картинок');
-  assert.ok(!SET_IDS.includes('honey'), 'ненарисованный набор не попадает в игру');
+  assert.deepEqual(SET_IDS, ['chocolate', 'neon', 'frost', 'honey'], 'нарисованы все четыре набора');
+  assert.deepEqual(SKIN_IDS, SET_IDS, 'каждый набор в реестре участвует в игре');
+  for (const id of SET_IDS) assert.equal(SKINS[id].drawn, true, `${id}: набор включён`);
   assert.equal(SET_PIECES, 10, 'в наборе десять вещей');
   for (const id of SKIN_IDS) {
     const tiers = setTiers(id);
@@ -902,16 +904,19 @@ check('наборы на предметах: у ячейки по вещи на 
   // предметы: по одному на набор в каждой из десяти ячеек
   assert.equal(allItems().length, SLOTS.length * SET_IDS.length, 'по предмету на набор в каждой ячейке');
   const caps = slotItems(SLOTS.find((s) => s.id === 'cap'));
-  assert.deepEqual(caps.map((i) => i.id), ['cap', 'cap-neon', 'cap-frost'], 'у шапки три скина');
+  assert.deepEqual(caps.map((i) => i.id), ['cap', 'cap-neon', 'cap-frost', 'cap-honey'], 'у шапки четыре скина');
   assert.deepEqual(caps.map((i) => i.art),
-    ['items/cap.png', 'items/cap-neon.png', 'items/cap-frost.png'], 'картинка на каждый скин');
-  assert.deepEqual(caps.map((i) => itemSet(i)), ['chocolate', 'neon', 'frost'], 'набор записан в предмете');
-  // иней нарисован целиком, кроме осколка — он ждёт следующей партии
-  const frost = allItems().filter(({ item }) => item.set === 'frost');
-  assert.equal(frost.length, SLOTS.length, 'у инея по предмету на каждую ячейку');
-  assert.deepEqual(frost.filter(({ item }) => !item.art).map(({ item }) => item.id), ['shard-frost'],
-    'арта ждёт только осколок инея');
-  assert.deepEqual([...ART_PENDING], ['shard-frost'], 'в очереди на рисование ровно он');
+    ['items/cap.png', 'items/cap-neon.png', 'items/cap-frost.png', 'items/cap-honey.png'],
+    'картинка на каждый скин');
+  assert.deepEqual(caps.map((i) => itemSet(i)), SET_IDS, 'набор записан в предмете');
+  // у каждого набора — по предмету на каждую ячейку; арта ждёт только осколок мёда
+  for (const setId of SET_IDS) {
+    const items = allItems().filter(({ item }) => item.set === setId);
+    assert.equal(items.length, SLOTS.length, `${setId}: по предмету на каждую ячейку`);
+    const noArt = items.filter(({ item }) => !item.art).map(({ item }) => item.id);
+    assert.deepEqual(noArt, setId === 'honey' ? ['shard-honey'] : [], `${setId}: что ждёт арта`);
+  }
+  assert.deepEqual([...ART_PENDING], ['shard-honey'], 'в очереди на рисование ровно он');
   // у всех предметов, кроме ждущих арта, файл на месте — иначе игрок увидит битую картинку
   for (const { item } of allItems()) {
     if (ART_PENDING.has(item.id)) continue;
