@@ -137,6 +137,15 @@ const ui = createUI({
 });
 ui.syncSettings(settings);
 
+// Офлайн-кеш: service worker кладёт картинки, модели и музыку в Cache Storage,
+// и со второго запуска всё берётся с диска, не спрашивая GitHub Pages.
+// В дев-сервере не включаем: он пересобирает файлы на лету, кеш только мешал бы.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker
+    .register(new URL('sw.js', document.baseURI), { scope: './' })
+    .catch((e) => console.warn('офлайн-кеш не включился:', e));
+}
+
 // модели грузятся один раз до старта игры
 const assetsReady = loadAssets();
 
@@ -168,6 +177,15 @@ const imagesReady = preloadImages(imageUrls, {
 });
 // Заставку держим не дольше этого: на медленной сети лучше войти и догрузить фоном,
 // чем смотреть на прогресс-бар. Остаток догрузится сам, пока игрок в меню.
+// Первый запуск идёт без контроля service worker: как только картинки загрузились,
+// отдаём их список в кеш, чтобы со второго раза всё бралось с диска.
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  imagesReady.then(() => {
+    navigator.serviceWorker.ready
+      .then((reg) => reg.active && reg.active.postMessage({ type: 'warm', urls: imageUrls }))
+      .catch(() => {});
+  });
+}
 const BOOT_IMAGE_WAIT = 4500;
 const imagesOrTimeout = Promise.race([
   imagesReady,
