@@ -14,6 +14,7 @@ import {
   itemSet, itemSetTitle, setProgress, setLines, dominantSet, getItem,
 } from './equipment.js';
 import { SET_IDS } from './skins.js';
+import { rarityFrame } from './rarity.js';
 import { collectionInfo, dismantleGems, SELL_GEMS } from './state.js';
 import { affixLines, affixTitle, itemAffixes } from './affixes.js';
 import { matTitle } from './materials.js';
@@ -114,6 +115,8 @@ export function createInventory({
       level ? 'open' : 'locked',
       level && !equipped ? 'empty' : '',
       equipped ? 'on' : '',
+      // рамка ячейки по классу вещи: каменная, кристальная, самоцветная, с шипами
+      equipped && roll ? `r-${rarityFrame(roll.rarity)}` : '',
       selected && selected.slot === id ? 'sel' : '',
       side === 'right' ? 'right' : 'left',
     ].filter(Boolean).join(' ');
@@ -152,7 +155,9 @@ export function createInventory({
       ? `<img src="${art}" alt="" loading="lazy" />`
       : `<i class="inv-glyph">${entry.item.icon || '◈'}</i>`;
     const uid = entry.inst ? entry.inst.uid : entry.item.id;
-    const cls = ['bag-cell', 'has', selected && selected.uid === uid ? 'sel' : ''].filter(Boolean).join(' ');
+    const frame = entry.inst && wrap ? rarityFrame(wrap.roll.rarity) : null;
+    const cls = ['bag-cell', 'has', frame ? `r-${frame}` : '',
+      selected && selected.uid === uid ? 'sel' : ''].filter(Boolean).join(' ');
     return `<button class="${cls}" data-bag-slot="${entry.slotId}" data-bag-item="${entry.item.id}" data-bag-uid="${uid}"`
       + ` style="${color}" aria-label="${itemSetTitle(entry.item)} ${entry.item.title}">${icon}</button>`;
   }
