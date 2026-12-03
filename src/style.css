@@ -1383,6 +1383,16 @@ html, body {
   border-radius: var(--r-sm);
   box-shadow: 0 2px 0 var(--ink-deep);
 }
+/* разделитель HUD: тонкая золотая колонна кита между профилем и валютой.
+   Картинка не тянется — вписывается как есть по высоте */
+.hud-divider {
+  width: 12px;
+  height: 42px;
+  margin: 0 6px;
+  flex: 0 0 12px;
+  background: url("./ui/kit/divider_v.png") center / contain no-repeat;
+  filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.55));
+}
 .hud-hp { display: flex; align-items: center; gap: 6px; }
 .hud-hp-ico { width: 16px; height: 16px; flex: 0 0 16px; color: #ff6b5a; }
 .hud-bar {
@@ -2584,10 +2594,10 @@ html, body {
 .inv-btn.hidden { display: none; }
 #invUpgrade::before {
   content: "";
-  width: 16px;
-  height: 16px;
-  flex: 0 0 16px;
-  background: url("./ui/kit/plus.png") center / contain no-repeat;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  background: url("./ui/kit/badge_plus.png") center / contain no-repeat;
   filter: drop-shadow(0 1px 1px rgba(29, 16, 8, 0.6));
 }
 
