@@ -161,7 +161,7 @@ export function slotStats(slots) {
 
 // Аффиксы надетых предметов. Учитываются только те ячейки, где предмет вообще есть (уровень ≥ 1).
 export function affixStats(state) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
   if (!state || !state.slots || !state.equipped) return out;
   for (const slot of SLOTS) {
     if (((state.slots[slot.id] || 0)) < 1) continue;
@@ -174,6 +174,7 @@ export function affixStats(state) {
     out.hpMax *= mods.hpMax;
     out.speed *= mods.speed;
     out.gold *= mods.gold;
+    out.critDmg *= mods.critDmg;
     out.armor += mods.armor;
     out.crit += mods.crit;
   }
@@ -411,7 +412,7 @@ export function setProgress(state, setId) {
 
 // Суммарные бонусы всех наборов — входят в характеристики рядом с аффиксами
 export function setStats(state) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
   const pieces = setPieces(state);
   for (const [setId, count] of Object.entries(pieces)) {
     for (const tier of setTiers(setId)) {

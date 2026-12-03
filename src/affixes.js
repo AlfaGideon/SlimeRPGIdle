@@ -14,6 +14,7 @@ export const PREFIXES = [
   { id: 'keen', title: 'Зоркий', stat: 'crit', value: 0.02 },
   { id: 'greedy', title: 'Жадный', stat: 'gold', value: 0.12 },
   { id: 'plated', title: 'Клёпаный', stat: 'armor', value: 0.04 },
+  { id: 'brutal', title: 'Сокрушительный', stat: 'critDmg', value: 0.1 },
 ];
 
 // Суффиксы: слабее префикса, зато их видно в названии («… силы»).
@@ -24,6 +25,7 @@ export const SUFFIXES = [
   { id: 'of_fortune', title: 'удачи', stat: 'gold', value: 0.09 },
   { id: 'of_blood', title: 'крови', stat: 'hpMax', value: 0.05 },
   { id: 'of_eye', title: 'глаза', stat: 'crit', value: 0.012 },
+  { id: 'of_ruin', title: 'расправы', stat: 'critDmg', value: 0.07 },
 ];
 
 // Проклятия: минус к одному параметру в обмен на то, что предмет выше классом.
@@ -32,10 +34,12 @@ export const CURSES = [
   { id: 'curse_slow', title: 'Тяжёлый', stat: 'speed', value: -0.07 },
   { id: 'curse_rust', title: 'Ржавый', stat: 'dmg', value: -0.05 },
   { id: 'curse_blind', title: 'Слепой', stat: 'crit', value: -0.015 },
+  { id: 'curse_dull', title: 'Тусклый', stat: 'critDmg', value: -0.08 },
 ];
 
 export const STAT_TITLES = {
-  dmg: 'урон', hpMax: 'здоровье', speed: 'скорость', crit: 'крит', gold: 'золото', armor: 'броня',
+  dmg: 'урон', hpMax: 'здоровье', speed: 'скорость', gold: 'золото', armor: 'броня',
+  crit: 'шанс крита', critDmg: 'урон крита',
 };
 
 // Детерминированный хеш (FNV-1a): одинаковый предмет — одинаковый набор аффиксов.
@@ -69,38 +73,37 @@ export function affixCount(rar) {
 // ---------- экземпляры ----------
 // Предмет — не шаблон, а конкретная вещь: у каждого экземпляра свой seed, из которого
 // выводятся класс и сила аффиксов. Поэтому две «шоколадные глазури» — разные вещи:
-// одна с +1.8% урона, другая с +1.1% и минусом к здоровью.
+// одна с +3.4% урона, другая с +2.1% и минусом к скорости.
 //
-// Диапазон силы — свой у КАЖДОГО параметра: 1.7% урона и 1.7% крита весят по-разному,
-// поэтому один общий диапазон на класс давал бы бессмысленные «+1.4% крита».
-// Значения — проценты на ЗЕЛЁНОМ классе; дальше класс умножается на RARITY_GROWTH.
+// Полоса силы — своя у КАЖДОГО параметра: шанс крита упирается в 100%, поэтому его
+// полоса узкая и мелкая, а урон крита ничем не ограничен и растёт в разы быстрее.
+// Границы полос — целые проценты, а выпавшее значение округляется до сотых:
+// так «зелёный 1–2» не превращается в одинаковые +1.5% у всех подряд.
+// step — во сколько раз верхняя граница класса выше зелёной.
 export const AFFIX_BASE = {
-  dmg: [1.0, 2.0],     // урон — самая весомая прибавка, полоса широкая
-  hpMax: [1.2, 2.4],   // здоровье чуть щедрее урона: оно не даёт темпа
-  speed: [0.8, 1.6],   // скорость ускоряет всё сразу, поэтому скромнее
-  gold: [1.0, 2.2],    // золото — экономика, не бой
-  armor: [0.5, 1.0],   // броня складывается с плоской прибавкой ячейки и упирается в потолок
-  crit: [0.3, 0.6],    // крит решает исход боя — ему достаётся меньше всех
+  dmg: { band: [3, 5], step: 1.55 },     // множитель урона: главный боевой параметр
+  hpMax: { band: [4, 7], step: 1.5 },    // запас HP: щедрее урона, но не даёт темпа
+  gold: { band: [2, 4], step: 1.4 },     // экономика: ×1.15 на красном — уже заметно
+  speed: { band: [2, 3], step: 1.3 },    // скорость двигает всё сразу, полоса узкая
+  armor: { band: [2, 3], step: 1.4 },    // плоские проценты к броне, потолок 60%
+  crit: { band: [1, 2], step: 1.35 },    // ШАНС крита: мелкая единица, потолок 100%
+  critDmg: { band: [5, 10], step: 1.9 }, // УРОН крита: без потолка, разброс в разы шире
 };
 
-// Ступени классов: во сколько раз верхняя граница выше зелёной.
-// Диапазоны стыкуются — следующий класс начинается там, где кончился предыдущий,
-// поэтому «хороший зелёный» не перебивает «плохой жёлтый».
-export const RARITY_STEPS = {
-  grey: 0, green: 1, yellow: 1.7, blue: 2.7, pink: 4, red: 5.5,
-};
 export const RARITY_ORDER = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
-// для старого кода и сводок: рост от класса к классу
-export const RARITY_GROWTH = RARITY_STEPS;
+export const AFFIX_STATS = Object.keys(AFFIX_BASE);
 
-// Полоса параметра для класса, в процентах — по ней считаются броски и проверки
+// Полоса параметра для класса, в процентах — по ней считаются броски и проверки.
+// Диапазоны стыкуются: следующий класс начинается там, где кончился предыдущий,
+// поэтому «хороший зелёный» не перебивает «плохой жёлтый».
 export function affixRange(stat, rarityId) {
-  const base = AFFIX_BASE[stat] || AFFIX_BASE.dmg;
+  const info = AFFIX_BASE[stat] || AFFIX_BASE.dmg;
   const i = RARITY_ORDER.indexOf(rarityId);
   if (i <= 0) return [0, 0];                       // серому аффиксы не положены
-  const hi = base[1] * RARITY_STEPS[rarityId];
-  const lo = i === 1 ? base[0] : base[1] * RARITY_STEPS[RARITY_ORDER[i - 1]];
-  return [lo, hi];
+  const top = (k) => Math.round(info.band[1] * Math.pow(info.step, k - 1));
+  const hi = top(i);
+  const lo = i === 1 ? info.band[0] : top(i - 1);
+  return [lo, Math.max(hi, lo + 1)];               // класс всегда шире нуля
 }
 
 // Шансы классов экземпляра: серых больше всех, красных почти нет.
@@ -111,7 +114,7 @@ export const INSTANCE_WEIGHTS = [
 // Общая полоса класса — от самого узкого параметра до самого широкого.
 // Нужна для сводок в документации; бросок считается по affixRange конкретного параметра.
 export function affixBand(rarityId) {
-  const ranges = Object.keys(AFFIX_BASE).map((stat) => affixRange(stat, rarityId));
+  const ranges = AFFIX_STATS.map((stat) => affixRange(stat, rarityId));
   return [Math.min(...ranges.map(([a]) => a)), Math.max(...ranges.map(([, b]) => b))];
 }
 
@@ -143,7 +146,9 @@ export function instanceRarity(seed) {
 function bandValue(stat, rarityId, rand) {
   const [min, max] = affixRange(stat, rarityId);
   if (max <= 0) return 0;
-  return (min + rand() * (max - min)) / 100;
+  // границы целые, а выпавшее — до сотых процента: 2.37, а не 2.37…6443
+  const rolled = Math.round((min + rand() * (max - min)) * 100) / 100;
+  return rolled / 100;
 }
 
 // Полный набор аффиксов предмета.
@@ -183,8 +188,8 @@ function seededAffixes(slotId, itemId, seed) {
   };
   const prefix = count >= 1 ? withValue(pickStat(PREFIXES), 1) : null;
   const suffix = count >= 2 ? withValue(pickStat(SUFFIXES), 1) : null;
-  // проклятие слабее плюса: 60% полосы класса
-  const curse = count >= 3 ? withValue(pickStat(CURSES), 0.6) : null;
+  // проклятие — это МИНУС: 60% полосы класса вниз, иначе «Хрупкий» давал бы здоровье
+  const curse = count >= 3 ? withValue(pickStat(CURSES), -0.6) : null;
   return { slotId, itemId, rarity: rar, prefix, suffix, curse, power: 1, count, seed };
 }
 
@@ -196,21 +201,48 @@ export function affixTitle(baseTitle, roll) {
   return `${pre}${baseTitle}${suf}`.replace(/^./, (c) => c.toUpperCase());
 }
 
-// Вклад аффиксов в характеристики: множители для урона/HP/скорости/золота и плоские броня/крит.
+// Плоские параметры: они складываются (проценты брони и шанса крита), остальные —
+// множители, которые перемножаются. От этого зависит и сравнение вещей.
+export const FLAT_STATS = new Set(['armor', 'crit']);
+
+// Вклад аффиксов в характеристики: множители для урона/HP/скорости/золота/урона крита
+// и плоские проценты для брони и шанса крита.
 export function affixMods(roll) {
-  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, armor: 0, crit: 0 };
+  const out = { dmg: 1, hpMax: 1, speed: 1, gold: 1, critDmg: 1, armor: 0, crit: 0 };
   if (!roll) return out;
   for (const a of [roll.prefix, roll.suffix, roll.curse]) {
     if (!a) continue;
     const value = a.value * (a === roll.curse ? 1 : roll.power);
-    if (a.stat === 'armor' || a.stat === 'crit') out[a.stat] += value;
+    if (FLAT_STATS.has(a.stat)) out[a.stat] += value;
     else out[a.stat] *= 1 + value;
   }
   return out;
 }
 
+// Разница по одному параметру между двумя вещами: что получит игрок, если наденет
+// «новую» вместо «старой». Считаем по итоговой силе параметра на вещи, а не по знаку
+// отдельного аффикса: проклятие к скорости на новой вещи может оказаться плюсом,
+// если у надетой минус ещё больше. Множители сравниваем относительно (во сколько раз
+// вырастет), плоские проценты — разницей в процентных пунктах.
+export function statDelta(stat, next, prev) {
+  const a = (next && next[stat]) || 0;
+  const b = (prev && prev[stat]) || 0;
+  if (FLAT_STATS.has(stat)) {
+    const d = a - b;
+    const eps = 1e-9;
+    const sign = Math.abs(d) <= eps ? 'same' : d > 0 ? 'good' : 'bad';
+    return { stat, sign, delta: d, text: `${d > eps ? '+' : d < -eps ? '−' : '±'}${Math.abs(d * 100).toFixed(1)} п.п.` };
+  }
+  const from = b || 1;
+  const d = a / from - 1;
+  const sign = Math.abs(d) < 0.005 ? 'same' : d > 0 ? 'good' : 'bad';
+  return { stat, sign, delta: d, text: `${d >= 0.005 ? '+' : d <= -0.005 ? '−' : '±'}${Math.abs(d * 100).toFixed(0)}%` };
+}
+
 // Строки для карточки: что даёт предмет и чем расплачивается.
-export function affixLines(roll) {
+// other — аффиксы надетой вещи в той же ячейке: тогда у каждой строки появляется
+// сравнение (справа), и цвет строки ставится по нему, а не по знаку аффикса.
+export function affixLines(roll, other = null) {
   if (!roll) return [];
   const lines = [];
   // мелкие аффиксы показываем с десятой долей: у экземпляров разброс 1.0–2.0%,
@@ -226,7 +258,8 @@ export function affixLines(roll) {
     const text = a.stat === 'crit' ? crit(value) : pct(value);
     return {
       title: a.title,
-      stat: STAT_TITLES[a.stat],
+      key: a.stat,                       // id параметра: по нему сравниваем вещи
+      stat: STAT_TITLES[a.stat],         // и его название для карточки
       text: `${a.title}: ${text} к параметру «${STAT_TITLES[a.stat]}»`,
       good: value > 0,
     };
@@ -234,6 +267,31 @@ export function affixLines(roll) {
   if (roll.prefix) lines.push(show(roll.prefix, false));
   if (roll.suffix) lines.push(show(roll.suffix, false));
   if (roll.curse) lines.push(show(roll.curse, true));
+  if (!other) return lines;
+
+  const next = affixMods(roll);
+  const prev = affixMods(other);
+  for (const line of lines) line.cmp = statDelta(line.key, next, prev);
+  // параметры, которые были на надетой вещи, но пропали у новой, — тоже часть сравнения
+  for (const stat of AFFIX_STATS) {
+    if (lines.some((line) => line.key === stat)) continue;
+    const had = FLAT_STATS.has(stat) ? Math.abs(prev[stat] || 0) > 1e-9 : Math.abs((prev[stat] || 1) - 1) > 1e-9;
+    if (!had) continue;
+    const cmp = statDelta(stat, next, prev);
+    if (cmp.sign === 'same') continue;
+    lines.push({
+      title: STAT_TITLES[stat],
+      key: stat,
+      stat: STAT_TITLES[stat],
+      // если у надетой вещи был минус, его отсутствие у новой — плюс, и наоборот
+      text: cmp.sign === 'good'
+        ? `${STAT_TITLES[stat]}: минус снят`
+        : `${STAT_TITLES[stat]}: прибавка пропала`,
+      good: cmp.sign === 'good',
+      lost: true,
+      cmp,
+    });
+  }
   return lines;
 }
 

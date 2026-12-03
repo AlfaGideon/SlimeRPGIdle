@@ -84,6 +84,13 @@ export function createInventory({
   const slotOf = (id) => getSlot(id);
   // Что надето в ячейке прямо сейчас: у предмета свой набор, своя картинка и свои аффиксы
   const wornItem = (id) => equippedItem(getState(), id);
+  // Надет ли именно этот предмет: вещь из сумки сверяем по uid, а не по основе —
+  // иначе вторая «шоколадная глазурь» в сумке считалась бы надетой.
+  const isSelectedWorn = (sel, slotId, item) => {
+    const wornInst = equippedInstance(getState(), slotId);
+    if (!wornInst || !item || wornInst.id !== item.id) return false;
+    return !sel.uid || sel.uid === wornInst.uid;
+  };
   // аффиксы надетого предмета (у снятой ячейки их нет — предмет лежит в сумке)
   const rollOf = (id) => equippedRoll(getState(), id);
 
@@ -187,12 +194,15 @@ export function createInventory({
     const worn = wornItem(slot.id);
     const item = (sel.item && getItem(slot.id, sel.item)) || worn || null;
     const locked = level < 1;
-    const equipped = !!item && !!worn && worn.id === item.id;
+    const equipped = isSelectedWorn(sel, slot.id, item);
     // аффиксы — у конкретного экземпляра: в сумке по uid, на слизне — по надетому
     const inst = sel.uid ? instanceByUid(st, sel.uid) : null;
     const seed = inst ? inst.seed : (equipped ? (equippedInstance(st, slot.id) || {}).seed : null);
     const roll = item ? itemRoll(slot.id, item.id, seed).roll : null;
-    const lines = affixLines(roll);
+    // сравниваем с тем, что надето в эту же ячейку: игрок должен видеть, станет ли
+    // лучше, не надевая вещь. У надетого предмета сравнивать не с чем.
+    const wornRoll = !equipped && worn ? equippedRoll(st, slot.id) : null;
+    const lines = affixLines(roll, wornRoll);
     const cost = slotCost(slot, level);
     const unlockLeft = Math.max(0, (slot.unlock || 1) - (st.level || 1));
     const title = affixTitle(item ? item.title : slot.title, roll);
@@ -228,8 +238,14 @@ export function createInventory({
         </div>
       </div>
       ${lines.length
-    ? `<ul class="inv-affixes">${lines.map((l) => `<li class="${l.good ? 'good' : 'bad'}">${l.text}</li>`).join('')}</ul>`
+    ? `<ul class="inv-affixes">${lines.map((l) => {
+      // цвет строки: при сравнении — по выгоде относительно надетого, иначе по знаку аффикса
+      const cls = l.cmp ? l.cmp.sign : (l.good ? 'good' : 'bad');
+      const chip = l.cmp ? `<span class="aff-cmp ${l.cmp.sign}">${l.cmp.text}</span>` : '';
+      return `<li class="${cls}"><span class="aff-text">${l.text}</span>${chip}</li>`;
+    }).join('')}</ul>`
     : '<p class="inv-note">Без аффиксов: серому классу они не положены.</p>'}
+      ${wornRoll && lines.length ? '<p class="inv-note">Справа — выгода по сравнению с надетым.</p>' : ''}
       <p class="inv-desc">${item ? item.desc : ''}</p>
       ${setBlock}
       ${state}
@@ -251,7 +267,7 @@ export function createInventory({
     const level = (st.slots && st.slots[slot.id]) || 0;
     const worn = wornItem(slot.id);
     const item = (selected.item && getItem(slot.id, selected.item)) || worn || null;
-    const equipped = !!item && !!worn && worn.id === item.id;
+    const equipped = isSelectedWorn(selected, slot.id, item);
     const view = bagOpen ? 'bag' : 'ring';
     const host = view === 'bag' ? bagCardEl : cardEl;
     const action = view === 'bag' ? bagActionBtn : actionBtn;

@@ -176,7 +176,8 @@ export function derive(s) {
     attackInterval: Math.max(0.25, wpn.interval * Math.pow(0.92, L.rate)),
     range: wpn.range + L.range * 0.4,
     style: wpn.style,
-    critMult: 2 + L.critDmg * 0.25,
+    // урон крита: прокачка даёт плоскую прибавку, аффиксы — множитель поверх неё
+    critMult: (2 + L.critDmg * 0.25) * (aff.critDmg || 1) * (setb.critDmg || 1),
     dashCooldown: Math.max(1.5, 4 - L.dash * 0.4),
     armor: Math.min(0.6, L.armor * 0.04 + eq.armor + aff.armor + setb.armor),
     magnet: 7 + L.magnet * 1.5,
