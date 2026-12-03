@@ -342,8 +342,7 @@
       "slice": "",
       "shape": "square",
       "p": 1,
-      "v": 2,
-      "redraw": "медальон не круглый"
+      "v": 2
     },
     {
       "id": "btn_claim",
@@ -439,8 +438,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 2,
-      "redraw": "медальон не круглый"
+      "v": 2
     },
     {
       "id": "slot_empty",
@@ -1040,8 +1038,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 2,
-      "redraw": "медальон не круглый"
+      "v": 2
     },
     {
       "id": "badge_up",
@@ -1115,8 +1112,7 @@
       "slice": "",
       "shape": "tall",
       "p": 0,
-      "v": 2,
-      "redraw": "под знаком плашка"
+      "v": 2
     },
     {
       "id": "flourish_left",
@@ -1332,8 +1328,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 2,
-      "redraw": "медальон не круглый"
+      "v": 2
     },
     {
       "id": "toast_warn",
@@ -1345,8 +1340,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 2,
-      "redraw": "медальон не круглый"
+      "v": 2
     },
     {
       "id": "plate_level",
@@ -1723,7 +1717,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 1
+      "v": 2
     },
     {
       "id": "coin",
@@ -1735,7 +1729,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 1
+      "v": 2
     },
     {
       "id": "corner",
@@ -1747,8 +1741,7 @@
       "slice": "",
       "shape": "square",
       "p": 0,
-      "v": 1,
-      "redraw": "розовая кайма 24.7%"
+      "v": 2
     },
     {
       "id": "divider",
@@ -1760,8 +1753,7 @@
       "slice": "",
       "shape": "wide",
       "p": 0,
-      "v": 1,
-      "redraw": "под знаком плашка; розовая кайма 7.6%"
+      "v": 2
     },
     {
       "id": "dock_bar",

@@ -239,7 +239,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     buildBiomeCards();
     focusBiomeCard(biomeId);
     const who = dropMonsters(biomeId, key).map((k) => MONSTERS[k].title);
-    if (locked) toast(`${b.title} откроется на ${b.unlock} уровне слизня`);
+    if (locked) toast(`${b.title} откроется на ${b.unlock} уровне слизня`, 'warn');
     else toast(`${matTitle(key)}: падает с ${who.join(', ') || 'монстров этого биома'}`);
   }
 
@@ -262,9 +262,9 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     const biome = BIOMES[stage];
     const kind = farm.dataset.farm;
     const res = toggleMonster(st, kind);
-    if (!res.ok) return toast(`Уже ловим: ${MONSTERS[kind] ? MONSTERS[kind].title : kind}`);
+    if (!res.ok) return toast(`Уже ловим: ${MONSTERS[kind] ? MONSTERS[kind].title : kind}`, 'warn');
     onMonsters(res.monsters);
-    if (res.dropped.length) toast(`Вытеснен ${titleOf(res.dropped[0])} — выбор идёт по очереди`);
+    if (res.dropped.length) toast(`Вытеснен ${titleOf(res.dropped[0])} — выбор идёт по очереди`, 'warn');
     renderBiomes();
   });
 
@@ -310,7 +310,7 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
       card.addEventListener('click', () => {
         const st = cur.state;
         if (!st) return;
-        if ((st.level || 1) < b.unlock) return toast(`Биом откроется на ${b.unlock} уровне слизня`);
+        if ((st.level || 1) < b.unlock) return toast(`Биом откроется на ${b.unlock} уровне слизня`, 'warn');
         if (st.biome === id) return;
         onBiome(id);
         renderBiomes();
@@ -705,8 +705,19 @@ export function createUI({ onBuy, onReset, onDash, onSettings, onStart, onPick =
     }
   }
 
-  function toast(msg) {
-    toastEl.textContent = msg;
+  // Значок тоста: удача и предупреждение — два медальона из кита. Обычные сообщения
+  // идут без значка, иначе галочка мозолит глаз на каждой мелочи.
+  const TOAST_ICON = { ok: './ui/kit/toast_ok.png', warn: './ui/kit/toast_warn.png' };
+  const escText = (v) => String(v).replace(/[&<>"']/g, (c) => ({
+    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+  }[c]));
+
+  function toast(msg, kind = '') {
+    const ico = TOAST_ICON[kind];
+    toastEl.dataset.kind = ico ? kind : '';
+    toastEl.innerHTML = ico
+      ? `<img class="toast-ico" src="${ico}" alt="" aria-hidden="true"><span>${escText(msg)}</span>`
+      : `<span>${escText(msg)}</span>`;
     toastEl.classList.add('show');
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => toastEl.classList.remove('show'), 3200);

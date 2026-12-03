@@ -473,9 +473,9 @@ export class Game {
       enemy.aura = aura;
     }
     if (boss) {
-      this.ui.toast(`Босс: ${t.title} (${rar.title.toLowerCase()})!`);
+      this.ui.toast(`Босс: ${t.title} (${rar.title.toLowerCase()})!`, 'warn');
     } else if (rar.id === 'pink' || rar.id === 'red') {
-      this.ui.toast(`Редкий враг: ${t.title} (${rar.title.toLowerCase()})`);
+      this.ui.toast(`Редкий враг: ${t.title} (${rar.title.toLowerCase()})`, 'warn');
     }
     this.playEnemyAnim(enemy, t.anim.idle);
     this.scene.add(group, bar);
@@ -636,7 +636,7 @@ export class Game {
       st.monsterXp -= monsterXpNeeded(st.monsterLevel || 1);
       st.monsterLevel = (st.monsterLevel || 1) + 1;
       this.popup(this.slime.root.position.clone().setY(2.8), `Монстры ${st.monsterLevel}`, 'levelup');
-      this.ui.toast(`Уровень монстров ${st.monsterLevel}: враги стали крепче`);
+      this.ui.toast(`Уровень монстров ${st.monsterLevel}: враги стали крепче`, 'warn');
       slimeMood(this.slime, 'angry');
     }
   }
@@ -657,7 +657,7 @@ export class Game {
     }
     if (e.boss) {
       this.state.bossKills = (this.state.bossKills || 0) + 1;
-      this.ui.toast(`Босс ${e.t.title} (${rar.title.toLowerCase()}) повержен: +${gems} ◆`);
+      this.ui.toast(`Босс ${e.t.title} (${rar.title.toLowerCase()}) повержен: +${gems} ◆`, 'ok');
     } else {
       this.state.sinceBoss = Math.min(BOSS_EVERY, (this.state.sinceBoss || 0) + 1);
     }
@@ -690,13 +690,13 @@ export class Game {
     if (!drop) return null;
     const title = `${itemSetTitle(drop.item)} · ${drop.item.title}`;
     if (drop.fresh) {
-      this.ui.toast(`Добыча: ${title} — в сумке`);
+      this.ui.toast(`Добыча: ${title} — в сумке`, 'ok');
       this.popup(e.pos.clone().setY(e.t.height + 2.2), '★', 'levelup');
       this.spawnRing(e.pos.clone().setY(0.2), 0xffd36b, 1, 5, 0.7);
     } else {
       // повтор или коллекция полна: вещь выкупают за самоцветы, а не копят бесконечно
       const why = drop.reason === 'full' ? 'Коллекция полна' : 'Повтор';
-      this.ui.toast(`${why}: ${title} — продано за ${drop.gems} ◆`);
+      this.ui.toast(`${why}: ${title} — продано за ${drop.gems} ◆`, 'warn');
       this.popup(e.pos.clone().setY(e.t.height + 2.2), `+${drop.gems} ◆`, 'levelup');
     }
     return drop;
@@ -804,7 +804,7 @@ export class Game {
           const at = new THREE.Vector3(STONE_X, 0.9, STONE_Z);
           this.spawnBurst(at, 0xffd23f, 16, 6);
           this.spawnRing(at, 0xffd23f, 0.6, 3.2, 0.45);
-          this.ui.toast('Оружие вырвано из камня!');
+          this.ui.toast('Оружие вырвано из камня!', 'ok');
         }
       }
       if (!I.popped) {
@@ -922,7 +922,7 @@ export class Game {
       slimeMood(this.slime, 'happy');
       this.ui.toast(gems
         ? `Уровень ${this.state.level}! HP восстановлено, +${gems} ◆ самоцвет`
-        : `Уровень ${this.state.level}! HP восстановлено`);
+        : `Уровень ${this.state.level}! HP восстановлено`, 'ok');
     }
   }
 
