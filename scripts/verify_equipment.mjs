@@ -367,14 +367,18 @@ check('раздел снаряжения убран, снаряжение жив
   }
   // снаряжение: всё в оверлее инвентаря
   const overlay = html.slice(html.indexOf('id="inventory"'), html.indexOf('id="popups"'));
-  for (const id of ['invCanvas', 'invRing', 'invCard', 'invSetList', 'invSpin', 'invAction', 'invUpgrade']) {
+  for (const id of ['invCanvas', 'invRing', 'invCard', 'invSpin', 'invAction', 'invUpgrade']) {
     assert.ok(overlay.includes(`id="${id}"`), `в инвентаре есть #${id}`);
   }
   assert.match(inv, /slotCost\(/, 'цена прокачки — в карточке инвентаря');
   assert.match(inv, /onUpgrade/, 'улучшение уходит наружу');
   assert.match(inv, /onEquip/, 'надевание уходит наружу');
   assert.ok(!/renderSkins/.test(ui), 'покупки скинов в интерфейсе больше нет');
-  assert.match(inv, /renderSets/, 'прогресс наборов рисует инвентарь');
+  // нижней панели наборов больше нет: прогресс набора живёт в карточке предмета
+  assert.ok(!/inv-sets|invSetList/.test(html), 'нижней панели наборов нет');
+  assert.match(inv, /setLines\(/, 'прогресс набора — в карточке предмета');
+  // сцена не меняет масштаб от открытой карточки: ячейки у краёв не обрезаются
+  assert.ok(!/\.inv\.picked \.inv-scene/.test(css), 'сцена одна и та же с карточкой и без');
   assert.ok(/\.inv-cell/.test(css) && /\.inv-stage/.test(css), 'у инвентаря свои стили');
   assert.match(css, /\.inv-stage \{[^}]*position: absolute/, 'сцена инвентаря на весь экран');
   assert.match(inv, /classList\.add\('picked'\)/, 'открытая карточка отодвигает сцену');
@@ -894,7 +898,9 @@ check('разметка сумки: кнопка-ячейка, сетка 5 × 5
   assert.ok(/'empty'/.test(inv), 'снятая ячейка помечается пустой');
 
   assert.ok(/\.bag-grid \{[^}]*grid-template-columns: repeat\(5, 1fr\)/.test(css), 'пять ячеек в ряду');
-  assert.ok(/\.bag-grid \{[^}]*grid-template-rows: repeat\(5, 1fr\)/.test(css), 'пять рядов');
+  // ряды задаёт ширина колонки (ячейка квадратная), а не растяжение по высоте
+  assert.ok(/\.bag-cell \{[^}]*aspect-ratio: 1/.test(css), 'ячейка сумки квадратная');
+  assert.ok(!/\.bag-grid \{[^}]*grid-template-rows/.test(css), 'ряды не растягиваются по высоте');
   assert.ok(/slot_empty\.png/.test(css), 'пустая ячейка — картинка кита');
   assert.ok(/slot_frame\.png/.test(css), 'занятая ячейка — рамка кита');
 });
@@ -1348,7 +1354,7 @@ check('покупка скинов убрана отовсюду', () => {
   }
   assert.ok(!/skinPrice/.test(skins), 'скины больше не стоят самоцветов');
   assert.ok(!/id="invSkins"/.test(html), 'полосы покупки скинов в разметке нет');
-  assert.match(html, /id="invSetList"/, 'вместо неё — прогресс наборов');
+  assert.ok(!/inv-sets/.test(html), 'вместо неё — прогресс набора в карточке предмета');
   for (const id of SKIN_IDS) assert.ok(new RegExp(`skin-sw-${id}`).test(readFileSync(new URL('../src/style.css', import.meta.url), 'utf8')), `${id}: цвет набора в стилях`);
 });
 

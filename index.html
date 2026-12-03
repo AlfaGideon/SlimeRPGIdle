@@ -250,14 +250,6 @@
             <button class="inv-btn hidden" id="invUpgrade">Улучшить</button>
           </div>
           <div class="inv-card hidden" id="invCard"></div>
-          <!-- Наборы: скин теперь у самого предмета, поэтому здесь только прогресс сбора -->
-          <div class="inv-sets" id="invSets">
-            <div class="eq-skins-head">
-              <span class="eq-skins-title">Наборы</span>
-              <span class="eq-note">Чем больше вещей одного скина, тем сильнее бонус</span>
-            </div>
-            <div class="inv-set-list" id="invSetList"></div>
-          </div>
         </div>
 
         <!-- Сумка: то, что выковано, но не надето. Пять на пять ячеек на страницу,
@@ -278,6 +270,7 @@
             <button class="bag-arrow next" id="bagNext" aria-label="Следующая страница"></button>
           </div>
           <p class="bag-limit" id="bagLimit">В сумке до 100 вещей: надетое место не занимает, лишнее продаётся за ◆</p>
+          <p class="bag-hint hidden" id="bagHint">Коснись вещи — покажу аффиксы и сравнение с надетым</p>
           <div class="inv-card bag-card hidden" id="bagCard"></div>
           <div class="bag-bar">
             <button class="inv-btn hidden" id="bagAction">Надеть</button>
