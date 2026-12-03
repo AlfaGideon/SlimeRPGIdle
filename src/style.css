@@ -25,6 +25,15 @@
     radial-gradient(ellipse at 30% 20%, rgba(255, 245, 210, 0.5), transparent 60%),
     linear-gradient(180deg, var(--parch), var(--parch-dark));
   --font: "Palatino Linotype", "Book Antiqua", Palatino, "Times New Roman", Georgia, serif;
+  /* плотная подложка кнопок кита: у плиток середина вырезана под подпись */
+  --btn-face-1: #6b4526;
+  --btn-face-2: #241408;
+  --btn-face-ok-1: #46602a;
+  --btn-face-ok-2: #17230e;
+  --btn-face-bad-1: #7a2b22;
+  --btn-face-bad-2: #2a0f0b;
+  --btn-face-sell-1: #6a5320;
+  --btn-face-sell-2: #241d0c;
 }
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -400,7 +409,9 @@ input[type='range']::-moz-range-thumb {
   color: var(--parch-light);
   /* слева у плашки круглое гнездо под значок: левый срез шире, чтобы гнездо
      осталось целым и не сплющилось в полоску */
-  border: 9px 16px 9px 30px solid transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 9px 16px 9px 30px;
   border-image: url("./ui/kit/toast_frame.png") 28% 12% 28% 30% round;
   border-radius: 0;
   background: color-mix(in srgb, var(--ink-deep) 88%, transparent);
@@ -454,10 +465,11 @@ input[type='range']::-moz-range-thumb {
 .scroll.frame,
 .sheet.frame,
 .settings.frame,
-.chip.frame,
-#toast.frame {
+.chip.frame {
   border-width: 14px;
 }
+/* у тоста левый срез шире остальных: в нём круглое гнездо под значок */
+#toast.frame { border-width: 9px 16px 9px 30px; }
 .chip.frame { border-width: 10px; border-image-width: 10px; padding: 4px 8px; }
 .chip.frame.gold { border-width: 10px; }
 .scroll.frame { padding: 14px 16px; }
@@ -1442,7 +1454,9 @@ html, body {
   content: "";
   position: absolute;
   inset: 0;
-  border: 5px 26px solid transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 5px 26px;
   border-image: url("./ui/kit/bar_frame_small.png") 34% 10% round;
   pointer-events: none;
   z-index: 2;
@@ -2047,9 +2061,13 @@ html, body {
   letter-spacing: 0.06em;
   color: var(--parch-light);
   text-shadow: 0 1px 2px rgba(29, 16, 8, 0.85);
-  border: 11px 20px solid transparent;
+  border-style: solid;
+  border-color: transparent;
+  border-width: 11px 20px;
   border-image: url("./ui/kit/tab_top.png") 26% 12% round;
-  background: none;
+  /* fill: кожаная середина вкладки из PNG, иначе внутри дырка */
+  border-image-slice: 26% 12% fill;
+  background: linear-gradient(180deg, var(--k-wood-2), var(--ink));
   border-radius: 0;
   box-shadow: none;
   filter: brightness(0.88) saturate(0.92);
@@ -2710,26 +2728,42 @@ html, body {
 .eq-tab-inv { margin-left: auto; }
 
 
-/* ===== Кнопки кита партии 2: 9-slice, чтобы длинная кнопка не растягивала узор ===== */
+/* ===== Кнопки кита партии 2: 9-slice, чтобы длинная кнопка не растягивала узор =====
+   У плиток кита середина вырезана (в неё кладётся подпись), поэтому под 9-slice нужна
+   своя плотная подложка: иначе сквозь кнопку видно сцену и ячейки инвентаря. Подложка
+   задаётся переменными --face-1/--face-2, чтобы «надеть», «разобрать» и «продать»
+   отличались цветом, но оставались одной плиткой. */
+.btn-main, .inv-btn, .eq-tab-inv {
+  background:
+    linear-gradient(180deg, var(--face-1, var(--btn-face-1)) 0%, var(--face-2, var(--btn-face-2)) 100%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 236, 173, 0.22),
+    inset 0 -3px 8px rgba(0, 0, 0, 0.45);
+}
 .btn-main {
   border: 12px solid transparent;
   border-image: url("./ui/kit/btn_primary_lg.png") 30% 6% stretch;
-  background: none;
   padding: 10px;
 }
 .inv-btn {
   border: 8px solid transparent;
   border-image: url("./ui/kit/btn_small.png") 34% 8% stretch;
-  background: none;
   color: var(--parch-light);
   text-shadow: 0 1px 3px rgba(29, 16, 8, 0.95);
 }
-#invAction { border-image-source: url("./ui/kit/btn_secondary.png"); }
+#invAction, #bagAction {
+  --face-1: var(--btn-face-ok-1);
+  --face-2: var(--btn-face-ok-2);
+  border-image-source: url("./ui/kit/btn_secondary.png");
+}
+#bagDismantle { --face-1: var(--btn-face-bad-1); --face-2: var(--btn-face-bad-2); }
+#bagSell { --face-1: var(--btn-face-sell-1); --face-2: var(--btn-face-sell-2); }
+/* кнопка-вкладка «в инвентарь»: та же плотная плитка, а не прозрачная рамка */
 .eq-tab-inv {
-  border: 6px solid transparent;
-  border-image: url("./ui/kit/btn_ghost.png") 26% 6% stretch;
-  background: none;
-  color: var(--wood);
+  border: 8px solid transparent;
+  border-image: url("./ui/kit/btn_small.png") 34% 8% stretch;
+  color: var(--parch-light);
+  text-shadow: 0 1px 3px rgba(29, 16, 8, 0.95);
 }
 
 

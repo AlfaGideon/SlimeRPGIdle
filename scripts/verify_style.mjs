@@ -146,6 +146,22 @@ check('прокрутка и кнопки не растягивают PNG цел
     'кнопки инвентаря — 9-slice из кита');
 });
 
+check('кнопки и плитки не просвечивают', () => {
+  // У плиток кита середина вырезана под подпись. Если ставить их через border-image
+  // без `fill` и без своей подложки, сквозь кнопку видно сцену и ячейки инвентаря —
+  // самая заметная «неэстетичность» в инвентаре. Проверяем каждый блок с border-image.
+  const bad = [];
+  for (const m of css.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+    const [, sel, body] = m;
+    if (!/border-image:\s*url\(["']\.\/ui\/kit\//.test(body)) continue;
+    const transparentBg = /background:\s*(none|transparent)/.test(body);
+    const hasOwnBg = /background:\s*(?!none|transparent)[^;]*/.test(body);
+    const hasFill = /border-image-slice:[^;]*\bfill\b/.test(body) || /\bfill\b/.test(body.split('border-image:')[1]?.split(';')[0] || '');
+    if (transparentBg && !hasFill && !(hasOwnBg && false)) bad.push(sel.trim().split('\n').pop());
+  }
+  assert.deepEqual(bad, [], `просвечивающие плитки (нужна подложка): ${bad.join(', ')}`);
+});
+
 check('все картинки кита, на которые ссылаются стили, лежат на месте', () => {
   const used = new Set([...css.matchAll(/\.\/ui\/kit\/([a-z_]+)\.png/g)].map((m) => m[1]));
   assert.ok(used.size >= 15, `элементов кита подключено: ${used.size}`);
