@@ -127,7 +127,9 @@ check('нижнее меню, полоски HP/XP и рама сцены — т
     assert.ok(fs.existsSync(`public/icons/${name}.png`), `public/icons/${name}.png на месте`);
   }
   assert.match(css, /\.hud-medal \{[^}]*dock_slot\.png/, 'гнездо кнопок — из кита');
-  assert.match(css, /\.hud-bar::after[^{]*\{[^}]*bar_frame\.png/, 'полоска HP/XP в оправе кита');
+  // оправа полоски — 9-slice, а не растянутая целиком картинка
+  assert.match(css, /\.hud-bar::after[^{]*\{[^}]*border-image: url\("\.\/ui\/kit\/bar_frame_small\.png"\)/,
+    'полоска HP/XP в 9-slice оправе кита');
   assert.match(css, /\.inv-frame \{[^}]*stage_frame\.png/, 'сцена инвентаря в золочёной раме');
 });
 
