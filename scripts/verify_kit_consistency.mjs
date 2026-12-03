@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+// Канон UI-кита: одна стилистика у всех элементов, а не «как нарисовалось».
+//
+// Проверка ловит именно те расхождения, из-за которых кит выглядит собранным из
+// разных игр:
+//   • знак (glyph) с плашкой под ним — стрелка влево в квадрате против голой вправо;
+//   • медальон не круглый — круглая кнопка на квадратной подложке;
+//   • розовая кайма от мадженты на краях (плохо вырезано);
+//   • файл больше 512 px или пустой;
+//   • зеркальные пары (mirror_of) не совпадают попиксельно.
+//
+// Элемент, нарисованный до канона, помечается в kit.json полем `redraw: "<причина>"`
+// — тогда он идёт в очередь на перерисовку, а проверка остаётся зелёной. Как только
+// картинку перерисовали по канону, флаг надо снять: иначе проверка упадёт.
+//
+//   node scripts/verify_kit_consistency.mjs          — проверка
+//   node scripts/verify_kit_consistency.mjs --fix-fR — список расхождений без падения
+import fs from 'node:fs';
+import path from 'node:path';
+
+import { decodePng, alphaAt } from './png.mjs';
+
+const ROOT = process.cwd();
+const KIT = path.join(ROOT, 'src/ui/kit');
+const PLAN = JSON.parse(fs.readFileSync(path.join(ROOT, 'docs/ui-kit/kit.json'), 'utf8'));
+
+const MAX_SIDE = 512;
+const PLATE_FILL = 0.75;   // больше — под знаком уже плашка, а не сам знак
+const PLATE_CORNER = 0.2;  // плотный угол = прямоугольная подложка
+const ROUND_CORNER = 0.15; // у медальона углы кадра должны быть пустыми
+const FRINGE_MAX = 0.03;   // доля пикселей с маджентым ореолом
+
+const errors = [];
+const fail = (id, msg) => errors.push(`${id}: ${msg}`);
+// --stamp: проставить `redraw` всем расхождениям (для старых элементов кита).
+// Снимает флаги только человек: проверка специально не умеет «самолечение»,
+// иначе устаревший флаг никто не заметит.
+const STAMP = process.argv.includes('--stamp');
+const stamped = [];
+
+function stats(img) {
+  let opaque = 0;
+  let fringe = 0;
+  const total = img.width * img.height;
+  for (let i = 0; i < total; i += 1) {
+    const o = i * 4;
+    if (img.rgba[o + 3] < 128) continue;
+    opaque += 1;
+    const r = img.rgba[o];
+    const g = img.rgba[o + 1];
+    const b = img.rgba[o + 2];
+    if (Math.min(r, b) - g > 60) fringe += 1;
+  }
+  const corners = [alphaAt(img, 0.02, 0.02), alphaAt(img, 0.98, 0.02),
+    alphaAt(img, 0.02, 0.98), alphaAt(img, 0.98, 0.98)];
+  return {
+    fill: opaque / total,
+    fringe: opaque ? fringe / opaque : 0,
+    corner: Math.max(...corners),
+  };
+}
+
+// Что не так с формой элемента (пусто — канон соблюдён).
+function formProblems(it, img, s) {
+  const bad = [];
+  if (it.form === 'glyph' && (s.fill > PLATE_FILL || s.corner > PLATE_CORNER)) {
+    bad.push(`под знаком плашка (заливка ${s.fill.toFixed(2)}, угол ${s.corner.toFixed(2)})`);
+  }
+  if (it.form === 'medallion' && s.corner > ROUND_CORNER) {
+    bad.push(`медальон не круглый (угол ${s.corner.toFixed(2)})`);
+  }
+  if (s.fringe > FRINGE_MAX) {
+    bad.push(`розовая кайма ${(s.fringe * 100).toFixed(1)}%`);
+  }
+  if (img.width > MAX_SIDE || img.height > MAX_SIDE) {
+    bad.push(`больше ${MAX_SIDE} px (${img.width}×${img.height})`);
+  }
+  return bad;
+}
+
+const images = new Map();
+for (const it of PLAN.items) {
+  const file = path.join(KIT, `${it.id}.png`);
+  if (!fs.existsSync(file)) continue;
+  const img = decodePng(fs.readFileSync(file));
+  images.set(it.id, img);
+  if (!img.width || !img.height) fail(it.id, 'пустая картинка');
+  const s = stats(img);
+  const problems = formProblems(it, img, s);
+  if (problems.length && !it.redraw && STAMP) stamped.push({ it, problems });
+  if (problems.length && !it.redraw && !STAMP) {
+    fail(it.id, `${problems.join('; ')} — перерисуй по канону или пометь "redraw" в kit.json`);
+  }
+  if (!problems.length && it.redraw) {
+    fail(it.id, 'флаг "redraw" устарел: элемент уже по канону, сними его');
+  }
+}
+
+// Производные пары: второй элемент обязан быть точным поворотом/отражением первого.
+const OPS = {
+  'flip-x': (x, y, w) => [w - 1 - x, y],
+  'flip-y': (x, y, w, h) => [x, h - 1 - y],
+  'rotate-180': (x, y, w, h) => [w - 1 - x, h - 1 - y],
+};
+for (const it of PLAN.items) {
+  if (!it.derive_from) continue;
+  const src = images.get(it.derive_from);
+  const dst = images.get(it.id);
+  if (!src || !dst) {
+    fail(it.id, `нет файла производной или исходника ${it.derive_from}`);
+    continue;
+  }
+  if (it.derive_op === 'overlay') {
+    // накладка: вне центральной области картинка обязана совпадать с основой
+    if (src.width !== dst.width || src.height !== dst.height) {
+      fail(it.id, `размер накладки не совпал с основой ${it.derive_from}`);
+      continue;
+    }
+    let bad = 0;
+    for (let y = 0; y < src.height; y += 2) {
+      for (let x = 0; x < src.width; x += 2) {
+        const fx = Math.abs(x / src.width - 0.5);
+        const fy = Math.abs(y / src.height - 0.5);
+        if (fx < 0.32 && fy < 0.32) continue;
+        const o = (y * src.width + x) * 4;
+        if (Math.abs(src.rgba[o] - dst.rgba[o]) > 24
+          || Math.abs(src.rgba[o + 3] - dst.rgba[o + 3]) > 8) bad += 1;
+      }
+    }
+    if (bad > src.width * src.height * 0.002) {
+      fail(it.id, `основа отличается от ${it.derive_from} вне знака: ${bad} px`);
+    }
+    continue;
+  }
+  const op = OPS[it.derive_op];
+  if (!op) {
+    fail(it.id, `неизвестная операция ${it.derive_op}`);
+    continue;
+  }
+  if (src.width !== dst.width || src.height !== dst.height) {
+    fail(it.id, `размер не совпал с ${it.derive_from}`
+      + ` (${dst.width}×${dst.height} против ${src.width}×${src.height})`);
+    continue;
+  }
+  let diff = 0;
+  for (let y = 0; y < src.height; y += 1) {
+    for (let x = 0; x < src.width; x += 1) {
+      const [sx, sy] = op(x, y, src.width, src.height);
+      const a = (sy * src.width + sx) * 4;
+      const b = (y * src.width + x) * 4;
+      if (Math.abs(src.rgba[a + 3] - dst.rgba[b + 3]) > 8) diff += 1;
+      else if (src.rgba[a + 3] > 128 && Math.abs(src.rgba[a] - dst.rgba[b]) > 24) diff += 1;
+    }
+  }
+  if (diff > src.width * src.height * 0.002) {
+    fail(it.id, `не ${it.derive_op} от ${it.derive_from}: ${diff} px расходятся`);
+  }
+}
+
+if (STAMP) {
+  for (const { it, problems } of stamped) {
+    it.redraw = problems.map((x) => x.replace(/ \(.*\)$/, '')).join('; ');
+    console.log(`  ⟳ ${it.id} — ${it.redraw}`);
+  }
+  if (stamped.length) {
+    const file = path.join(ROOT, 'docs/ui-kit/kit.json');
+    fs.writeFileSync(file, `${JSON.stringify(PLAN, null, 2)}\n`, 'utf8');
+    console.log(`Записано: docs/ui-kit/kit.json — помечено ${stamped.length} элементов`);
+  } else {
+    console.log('Помечать нечего: все нарисованные элементы уже по канону или уже помечены.');
+  }
+  process.exit(0);
+}
+
+if (errors.length) {
+  for (const e of errors) console.log(`  ✗ ${e}`);
+  throw new Error(`канон кита: ${errors.length} расхождений`);
+}
+const checked = images.size;
+const debt = PLAN.items.filter((it) => it.redraw).length;
+console.log(`OK: канон кита — ${checked} файлов, ${debt} в очереди на перерисовку`);
