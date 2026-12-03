@@ -208,6 +208,8 @@ export function buySlot(state, id) {
 }
 
 // Надеть предмет из инвентаря (null — снять). Надеть можно только то, что уже выковано.
+// Снятый предмет уходит в сумку, а в ячейке остаётся пустая строка: это осознанный выбор
+// игрока, и при следующей загрузке предмет сам собой обратно не надевается.
 export function equipItem(state, slotId, itemId) {
   const slot = getSlot(slotId);
   if (!slot) return false;
@@ -215,7 +217,7 @@ export function equipItem(state, slotId, itemId) {
   if (level < 1) return false;
   state.equipped = state.equipped || {};
   if (itemId == null) {
-    state.equipped[slotId] = null;
+    state.equipped[slotId] = '';
     return true;
   }
   if (!getItem(slotId, itemId)) return false;
@@ -355,6 +357,7 @@ export function sanitizeState(data) {
     const first = slotItems(getSlot(id))[0];
     const wanted = eq[id];
     if (st.slots[id] < 1 || !first) st.equipped[id] = null;
+    else if (wanted === '') st.equipped[id] = '';   // игрок снял сам — ячейка остаётся пустой
     else st.equipped[id] = typeof wanted === 'string' && getItem(id, wanted) ? wanted : first.id;
   }
   return st;

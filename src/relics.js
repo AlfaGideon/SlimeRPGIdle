@@ -84,8 +84,10 @@ export function disposeSlimeRelics(sl) {
   sl.relics = null;
 }
 
-// Список ячеек, которые сейчас заняты (уровень ячейки ≥ 1): их и показываем на слизне.
+// Какие реликвии висят на слизне: ячейка выкована И предмет надет.
+// Сняли реликвию — осколка тоже нет, иначе на слизне остаётся «пустой» камень.
 export function activeRelicIds(state) {
   if (!state || !state.slots) return [];
-  return Object.keys(RELIC_LOOK).filter((id) => (state.slots[id] || 0) >= 1);
+  return Object.keys(RELIC_LOOK).filter((id) => (state.slots[id] || 0) >= 1
+    && !!(state.equipped && state.equipped[id]));
 }

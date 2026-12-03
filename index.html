@@ -236,6 +236,12 @@
           </div>
         </div>
 
+        <!-- сумка: маленькая ячейка слева, открывает сетку 5×5 со страницами -->
+        <button class="inv-bag" id="invBag" aria-label="Сумка" title="Сумка">
+          <img src="./src/ui/kit/bag_icon.png" alt="" />
+          <b class="inv-bag-n" id="invBagN">0</b>
+        </button>
+
         <div class="inv-bottom">
           <span class="inv-hint" id="invHint">Коснись ячейки — покажу предмет и его аффиксы</span>
           <div class="inv-bar">
@@ -253,6 +259,27 @@
             <div class="eq-skins-list" id="invSkins"></div>
             <p class="eq-note" id="invSkinNote">Самоцветы капают за уровни слизня и за неделю дневной серии.</p>
           </div>
+        </div>
+
+        <!-- Сумка: то, что выковано, но не надето. Пять на пять ячеек на страницу,
+             листалка снизу, карточка предмета и «Надеть» под сеткой. -->
+        <div class="bag hidden" id="bagPanel" aria-hidden="true">
+          <div class="bag-head">
+            <span class="bag-title">Сумка</span>
+            <span class="bag-count" id="bagCount">пусто</span>
+            <button class="bag-close" id="bagClose" aria-label="Закрыть сумку">
+              <img src="./src/ui/kit/close_x.png" alt="" />
+            </button>
+          </div>
+          <div class="bag-grid" id="bagGrid"></div>
+          <p class="bag-note hidden" id="bagNote">Сумка пуста. Сними предмет с ячейки — он ляжет сюда.</p>
+          <div class="bag-foot">
+            <button class="bag-arrow" id="bagPrev" aria-label="Предыдущая страница"></button>
+            <span class="bag-pages" id="bagPages">1 / 1</span>
+            <button class="bag-arrow next" id="bagNext" aria-label="Следующая страница"></button>
+          </div>
+          <div class="inv-card bag-card hidden" id="bagCard"></div>
+          <div class="bag-bar"><button class="inv-btn hidden" id="bagAction">Надеть</button></div>
         </div>
 
         <!-- рамочка по периметру всего раздела: ореол и золотой кант из кита -->

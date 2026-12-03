@@ -8,8 +8,9 @@ import {
   SLOTS, SLOT_MAX, RELIC_SLOTS, slotTier, biomeMaterials, tierMaterials, slotCost, canAfford, slotBonusText,
   affixStats, slotItemRoll,
   itemArt, itemSkin, equippedCoreArt, equippedCoreSkin, slotItems, getItem, equippedItem,
-  itemArtOf, itemSkinOf,
+  itemArtOf, itemSkinOf, bagItems, bagPageItems, BAG_PAGE, BAG_COLS, BAG_ROWS, isEquipped,
 } from '../src/equipment.js';
+import { activeRelicIds } from '../src/relics.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import { CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY } from '../src/state.js';
 import {
@@ -605,7 +606,7 @@ check('equipItem надевает и снимает предмет', () => {
   assert.equal(equipItem(st, 'core', 'нет-такого'), false, 'несуществующий предмет не надеть');
   assert.equal(st.equipped.core, 'core', 'после неудачи надетое не слетает');
   assert.equal(equipItem(st, 'core', null), true, 'снять можно');
-  assert.equal(st.equipped.core, null);
+  assert.equal(st.equipped.core, '', 'снятие помечается пустой строкой: это выбор игрока');
   assert.equal(equipItem(st, 'nope', 'core'), false, 'неизвестная ячейка — false');
   // механика общая: у каждой ячейки своё «надето», ячейки не путаются
   for (const slot of SLOTS) st.slots[slot.id] = 1;
@@ -761,6 +762,106 @@ check('инвентарь: десять ячеек по краям, пауза �
   assert.match(src, /data-open-inventory/, 'инвентарь открывается кнопкой');
   assert.match(src, /affixLines/, 'в карточке показываются аффиксы');
   assert.match(src, /matTitle/, 'материалы в цене подписаны по-русски');
+});
+
+// 23. Сумка: снятое уходит в сумку, ячейка на слизне остаётся пустой
+check('сумка: снятый предмет лежит в сумке, а ячейка на слизне пустая', () => {
+  assert.equal(BAG_COLS, 5, 'пять ячеек в ряду');
+  assert.equal(BAG_ROWS, 5, 'пять рядов');
+  assert.equal(BAG_PAGE, 25, 'двадцать пять мест на страницу');
+
+  // ничего не выковано — сумка пуста
+  const st = newState();
+  st.level = 25;
+  assert.equal(bagItems(st).length, 0, 'пустая сумка');
+
+  // выковали шапку — предмет на слизне, в сумке пусто
+  st.slots.cap = 1;
+  st.equipped.cap = 'cap';
+  assert.equal(bagItems(st).length, 0, 'надетый предмет в сумке не лежит');
+  assert.equal(isEquipped(st, 'cap'), true, 'надет');
+
+  // снимаем: бонусы аффиксов уходят, предмет ложится в сумку, ячейка пустая
+  const before = affixStats(st);
+  assert.equal(equipItem(st, 'cap', null), true, 'снять');
+  assert.equal(isEquipped(st, 'cap'), false, 'снято');
+  assert.equal(equippedItem(st, 'cap'), null, 'на слизне предмета нет');
+  assert.equal(st.slots.cap, 1, 'уровень ячейки остался — его платили отдельно');
+  const bag = bagItems(st);
+  assert.equal(bag.length, 1, 'предмет ушёл в сумку');
+  assert.equal(bag[0].slotId, 'cap');
+  assert.equal(bag[0].item.id, 'cap');
+  const after = affixStats(st);
+  assert.ok(after.dmg <= before.dmg && after.hpMax <= before.hpMax && after.armor <= before.armor,
+    'аффиксы снятого предмета не считаются');
+
+  // снова надели — из сумки пропал
+  assert.equal(equipItem(st, 'cap', 'cap'), true, 'надеть обратно');
+  assert.equal(bagItems(st).length, 0, 'взял из сумки — там пусто');
+
+  // реликвия: снял — осколка на слизне тоже нет
+  st.slots.amulet = 1;
+  st.equipped.amulet = 'amulet';
+  assert.ok(activeRelicIds(st).includes('amulet'), 'надетая реликвия видна');
+  equipItem(st, 'amulet', null);
+  assert.ok(!activeRelicIds(st).includes('amulet'), 'снятая реликвия исчезает со слизня');
+  assert.equal(bagItems(st).length, 1, 'и лежит в сумке');
+
+  // сетка 5 × 5: на страницу кладётся ровно 25 мест, страница не уезжает за край
+  const view = bagPageItems(st, 99);
+  assert.equal(view.pages, 1, 'предметов меньше страницы — одна страница');
+  assert.equal(view.page, 0, 'номер страницы зажимается');
+  assert.ok(view.items.length <= BAG_PAGE, 'на странице не больше 25 предметов');
+  assert.equal(bagPageItems(st, -3).page, 0, 'отрицательная страница — это первая');
+});
+
+// 24. «Снято» переживает перезагрузку: сейв не надевает предмет обратно
+check('снятое не надевается само при загрузке сейва', () => {
+  const store = new Map();
+  globalThis.localStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const base = newState();
+  base.level = 25;
+  base.slots.cap = 3;
+  base.slots.core = 2;
+  base.equipped.cap = '';        // игрок снял шапку сам
+  base.equipped.core = 'core';
+  store.set(SAVE_KEY, JSON.stringify(base));
+  const loaded = loadState();
+  assert.equal(loaded.equipped.cap, '', 'снятая шапка остаётся снятой');
+  assert.equal(loaded.equipped.core, 'core', 'а надетое ядро остаётся надетым');
+  assert.equal(bagItems(loaded).length, 1, 'снятая шапка ждёт в сумке');
+  assert.equal(bagItems(loaded)[0].slotId, 'cap');
+  delete globalThis.localStorage;
+});
+
+// 25. Разметка сумки и вид пустой ячейки
+check('разметка сумки: кнопка-ячейка, сетка 5 × 5, листалка, пустая ячейка', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const inv = readFileSync(new URL('../src/inventory.js', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/style.css', import.meta.url), 'utf8');
+  const bag = html.slice(html.indexOf('id="bagPanel"'), html.indexOf('class="inv-frame"'));
+  assert.ok(/id="invBag"/.test(html), 'маленькая ячейка-сумка слева');
+  assert.ok(/bag_icon\.png/.test(html), 'иконка сумки из кита');
+  assert.ok(/id="bagGrid"/.test(bag), 'сетка сумки');
+  assert.ok(/id="bagPrev"/.test(bag) && /id="bagNext"/.test(bag), 'листалка страниц');
+  assert.ok(/id="bagPages"/.test(bag) && /id="bagAction"/.test(bag) && /id="bagClose"/.test(bag),
+    'счётчик страниц, «надеть» и закрытие');
+  assert.ok(/id="bagCard"/.test(bag), 'карточка предмета внутри сумки');
+
+  assert.ok(/bagPageItems/.test(inv) && /bagItems/.test(inv), 'сумка берёт данные из модели');
+  assert.ok(/data-bag-slot/.test(inv), 'ячейка сумки знает свой слот');
+  assert.ok(/const art = equipped \? itemArt\(slot\) : ''/.test(inv),
+    'в ячейке на слизне картинка только у надетого предмета');
+  assert.ok(/'empty'/.test(inv), 'снятая ячейка помечается пустой');
+
+  assert.ok(/\.bag-grid \{[^}]*grid-template-columns: repeat\(5, 1fr\)/.test(css), 'пять ячеек в ряду');
+  assert.ok(/\.bag-grid \{[^}]*grid-template-rows: repeat\(5, 1fr\)/.test(css), 'пять рядов');
+  assert.ok(/slot_empty\.png/.test(css), 'пустая ячейка — картинка кита');
+  assert.ok(/slot_frame\.png/.test(css), 'занятая ячейка — рамка кита');
 });
 
 for (const name of ok) console.log(`ok: ${name}`);
