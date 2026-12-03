@@ -13,6 +13,7 @@ import {
   itemSet, itemSetTitle, setProgress, setLines, dominantSet, getItem,
 } from './equipment.js';
 import { SET_IDS } from './skins.js';
+import { collectionInfo } from './state.js';
 import { affixLines, affixTitle, itemAffixes } from './affixes.js';
 import { matTitle } from './materials.js';
 const fmt = (n) => Number(n || 0).toLocaleString('ru-RU');
@@ -59,6 +60,7 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   const bagPagesEl = document.getElementById('bagPages');
   const bagPrev = document.getElementById('bagPrev');
   const bagNext = document.getElementById('bagNext');
+  const bagLimit = document.getElementById('bagLimit');
   const bagCardEl = document.getElementById('bagCard');
   const bagActionBtn = document.getElementById('bagAction');
   const bagCloseBtn = document.getElementById('bagClose');
@@ -69,6 +71,9 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
   let spin = true;
   let bagOpen = false;
   let bagPage = 0;
+  // сколько вещей игрок уже видел: по этой разнице на кнопке «Инвентарь» горит точка
+  let seenOwned = null;
+  const openButtons = () => document.querySelectorAll('[data-open-inventory]');
 
   const slotOf = (id) => getSlot(id);
   // Что надето в ячейке прямо сейчас: у предмета свой набор, своя картинка и свои аффиксы
@@ -147,6 +152,15 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
     const all = bagItems(st);
     if (bagN) bagN.textContent = String(all.length);
     if (bagCount) bagCount.textContent = all.length ? plural(all.length) : 'пусто';
+    // коллекция: сколько собрано из возможного и сколько ещё влезет
+    const info = collectionInfo(st);
+    if (seenOwned === null) seenOwned = info.owned;
+    for (const btn of openButtons()) btn.classList.toggle('has-new', info.owned > seenOwned);
+    if (bagLimit) {
+      bagLimit.textContent = info.full
+        ? `Коллекция полна: ${info.limit} из ${info.limit} — новые вещи продаются за ◆`
+        : `Собрано ${info.owned} из ${info.total} · место в коллекции: ${info.free} из ${info.limit}`;
+    }
     if (!bagGrid) return;
     const view = bagPageItems(st, bagPage);
     bagPage = view.page;
@@ -393,6 +407,9 @@ export function createInventory({ getState, onEquip, onUpgrade, onMaterial = () 
       api.setActive?.(true);
       api.resize?.();
       selected = null;
+      // открыли инвентарь — «новое» больше не новое
+      seenOwned = collectionInfo(getState()).owned;
+      for (const btn of openButtons()) btn.classList.remove('has-new');
       setBag(false);
       render();
     } else {

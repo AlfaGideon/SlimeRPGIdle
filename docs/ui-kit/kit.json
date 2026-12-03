@@ -1649,17 +1649,6 @@
    "v": 1
   },
   {
-   "id": "lock",
-   "title": "Замок",
-   "group": "значки",
-   "subject": "gilded bronze padlock with a closed shackle",
-   "use": "закрытая ячейка",
-   "slice": "",
-   "shape": "tall",
-   "p": 0,
-   "v": 1
-  },
-  {
    "id": "medallion",
    "title": "Медальон",
    "group": "орнамент",

@@ -17,6 +17,7 @@ import { activeRelicIds } from '../src/relics.js';
 import { coreBallGeometry, coreLumps, updateCoreDrift } from '../src/coreItem.js';
 import {
   CLASSES, WEAPONS, newState, derive, buySlot, equipItem, loadState, SAVE_KEY, grantItem, rollDrop,
+  DROP_WEIGHTS, DUP_GEMS, COLLECTION_LIMIT, dropPool, collectionInfo,
 } from '../src/state.js';
 import {
   matKey, matTitle, parseMatKey, tierBiome, ownedByTier, migrateMaterials, biomeTier, tierNumeral,
@@ -961,16 +962,85 @@ check('коллекция: надеть можно только своё, доб
   assert.equal(st.equipped.cap, 'cap', 'надетое не слетело');
 
   assert.equal(buySlot(st, 'eyes'), true, 'выковали взгляд');
-  const drop = rollDrop(st, () => 0);
-  assert.ok(drop && drop.item.id, 'добыча выпала');
+  // подбираем бросок, который попадает в вещь, которой ещё нет: у шапки надет только базовый скин
+  const target = (() => {
+    const pool = dropPool(st);
+    const total = pool.reduce((sum, e) => sum + e.weight, 0);
+    let acc = 0;
+    for (const e of pool) {
+      if (!isOwned(st, e.item.id)) return { rnd: (acc + e.weight / 2) / total, id: e.item.id };
+      acc += e.weight;
+    }
+    return null;
+  })();
+  assert.ok(target, 'в пуле есть вещь, которой ещё нет');
+  const drop = rollDrop(st, () => target.rnd);
+  assert.equal(drop.item.id, target.id, 'бросок попал в нужную вещь');
+  assert.equal(drop.fresh, true, 'новая вещь легла в коллекцию');
+  assert.equal(drop.reason, 'new', 'и это не повтор');
+  assert.equal(drop.gems, 0, 'за новую вещь самоцветов не дают');
   assert.ok(isOwned(st, drop.item.id), 'выпавшее сразу в коллекции');
-  const second = rollDrop(st, () => 0);
-  assert.ok(second && second.item.id !== drop.item.id, 'дубли не выпадают');
+  // повтор не пропадает: его выкупают за самоцветы, второй такой же вещи в коллекции нет
+  const gemsBefore = st.gems || 0;
+  const second = rollDrop(st, () => target.rnd);
+  assert.equal(second.item.id, drop.item.id, 'тот же бросок — та же вещь');
+  assert.equal(second.fresh, false, 'но это уже повтор');
+  assert.equal(second.reason, 'dup', 'причина — дубль');
+  assert.equal(second.gems, DUP_GEMS[drop.rarity.id], 'повтор выкупают по своему классу');
+  assert.equal(st.gems, gemsBefore + second.gems, 'самоцветы пришли в казну');
+  assert.equal(st.owned.filter((id) => id === drop.item.id).length, 1, 'вещь в коллекции одна');
   assert.equal(bagItems(st).some((e) => e.item.id === drop.item.id), true, 'и лежит в сумке');
   const forged = allItems().filter(({ slot }) => st.slots[slot.id] >= 1).length;
   assert.equal(missingItems(st).length, forged - st.owned.length, 'остаток — то, чего нет');
   // добыча только для выкованных ячеек: чужие слоты не подкидывают нерабочих вещей
   assert.ok(missingItems(st).every(({ slot }) => st.slots[slot.id] >= 1), 'только выкованные ячейки');
+});
+
+check('добыча: вес падает от серого к красному, сверх сотни — только выкуп', () => {
+  // шанс задаётся классом: серое — часто, красное — почти никогда
+  const order = ['grey', 'green', 'yellow', 'blue', 'pink', 'red'];
+  assert.deepEqual(Object.keys(DROP_WEIGHTS), order, 'классы идут от серого к красному');
+  for (let i = 1; i < order.length; i += 1) {
+    assert.ok(DROP_WEIGHTS[order[i]] < DROP_WEIGHTS[order[i - 1]], `${order[i]} реже, чем ${order[i - 1]}`);
+    assert.ok(DUP_GEMS[order[i]] > DUP_GEMS[order[i - 1]], `${order[i]} выкупают дороже, чем ${order[i - 1]}`);
+  }
+
+  // без выкованных ячеек ронять нечего
+  const st = rich();
+  assert.deepEqual(dropPool(st), [], 'пустые ячейки не дают добычи');
+  assert.equal(rollDrop(st, () => 0), null, 'и броска нет');
+  st.slots.cap = 1;
+  const capPool = dropPool(st);
+  assert.equal(capPool.length, 4, 'у шапки четыре вещи — по одной на набор');
+  assert.ok(capPool.every((e) => e.slotId === 'cap'), 'только выкованная ячейка');
+  // красный класс есть только у руки — её и добавляем, чтобы поймать вес самого редкого
+  assert.equal(rollDrop(st, () => 0.99).slotId, 'cap', 'невыкованная рука в пул не попала');
+  st.slots.hand = 1;
+  const pool = dropPool(st);
+  assert.equal(pool.length, 8, 'две выкованные ячейки — восемь вещей');
+  const totalWeight = pool.reduce((sum, e) => sum + e.weight, 0);
+  const redShare = pool.filter((e) => e.rarity.id === 'red').reduce((sum, e) => sum + e.weight, 0) / totalWeight;
+  assert.ok(redShare > 0 && redShare < 0.01, `красное почти не падает: ${(redShare * 100).toFixed(3)}%`);
+
+  // бросок детерминирован: 0 — первый в пуле, почти 1 — последний
+  const first = rollDrop(st, () => 0);
+  assert.equal(first.item.id, pool[0].item.id, 'нулевой бросок берёт первую вещь');
+  const last = rollDrop(st, () => 0.999999);
+  assert.equal(last.item.id, pool[pool.length - 1].item.id, 'бросок у единицы — последнюю');
+
+  // потолок коллекции: вещи больше не приходят, любая добыча — самоцветы
+  const capped = rich();
+  capped.slots.cap = 1;
+  capped.owned = Array.from({ length: COLLECTION_LIMIT }, (_, i) => allItems()[i % allItems().length].id);
+  assert.equal(collectionInfo(capped).full, true, 'коллекция полна');
+  assert.equal(collectionInfo(capped).free, 0, 'мест нет');
+  const before = capped.gems;
+  const sale = rollDrop(capped, () => 0.5);
+  assert.equal(sale.fresh, false, 'сверх потолка вещи не приходят');
+  assert.equal(sale.reason, 'full', 'причина — полная коллекция');
+  assert.ok(sale.gems > 0, 'вместо вещи платят самоцветы');
+  assert.equal(capped.owned.length, COLLECTION_LIMIT, 'коллекция не выросла');
+  assert.equal(capped.gems, before + sale.gems, 'самоцветы в казне');
 });
 
 check('бонус набора растёт от трёх до десяти частей', () => {
