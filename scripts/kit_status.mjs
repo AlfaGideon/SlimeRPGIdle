@@ -7,6 +7,8 @@
 //   node scripts/kit_status.mjs --list     — полный список с пометками
 //   node scripts/kit_status.mjs --write    — переписать docs/ui-kit-plan.md
 //   node scripts/kit_status.mjs --json     — то же в JSON (для других агентов)
+//   node scripts/kit_status.mjs --purge    — удалить осиротевшие файлы кита и
+//                                            исходники производных (старые версии)
 //
 // План лежит в docs/ui-kit/kit.json, стандарт генерации — docs/ui-kit/README.md.
 // Скрипт ничего не генерирует: он даёт агенту ровно 10 промптов и пути, а картинки
@@ -200,6 +202,8 @@ if (arg === '--json') {
       console.log(`  ${it.id.padEnd(22)} ${it.title.padEnd(26)} ${mark}`);
     }
   }
+} else if (arg === '--purge') {
+  purge();
 } else if (arg === '--write') {
   writePlan();
 } else {
@@ -265,4 +269,39 @@ function writePlan() {
   const out = path.join(ROOT, 'docs/ui-kit-plan.md');
   fs.writeFileSync(out, lines.join('\n'), 'utf8');
   console.log(`Записано: docs/ui-kit-plan.md (${batches.length} партий, ${items.length} элементов)`);
+}
+
+
+// ---------- уборка: старые версии не остаются ----------
+// Элемент заменяется на месте, поэтому «старых версий» быть не должно. Но два места
+// могут вернуть старое сам: PNG в src/ui/kit, которого нет в реестре, и исходник в
+// ui-src у элемента-производной (следующий прогон cut_ui_kit.py перерисует его заново).
+function purge() {
+  const registered = new Set(items.map((it) => it.id));
+  const derivedArtefacts = /_(flip|tr|br|bl)$/;   // повороты/отражения из cut_ui_kit.py
+  let removed = 0;
+
+  for (const name of fs.readdirSync(KIT)) {
+    if (!name.endsWith('.png')) continue;
+    const id = name.replace(/\.png$/, '');
+    if (registered.has(id) || derivedArtefacts.test(id)) continue;
+    fs.unlinkSync(path.join(KIT, name));
+    console.log(`удалён осиротевший файл кита: src/ui/kit/${name}`);
+    removed += 1;
+  }
+
+  const srcDir = path.join(ROOT, 'ui-src');
+  if (fs.existsSync(srcDir)) {
+    for (const it of items.filter((x) => x.derive_from)) {
+      const file = path.join(srcDir, `${it.id}.png`);
+      if (!fs.existsSync(file)) continue;
+      fs.unlinkSync(file);
+      console.log(`удалён исходник производной: ui-src/${it.id}.png (${it.derive_op} от ${it.derive_from})`);
+      removed += 1;
+    }
+  }
+
+  console.log(removed
+    ? `\nУбрано файлов: ${removed}. Старые версии в проекте не остаются.`
+    : 'Убирать нечего: лишних файлов нет.');
 }

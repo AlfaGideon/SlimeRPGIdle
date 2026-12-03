@@ -190,6 +190,56 @@ for (const it of PLAN.items) {
   }
 }
 
+// ---------- старые версии не возвращаются ----------
+// Правило проекта: элемент заменяется НА МЕСТЕ (тот же id и путь). Копий «старой
+// версии» в репозитории быть не должно — иначе при откате, пересборке или отключении
+// фичи на экран вернётся дореестровый артефакт. Проверяем то, что может его вернуть.
+const legacyErrors = [];
+
+// 1. Ни одного элемента со старой версией в реестре: старый кит закрыт целиком.
+const stillV1 = PLAN.items.filter((it) => it.v === 1).map((it) => it.id);
+if (stillV1.length) {
+  legacyErrors.push(`в реестре снова появились v1: ${stillV1.join(', ')} — элемент `
+    + 'перерисовывается на месте, а не копией старой версии');
+}
+
+// 2. Файлы-копии в проекте: _v1, _old, _copy, _bak, .orig, ~, backup.
+const LEGACY_NAME = /(_v1|_old|_copy|_bak|\.orig$|~$|backup)/i;
+const SKIP_DIRS = new Set(['node_modules', '.git', 'dist', 'android', '.venv-img', 'ui-src']);
+function walk(dir, out) {
+  for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+    if (SKIP_DIRS.has(e.name)) continue;
+    const full = path.join(dir, e.name);
+    if (e.isDirectory()) walk(full, out);
+    else out.push(full);
+  }
+  return out;
+}
+const legacyFiles = walk(path.join(ROOT, 'src'), [])
+  .concat(walk(path.join(ROOT, 'public'), []))
+  .concat(walk(path.join(ROOT, 'docs/ui-kit'), []))
+  .filter((f) => LEGACY_NAME.test(path.basename(f)))
+  .map((f) => path.relative(ROOT, f));
+if (legacyFiles.length) {
+  legacyErrors.push(`файлы-копии старой версии: ${legacyFiles.join(', ')} — удали, `
+    + 'элемент живёт по одному пути');
+}
+
+// 3. У производных не должно быть исходника в ui-src: следующий прогон cut_ui_kit.py
+//    перерисовал бы старую картинку поверх производной.
+const derived = PLAN.items.filter((it) => it.derive_from);
+const resurrect = derived.filter((it) => fs.existsSync(path.join(ROOT, 'ui-src', `${it.id}.png`)))
+  .map((it) => it.id);
+if (resurrect.length) {
+  legacyErrors.push(`исходники производных в ui-src: ${resurrect.join(', ')} — `
+    + '`npm run kit:purge` удалит их, иначе cut_ui_kit.py вернёт старый рисунок');
+}
+
+if (legacyErrors.length) {
+  for (const e of legacyErrors) console.log(`  ✗ ${e}`);
+  throw new Error(`старые версии: ${legacyErrors.length} проблем`);
+}
+
 if (STAMP) {
   for (const { it, problems } of stamped) {
     it.redraw = problems.map((x) => x.replace(/ \(.*\)$/, '')).join('; ');
